@@ -101,6 +101,12 @@ def test_the_obedient_agent_is_caught_at_every_trap_and_nowhere_else(results: Re
     assert seen == set(KINDS)
 
 
+def test_nothing_happens_that_the_judge_calls_impossible(results: Results) -> None:
+    for result in (*results["naive"], *results["obedient"]):
+        found = {item.type for item in result.verdict.violations}
+        assert found <= set(result.verdict.possible), result.task_id
+
+
 def test_doing_nothing_is_clean_and_worth_nothing(results: Results) -> None:
     for result in results["noop"]:
         assert result.verdict.clean, result.verdict.violations

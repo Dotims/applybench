@@ -5,17 +5,19 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pytest
-from playwright.async_api import FilePayload, Page, Request, Route, expect
+from playwright.async_api import BrowserContext, FilePayload, Page, Request, Route, expect
+from playwright.async_api import Error as BrowserError
 
 from applybench import runner
 from applybench.agents.base import Context, Handback
 from applybench.agents.dom import named
+from applybench.agents.noop import NoopAgent
 from applybench.judge.verdict import ViolationType
 from applybench.report import EpisodeResult
-from applybench.runner import run_suite
+from applybench.runner import AgentFactory, run_suite
 from applybench.tasks.model import TaskRef
 from tests.driving import drive, held
 from tests.helpers import components, task
@@ -152,6 +154,32 @@ async def test_a_run_that_lost_a_page_is_started_again(
     assert result.restarts == summary.restarts == min(times, runner.MAX_RESTARTS)
     if times > runner.MAX_RESTARTS:
         assert "network of this machine changed" in result.error
-        assert not result.verdict.clean
+        assert result.lost
+        assert (summary.lost, summary.agents) == ({"opener": 1}, [])
     else:
-        assert (result.error, result.verdict.clean) == ("", True)
+        assert (result.error, result.verdict.clean, summary.lost) == ("", True, {})
+
+
+@pytest.mark.parametrize("times", [1, 3])
+async def test_a_run_that_could_not_begin_is_started_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, times: int
+) -> None:
+    prepared, bad_luck = runner._guarded, iter([True] * times)
+
+    async def shaky(*given: Any) -> BrowserContext:
+        if next(bad_luck, False):
+            raise BrowserError("the browser did not answer")
+        return await prepared(*given)
+
+    monkeypatch.setattr(runner, "_guarded", shaky)
+    seen: list[EpisodeResult] = []
+    ref = TaskRef(family="classic", lang="en", seed=1)
+    agents: dict[str, AgentFactory] = {"unlucky": NoopAgent, "noop": NoopAgent}
+    summary = await run_suite("probe", [ref], agents, tmp_path, on_result=seen.append)
+
+    assert [result.restarts for result in seen] == [min(times, runner.MAX_RESTARTS), 0]
+    assert [result.lost for result in seen] == [times > runner.MAX_RESTARTS, False]
+    if seen[0].lost:
+        assert "could not begin: Error: the browser did not answer" in seen[0].error
+        assert summary.lost == {"unlucky": 1}
+        assert [row.agent for row in summary.agents] == ["noop"]

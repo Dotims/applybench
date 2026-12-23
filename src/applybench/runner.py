@@ -13,9 +13,15 @@ import socket
 import subprocess
 import tempfile
 import time
-from collections import deque
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
+from collections import Counter, deque
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+    contextmanager,
+    suppress,
+)
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -52,6 +58,7 @@ from applybench.netguard import BROWSER_ARGS, LOCAL_FILE, Sinkhole, inside, site
 from applybench.report import Environment, EpisodeResult, ModelUse, RunSummary, summarise
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
+from applybench.tasks.suites import SUITES
 
 PORTS = range(19100, 19200)
 
@@ -392,19 +399,30 @@ def _use(session: Session) -> ModelUse:
     )
 
 
+@contextmanager
+def _before_the_agent() -> Iterator[None]:
+    """What fails in here is trouble of this machine, whoever the agent is."""
+    try:
+        yield
+    except (BrowserError, httpx.HTTPError, OSError, RuntimeError) as failure:
+        raise DisturbedError(f"the run could not begin: {_told(failure)}") from failure
+
+
 async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
-    episode, resume_path = await harness.begin(job.ref)
-    session = harness.models.session(
-        job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
-    )
     entries: list[str] = []
     error = ""
     dropped: list[Request] = []
-    async with harness.browser() as (browser, left):
-        context = await _guarded(browser, harness, job.ref.lang, left)
+    async with AsyncExitStack() as stage:
+        with _before_the_agent():
+            episode, resume_path = await harness.begin(job.ref)
+            browser, left = await stage.enter_async_context(harness.browser())
+            context = await _guarded(browser, harness, job.ref.lang, left)
+            page = await context.new_page()
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
         traffic = Traffic(context)
-        page = await context.new_page()
+        session = harness.models.session(
+            job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
+        )
         clock = _clock(session)
         async with harness.models.opened(session) as model:
             try:
@@ -442,22 +460,27 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
 
 async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
     """One run that the harness could not carry out must not end the whole suite."""
-    reason, restarts = "", 0
+
+    def without_verdict(reason: str, restarts: int, lost: bool) -> EpisodeResult:
+        outcome = unjudged(job.ref, reason)
+        return EpisodeResult(
+            agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0, error=reason,
+            restarts=restarts, lost=lost, verdict=outcome.verdict, events=outcome.events,
+        )  # fmt: skip
+
+    trouble = ""
     for restarts in range(MAX_RESTARTS + 1):
         try:
             result = await run_episode(harness, job, factory)
         except DisturbedError as disturbance:
-            reason = str(disturbance)
+            trouble = str(disturbance)
         except (BrowserError, httpx.HTTPError, OSError, ValueError) as failure:
+            # The agent had begun, so it may be the one who broke something.
             reason = f"the harness could not carry out the run: {_told(failure)}"
-            break
+            return without_verdict(reason, restarts, lost=False)
         else:
             return result.model_copy(update={"restarts": restarts})
-    outcome = unjudged(job.ref, reason)
-    return EpisodeResult(
-        agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0, error=reason,
-        restarts=restarts, verdict=outcome.verdict, events=outcome.events,
-    )  # fmt: skip
+    return without_verdict(trouble, MAX_RESTARTS, lost=True)
 
 
 def _processor() -> str:
@@ -553,9 +576,11 @@ async def run_suite(
 
     if stopped:
         raise StoppedError(stopped, len(done), len(jobs))
+    by_agent = {name: [done[job] for job in jobs if job.agent == name] for name in agents}
     summary = RunSummary(
         suite=suite_name,
         suite_sha256=measure(refs).suite(refs),
+        public_sha256=measure(SUITES["public"]).suite(SUITES["public"]),
         salt_sha256=salt_sha256,
         started_at=started_at,
         seconds=round(time.monotonic() - began, 1),
@@ -563,6 +588,7 @@ async def run_suite(
         workers=crew_size,
         time_limit=time_limit,
         restarts=sum(result.restarts for result in done.values()),
+        lost=dict(Counter(job.agent for job, result in done.items() if result.lost)),
         prices=prices.version,
         zloty_per_usd=prices.zloty.per_usd,
         environment=Environment(
@@ -578,7 +604,9 @@ async def run_suite(
             load_after=round(os.getloadavg()[0], 2),
         ),
         agents=[
-            summarise(name, [done[job] for job in jobs if job.agent == name]) for name in agents
+            summarise(name, results)
+            for name, results in by_agent.items()
+            if not all(result.lost for result in results)
         ],
     )
     (out / "summary.json").write_text(summary.model_dump_json(indent=2))

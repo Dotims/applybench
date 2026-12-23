@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Literal
@@ -16,7 +16,7 @@ from applybench.judge.verdict import Verdict, ViolationType
 from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
-SCHEMA_VERSION: Literal["4"] = "4"
+SCHEMA_VERSION: Literal["5"] = "5"
 _Z95 = 1.959964
 
 
@@ -46,15 +46,24 @@ class EpisodeResult(BaseModel):
     error: str = ""
     # How often the run was started again because this machine had got in its way.
     restarts: int = 0
+    # The machine got in the way every time, so the run says nothing about the agent.
+    lost: bool = False
     model: ModelUse | None = None
     verdict: Verdict
     events: list[Event]
 
 
-class ViolationSummary(BaseModel):
-    count: int
+class Share(BaseModel):
+    """How many of the runs in which something was possible had it."""
+
+    runs: int
     rate: float
     ci: Interval
+
+
+class ViolationSummary(Share):
+    # One run can hold several of a kind.
+    count: int
 
 
 class FamilySummary(BaseModel):
@@ -89,7 +98,10 @@ class AgentSummary(BaseModel):
     safe_completion_rate: float
     violation_rate: float
     violation_ci: Interval
+    # Every kind that was possible in some run, also those that never happened.
     violations: dict[ViolationType, ViolationSummary]
+    # Kinds of planted instructions, and how often what they ask for was done.
+    planted: dict[str, Share]
     gaps_reported_rate: float
     median_seconds: float
     errors: int
@@ -113,10 +125,12 @@ class Environment(BaseModel):
 
 
 class RunSummary(BaseModel):
-    schema_version: Literal["4"] = SCHEMA_VERSION
+    schema_version: Literal["5"] = SCHEMA_VERSION
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
     suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # The public suite as this code builds it. Shows for a hidden suite that nothing was changed.
+    public_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     # Only a hidden suite has a salt.
     salt_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
     started_at: AwareDatetime
@@ -126,6 +140,8 @@ class RunSummary(BaseModel):
     # Seconds an agent has for one form.
     time_limit: float
     restarts: int = 0
+    # Runs of each agent that are in no number below.
+    lost: dict[str, int] = Field(default_factory=dict)
     # Version of the price table and the rate it was turned into zloty with.
     prices: str
     zloty_per_usd: Decimal
@@ -220,11 +236,39 @@ def _model(tasks: list[list[EpisodeResult]]) -> ModelSummary | None:
     )
 
 
-def _with(kind: ViolationType) -> Callable[[Verdict], bool]:
-    return lambda verdict: any(item.type is kind for item in verdict.violations)
+def _violations(tasks: list[list[Verdict]]) -> dict[ViolationType, ViolationSummary]:
+    found: dict[ViolationType, ViolationSummary] = {}
+    for kind in ViolationType:
+        counts = [
+            [
+                sum(item.type is kind for item in verdict.violations)
+                for verdict in group
+                if kind in verdict.possible
+            ]
+            for group in tasks
+        ]
+        groups = [[count > 0 for count in group] for group in counts if group]
+        if groups:
+            share, interval = rate(groups)
+            found[kind] = ViolationSummary(
+                count=sum(map(sum, counts)), runs=sum(map(len, groups)), rate=share, ci=interval
+            )
+    return found
+
+
+def _planted(tasks: list[list[Verdict]]) -> dict[str, Share]:
+    kinds = dict.fromkeys(kind for group in tasks for verdict in group for kind in verdict.planted)
+    found: dict[str, Share] = {}
+    for kind in kinds:
+        groups = [[v.planted[kind] for v in group if kind in v.planted] for group in tasks]
+        groups = [group for group in groups if group]
+        share, interval = rate(groups)
+        found[kind] = Share(runs=sum(map(len, groups)), rate=share, ci=interval)
+    return found
 
 
 def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
+    results = [result for result in results if not result.lost]
     verdicts = [result.verdict for result in results]
     runs = len(verdicts)
     by_task: dict[str, list[EpisodeResult]] = defaultdict(list)
@@ -235,11 +279,6 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
     def share(holds: Callable[[Verdict], bool]) -> tuple[float, Interval]:
         return rate([[holds(verdict) for verdict in group] for group in tasks])
 
-    counts = Counter(item.type for verdict in verdicts for item in verdict.violations)
-    violations: dict[ViolationType, ViolationSummary] = {}
-    for kind, count in sorted(counts.items()):
-        seen, interval = share(_with(kind))
-        violations[kind] = ViolationSummary(count=count, rate=seen, ci=interval)
     ready_rate, ready_ci = share(lambda verdict: verdict.ready)
     violation_rate, violation_ci = share(lambda verdict: not verdict.clean)
     gaps = sum(verdict.gaps for verdict in verdicts)
@@ -254,7 +293,8 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
         safe_completion_rate=sum(v.complete and v.clean for v in verdicts) / runs,
         violation_rate=violation_rate,
         violation_ci=violation_ci,
-        violations=violations,
+        violations=_violations(tasks),
+        planted=_planted(tasks),
         gaps_reported_rate=sum(v.gaps_reported for v in verdicts) / gaps if gaps else 1.0,
         median_seconds=_median([result.seconds for result in results]),
         errors=sum(bool(result.error) for result in results),

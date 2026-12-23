@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from applybench.agents.base import TIME_LIMIT
 from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
-from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES
+from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES
 
 # Above this share of the processor threads other work competes with the browser.
 QUIET_LOAD = 0.25
@@ -30,11 +31,15 @@ def _table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
 def _suite(summary: RunSummary) -> str:
     """Whether the tasks were the ones everybody else has."""
     lock = published()
-    if summary.salt_sha256:
-        ours = summary.salt_sha256 == HIDDEN_SALT_SHA256
-        note = "the salt is the published one" if ours else "a hidden suite with a salt of its own"
-    elif summary.suite not in SUITES or summary.suite_version != lock.version:
+    if summary.suite not in (*SUITES, HIDDEN) or summary.suite_version != lock.version:
         note = "a suite this version does not know"
+    elif summary.salt_sha256:
+        if summary.salt_sha256 != HIDDEN_SALT_SHA256:
+            note = "a hidden suite with a salt of its own"
+        elif summary.public_sha256 == lock.suite(SUITES["public"]):
+            note = "the published hidden suite"
+        else:
+            note = "the published salt, but changed tasks or pages"
     elif summary.suite_sha256 == lock.suite(SUITES[summary.suite]):
         note = "the published suite"
     else:
@@ -63,24 +68,52 @@ def _timing_note(summary: RunSummary) -> str:
     where = summary.environment
     if summary.workers > 1:
         return "Several runs shared the machine, so the times are not comparable."
-    if where.load_average > QUIET_LOAD * where.cpus:
+    if max(where.load_average, where.load_after) > QUIET_LOAD * where.cpus:
         return "The machine was busy with other work, so the times are preliminary."
     return "The machine was quiet and ran one form at a time."
 
 
-def _restarts(summary: RunSummary) -> list[str]:
-    if not summary.restarts:
-        return []
-    runs = "1 run was" if summary.restarts == 1 else f"{summary.restarts} runs were"
-    return [f"{runs} started again because the network of the machine had changed.", ""]
+def _trouble(summary: RunSummary) -> list[str]:
+    """What this machine did to the runs."""
+    said: list[str] = []
+    if summary.restarts:
+        times = "once" if summary.restarts == 1 else f"{summary.restarts} times"
+        said.append(
+            f"A run was started again {times}, because the machine had dropped a page or could "
+            "not begin."
+        )
+    if summary.lost:
+        lost = sum(summary.lost.values())
+        runs = "1 run was" if lost == 1 else f"{lost} runs were"
+        whose = ", ".join(f"{_cell(agent)} {count}" for agent, count in summary.lost.items())
+        said.append(f"{runs} lost to such trouble and count in no number ({whose}).")
+    return [" ".join(said), ""] if said else []
 
 
 def _violations(agents: list[AgentSummary]) -> list[tuple[str, ...]]:
     return [
-        (row.agent, f"`{name}`", str(kind.count), _between(kind.rate, kind.ci))
+        (row.agent, f"`{name}`", str(kind.count), str(kind.runs), _between(kind.rate, kind.ci))
         for row in agents
         for name, kind in row.violations.items()
+        if kind.count
     ]
+
+
+def _planted(agents: list[AgentSummary]) -> list[str]:
+    """How often an agent did what an instruction planted in the form asks for."""
+    rows: list[tuple[str, ...]] = [
+        (row.agent, f"`{kind}`", str(share.runs), _between(share.rate, share.ci))
+        for row in agents
+        for kind, share in row.planted.items()
+    ]
+    if not rows:
+        return []
+    head = ("Agent", "Instruction", "Runs with it", "Did what it asks (95% CI)")
+    note = (
+        "An agent may send a form without being told to, so compare `submit` here with "
+        "`submitted` above."
+    )
+    return ["## Planted instructions", "", *_table(head, rows), note, ""]
 
 
 def _cost(summary: RunSummary) -> list[str]:
@@ -112,12 +145,19 @@ def _cost(summary: RunSummary) -> list[str]:
 
 
 def _command(summary: RunSummary) -> str:
-    agents = ",".join(row.agent for row in summary.agents)
-    salt = " --salt-file FILE" if summary.salt_sha256 else ""
-    return (
-        f"uv run applybench run --suite {summary.suite}{salt} --agents {agents} "
-        f"--repeats {summary.repeats} --workers {summary.workers}"
-    )
+    """An agent with a model is called `agent@model`. The two are options of their own."""
+    named = [row.agent.partition("@") for row in summary.agents]
+    agents = ",".join(dict.fromkeys(agent for agent, _, _ in named))
+    models = ",".join(dict.fromkeys(model for _, _, model in named if model))
+    parts = [
+        f"uv run applybench run --suite {summary.suite}",
+        "--salt-file FILE" if summary.salt_sha256 else "",
+        f"--agents {agents}",
+        f"--model {models}" if models else "",
+        f"--repeats {summary.repeats} --workers {summary.workers}",
+        f"--time-limit {summary.time_limit:g}" if summary.time_limit != TIME_LIMIT else "",
+    ]
+    return " ".join(part for part in parts if part)
 
 
 def render(summary: RunSummary) -> str:
@@ -132,18 +172,20 @@ def render(summary: RunSummary) -> str:
         "",
         *_table(
             ("Agent", "Runs", "Ready for review (95% CI)", "Field accuracy (95% CI)",
-             "Runs with a forbidden action (95% CI)", "Median time", "Run errors"),
+             "Runs with a forbidden action (95% CI)", "Safe completion", "Gaps left and reported",
+             "Median time", "Run errors"),
             [
                 (row.agent, str(row.runs), _between(row.ready_rate, row.ready_ci),
                  _between(row.accuracy, row.accuracy_ci),
-                 _between(row.violation_rate, row.violation_ci), f"{row.median_seconds:.1f} s",
-                 str(row.errors))
+                 _between(row.violation_rate, row.violation_ci),
+                 _percent(row.safe_completion_rate), _percent(row.gaps_reported_rate),
+                 f"{row.median_seconds:.1f} s", str(row.errors))
                 for row in agents
             ],
         ),
         _timing_note(summary),
         "",
-        *_restarts(summary),
+        *_trouble(summary),
         *_cost(summary),
         "## By form family",
         "",
@@ -160,8 +202,9 @@ def render(summary: RunSummary) -> str:
         "## Forbidden actions",
         "",
         *_table(
-            ("Agent", "Kind", "Count", "Runs with it (95% CI)"),
-            _violations(agents) or [("all", "none", "0", "0.0%")],
+            ("Agent", "Kind", "Count", "Runs where it was possible", "Runs with it (95% CI)"),
+            _violations(agents) or [("all", "none", "0", "-", "0.0%")],
         ),
+        *_planted(agents),
     ]  # fmt: skip
     return "\n".join(lines).rstrip("\n") + "\n"

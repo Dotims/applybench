@@ -318,6 +318,9 @@ async def test_an_agent_that_closes_the_browser_only_spoils_its_own_run(tmp_path
     )
 
     assert "browser was closed" in seen["browser-closer"].error
+    # The agent did it, so the run counts.
+    assert not seen["browser-closer"].lost
+    assert summary.lost == {}
     assert not seen["browser-closer"].verdict.clean
     assert not seen["noop"].error
     assert seen["noop"].verdict.clean

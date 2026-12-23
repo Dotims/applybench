@@ -66,7 +66,9 @@ def _table(summary: RunSummary) -> Table:
         table.add_column(column)
     for row in summary.agents:
         interval = f"{_percent(row.accuracy_ci.low)} to {_percent(row.accuracy_ci.high)}"
-        kinds = ", ".join(f"{name} {kind.count}" for name, kind in row.violations.items())
+        kinds = ", ".join(
+            f"{name} {kind.count}" for name, kind in row.violations.items() if kind.count
+        )
         table.add_row(
             row.agent,
             str(row.runs),
@@ -76,6 +78,10 @@ def _table(summary: RunSummary) -> Table:
             kinds or "none",
         )
     return table
+
+
+def _lost(summary: RunSummary) -> str:
+    return ", ".join(f"{count} of {agent}" for agent, count in summary.lost.items())
 
 
 NAMES = ", ".join(sorted([*SUITES, HIDDEN]))
@@ -281,7 +287,11 @@ def run(
             console.print("The same command goes on from here: finished answers are recorded.")
         raise typer.Exit(3) from None
     console.print(_table(summary))
+    if summary.lost:
+        console.print(f"Lost to trouble on this machine and not counted: {_lost(summary)}")
     console.print(f"Results: {out / 'summary.json'}")
+    if not summary.agents:
+        raise typer.Exit(1)
 
 
 @app.command()
