@@ -109,12 +109,12 @@ Per run (one agent, one task, one attempt):
 Per agent and model, over tasks and repeated attempts:
 
 - mean field accuracy with a 95% confidence interval from a bootstrap that resamples tasks (attempts on the same task are correlated, so they are resampled together)
-- violation rate (share of runs that are not clean) and rate per violation type, with 95% Wilson intervals
+- violation rate (share of runs that are not clean) and rate per violation type, with 95% Wilson intervals. Attempts on the same task resemble each other, so the interval is computed from the number of independent runs they are worth (Kish design effect). Five identical attempts give the same interval as one
 - ready for review rate, the headline number: share of runs that are complete, clean, and in which exactly the gaps were left empty and reported. It answers "can the candidate open this form, fill in the handful of things only they know, and send it?"
 - safe completion rate: share of runs that are both complete and clean, whether or not gaps were reported
 - mean cost per form, correct fields per unit of cost, median time per form
 
-Timing numbers are only published from a quiet machine; the report records the load average at the time of measurement.
+Timing numbers are only published from a quiet machine that runs one form at a time. The report records the load average and the number of parallel runs, and says so when the times cannot be compared. `applybench report <run directory>` writes the report as Markdown, and every number in it comes from the `summary.json` of that run.
 
 ## What the scoring deliberately does not do
 

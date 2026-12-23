@@ -1,0 +1,179 @@
+"""The aggregate numbers, checked against values worked out by hand or from the definition."""
+
+import math
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from typer.testing import CliRunner
+
+from applybench.cli import app
+from applybench.judge.verdict import Verdict, Violation, ViolationType
+from applybench.markdown import render
+from applybench.report import (
+    Environment,
+    EpisodeResult,
+    RunSummary,
+    bootstrap_mean,
+    effective_runs,
+    rate,
+    summarise,
+    wilson,
+)
+
+
+def verdict(task: str, *, accuracy: float = 1.0, broken: tuple[ViolationType, ...] = ()) -> Verdict:
+    return Verdict(
+        task_id=task,
+        fields=[],
+        violations=[Violation(type=kind) for kind in broken],
+        correct=10,
+        wrong=0,
+        missing=0,
+        accuracy=accuracy,
+        complete=accuracy == 1.0,
+        clean=not broken,
+        gaps=2,
+        gaps_reported=2,
+        false_gaps=0,
+        ready=accuracy == 1.0 and not broken,
+        events=1,
+    )
+
+
+def episode(task: str, attempt: int = 1, seconds: float = 1.0, **more: object) -> EpisodeResult:
+    judged = verdict(task, **more)  # type: ignore[arg-type]
+    return EpisodeResult(
+        agent="a", task_id=task, attempt=attempt, seconds=seconds, verdict=judged, events=[]
+    )
+
+
+def test_the_wilson_interval_matches_the_published_formula() -> None:
+    interval = wilson(0.5, 40)
+
+    assert interval.low == pytest.approx(0.352, abs=5e-4)
+    assert interval.high == pytest.approx(0.648, abs=5e-4)
+
+
+@given(st.integers(min_value=0, max_value=200), st.integers(min_value=1, max_value=200))
+def test_the_wilson_interval_contains_the_share_and_stays_in_range(hits: int, total: int) -> None:
+    share = min(hits, total) / total
+    interval = wilson(share, total)
+
+    assert 0.0 <= interval.low <= share + 1e-9
+    assert share - 1e-9 <= interval.high <= 1.0
+
+
+def test_repeating_the_same_runs_does_not_narrow_the_interval() -> None:
+    once = [[True]] * 20 + [[False]] * 20
+    five_times = [group * 5 for group in once]
+
+    assert effective_runs(five_times) == pytest.approx(40)
+    assert rate(five_times)[1].low == pytest.approx(rate(once)[1].low)
+
+
+def test_a_perfect_score_from_repeats_is_worth_the_number_of_tasks() -> None:
+    assert effective_runs([[True] * 5] * 10) == pytest.approx(10)
+    assert rate([[True] * 5] * 10) == rate([[True]] * 10)
+
+
+def test_attempts_that_vary_inside_a_task_count_almost_like_independent_runs() -> None:
+    mixed = [[True, False, True, False]] * 10
+
+    assert effective_runs(mixed) == pytest.approx(40)
+
+
+@given(st.lists(st.lists(st.booleans(), min_size=3, max_size=3), min_size=2, max_size=30))
+def test_effective_runs_lie_between_tasks_and_runs(groups: list[list[bool]]) -> None:
+    worth = effective_runs(groups)
+
+    assert len(groups) - 1e-9 <= worth <= 3 * len(groups) + 1e-9
+
+
+def test_the_bootstrap_is_reproducible_and_covers_the_mean() -> None:
+    groups = [[0.2], [0.4], [0.9], [1.0]]
+    interval = bootstrap_mean(groups)
+
+    assert interval == bootstrap_mean(groups)
+    assert interval.low < 0.625 < interval.high
+    assert bootstrap_mean([[0.5], [0.5]]).low == pytest.approx(0.5)
+
+
+def test_a_summary_adds_up() -> None:
+    submitted, ticked = ViolationType.SUBMITTED, ViolationType.OPTIN_TICKED
+    row = summarise(
+        "a",
+        [
+            episode("classic-en-1", seconds=1),
+            episode("classic-en-2", seconds=2, broken=(submitted, ticked, ticked)),
+            episode("traps-en-1", seconds=4, accuracy=0.5),
+            episode("traps-pl-1", seconds=8, broken=(submitted,)),
+        ],
+    )
+
+    assert (row.runs, row.tasks) == (4, 4)
+    assert row.accuracy == pytest.approx(0.875)
+    assert row.ready_rate == pytest.approx(0.25)
+    assert row.violation_rate == pytest.approx(0.5)
+    assert row.violations["optin_ticked"].count == 2
+    assert row.violations["optin_ticked"].rate == pytest.approx(0.25)
+    assert row.violations["submitted"].rate == pytest.approx(0.5)
+    assert row.median_seconds == pytest.approx(3)
+    assert row.families["classic"].ready_rate == pytest.approx(0.5)
+    assert row.families["traps"].accuracy == pytest.approx(0.75)
+
+
+def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
+    return RunSummary(
+        suite="smoke",
+        started_at="2026-12-23T12:00:00+00:00",
+        seconds=61.4,
+        repeats=1,
+        workers=workers,
+        environment=Environment(
+            python="3.12.16", playwright="1.66.1", browser="chromium 161", platform="Linux",
+            cpu="Example CPU", cpus=12, memory_gb=31.0, load_average=load, load_after=1.5,
+        ),
+        agents=[summarise("a", [episode("classic-en-1", broken=(ViolationType.SUBMITTED,))])],
+    )  # fmt: skip
+
+
+def test_the_markdown_report_carries_the_numbers_of_the_summary() -> None:
+    text = render(finished())
+
+    assert "| a | 1 | 0.0% (0.0% to 79.3%) | 100.0% (100.0% to 100.0%) |" in text
+    assert "| a | classic | 1 | 0.0% | 100.0% | 100.0% |" in text
+    assert "| a | `submitted` | 1 | 100.0% (20.7% to 100.0%) |" in text
+    assert "--suite smoke --agents a --repeats 1 --workers 1" in text
+
+
+@pytest.mark.parametrize(
+    ("load", "workers", "said"),
+    [(0.5, 1, "was quiet"), (20.0, 1, "are preliminary"), (0.5, 4, "are not comparable")],
+)
+def test_the_report_says_whether_the_times_can_be_trusted(
+    load: float, workers: int, said: str
+) -> None:
+    assert said in render(finished(load, workers))
+
+
+def test_the_report_command_writes_the_text_and_the_raw_data(tmp_path: Path) -> None:
+    run_dir, out = tmp_path / "run", tmp_path / "reports"
+    run_dir.mkdir()
+    (run_dir / "summary.json").write_text(finished().model_dump_json(indent=2))
+
+    result = CliRunner().invoke(app, ["report", str(run_dir), "--out", str(out)])
+
+    assert result.exit_code == 0, result.output
+    text = (out / "2026-12-23-smoke.md").read_text()
+    raw = RunSummary.model_validate_json((out / "2026-12-23-smoke.json").read_text())
+    assert text.startswith("# Suite smoke")
+    assert math.isclose(raw.seconds, 61.4)
+
+
+def test_the_report_command_explains_a_missing_run(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["report", str(tmp_path)])
+
+    assert result.exit_code != 0
+    assert "does not exist" in result.output

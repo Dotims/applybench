@@ -28,38 +28,18 @@ from playwright.async_api import (
     async_playwright,
 )
 from playwright.async_api import Error as BrowserError
-from pydantic import BaseModel
 
 from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
 from applybench.netguard import Sinkhole, browser_args, inside, site
-from applybench.report import SCHEMA_VERSION, AgentSummary, EpisodeResult, summarise
+from applybench.report import Environment, EpisodeResult, RunSummary, summarise
 from applybench.tasks.families import build_task
-from applybench.tasks.model import SUITE_VERSION, TaskRef
+from applybench.tasks.model import TaskRef
 
 PORTS = range(19100, 19200)
 EPISODE_TIMEOUT = 180.0
-
-
-class Environment(BaseModel):
-    python: str
-    playwright: str
-    browser: str
-    platform: str
-    cpus: int
-    load_average: float
-
-
-class RunSummary(BaseModel):
-    schema_version: str = SCHEMA_VERSION
-    suite: str
-    suite_version: str = SUITE_VERSION
-    started_at: str
-    seconds: float
-    environment: Environment
-    agents: list[AgentSummary]
 
 
 AgentFactory = Callable[[], Agent]
@@ -238,6 +218,13 @@ async def run_episode(
     )
 
 
+def _processor() -> str:
+    info = Path("/proc/cpuinfo")
+    lines = info.read_text().splitlines() if info.exists() else []
+    named = (line.split(":", 1)[1].strip() for line in lines if line.startswith("model name"))
+    return next(named, platform.processor() or platform.machine())
+
+
 def _fresh(episodes_dir: Path) -> Path:
     """Episodes of an earlier run in the same place would mix with the new ones."""
     episodes_dir.mkdir(parents=True, exist_ok=True)
@@ -303,13 +290,18 @@ async def run_suite(
         suite=suite_name,
         started_at=started_at,
         seconds=round(time.monotonic() - began, 1),
+        repeats=repeats,
+        workers=crew_size,
         environment=Environment(
             python=platform.python_version(),
             playwright=version("playwright"),
             browser=f"chromium {browser_version}",
             platform=platform.platform(),
+            cpu=_processor(),
             cpus=os.cpu_count() or 0,
+            memory_gb=round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1),
             load_average=round(load, 2),
+            load_after=round(os.getloadavg()[0], 2),
         ),
         agents=[summarise(name, [done[job] for job in jobs if job[0] == name]) for name in agents],
     )

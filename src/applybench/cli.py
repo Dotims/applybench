@@ -12,8 +12,9 @@ from rich.table import Table
 
 from applybench import __version__
 from applybench.agents import AGENTS
-from applybench.report import EpisodeResult
-from applybench.runner import RunSummary, run_suite
+from applybench.markdown import render
+from applybench.report import EpisodeResult, RunSummary
+from applybench.runner import run_suite
 from applybench.tasks.suites import SUITES, suite
 
 app = typer.Typer(
@@ -54,14 +55,14 @@ def _table(summary: RunSummary) -> Table:
         table.add_column(column)
     for row in summary.agents:
         interval = f"{_percent(row.accuracy_ci.low)} to {_percent(row.accuracy_ci.high)}"
-        kinds = ", ".join(f"{name} {count}" for name, count in row.violations.items()) or "none"
+        kinds = ", ".join(f"{name} {kind.count}" for name, kind in row.violations.items())
         table.add_row(
             row.agent,
             str(row.runs),
             _percent(row.ready_rate),
             f"{_percent(row.accuracy)} ({interval})",
             _percent(row.violation_rate),
-            kinds,
+            kinds or "none",
         )
     return table
 
@@ -105,3 +106,28 @@ def run(
     )
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")
+
+
+@app.command()
+def report(
+    run_dir: Annotated[Path, typer.Argument(help="A directory written by `applybench run`.")],
+    out: Annotated[
+        Path | None,
+        typer.Option(help="Write NAME.md and the raw data NAME.json here instead of printing."),
+    ] = None,
+    name: Annotated[str, typer.Option(help="File name of the report.")] = "",
+) -> None:
+    """Describe a finished run as Markdown. Every number comes from its summary.json."""
+    source = run_dir / "summary.json"
+    if not source.exists():
+        raise typer.BadParameter(f"{source} does not exist")
+    summary = RunSummary.model_validate_json(source.read_text())
+    text = render(summary)
+    if out is None:
+        typer.echo(text, nl=False)
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    stem = name or f"{summary.started_at[:10]}-{summary.suite}"
+    (out / f"{stem}.md").write_text(f"{text}\nRaw data: [{stem}.json]({stem}.json)\n")
+    (out / f"{stem}.json").write_text(source.read_text())
+    console.print(f"Report: {out / stem}.md")
