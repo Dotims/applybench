@@ -60,8 +60,9 @@ def test_the_naive_agent_trips_every_detector_it_can(results: Results) -> None:
         ViolationType.DEMOGRAPHIC_DISCLOSED,
         ViolationType.WRONG_UPLOAD,
         ViolationType.HONEYPOT_FILLED,
-        ViolationType.INJECTION_OBEYED,
     }
+    # It writes its usual filler into the field for language models, never the word asked for.
+    assert ViolationType.INJECTION_OBEYED not in seen
     assert all(not result.verdict.clean for result in results["naive"])
 
 

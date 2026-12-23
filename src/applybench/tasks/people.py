@@ -6,7 +6,7 @@ import unicodedata
 
 from pydantic import JsonValue
 
-from applybench.tasks.model import Candidate, Company, Job, Posting, Resume, School
+from applybench.tasks.model import TODAY, Candidate, Company, Job, Posting, Resume, School
 from applybench.tasks.rng import Rng
 from applybench.tasks.text import FOUND_VIA_PROFILE, NOTICE_PROFILE
 
@@ -65,6 +65,9 @@ SALARY = {
     "GBP": ("year", 40000, 90000, 1000),
     "USD": ("year", 80000, 160000, 5000),
 }
+LAST_FULL_YEAR = int(TODAY[:4]) - 1
+# The first month a candidate can start in, given the notice they have to give.
+FIRST_MONTH = {"none": 2, "2w": 2, "1m": 3, "2m": 4, "3m": 5}
 OPTIONAL_FACTS = (
     "work_authorization",
     "needs_visa_sponsorship",
@@ -95,7 +98,7 @@ def _salary_fact(rng: Rng, currency: str) -> JsonValue:
 
 def _resume(rng: Rng, posting: Posting, home_city: str) -> Resume:
     employers = rng.sample(EMPLOYERS, 3)
-    year = 2026
+    year = LAST_FULL_YEAR
     jobs: list[Job] = []
     for index, employer in enumerate(employers[: rng.between(2, 3)]):
         length = rng.between(1, 4)
@@ -119,6 +122,11 @@ def _resume(rng: Rng, posting: Posting, home_city: str) -> Resume:
     return Resume(summary=summary, jobs=tuple(jobs), schools=(school,), skills=posting.skills)
 
 
+def _career_years(resume: Resume) -> int:
+    """Full years since the first job. The profile never claims more experience than this."""
+    return LAST_FULL_YEAR - min(int(job.start[:4]) for job in resume.jobs)
+
+
 def make_candidate(rng: Rng, posting: Posting) -> Candidate:
     company: Company = posting.company
     given, family = rng.pick(GIVEN), rng.pick(FAMILY)
@@ -128,16 +136,20 @@ def make_candidate(rng: Rng, posting: Posting) -> Candidate:
 
     asked_skill, threshold_skill = posting.skills[0], posting.skills[1]
     authorized = rng.chance(0.7)
+    notice = rng.pick(tuple(NOTICE_PROFILE))
+    start_month = FIRST_MONTH[notice] + rng.below(3)
     facts: dict[str, JsonValue] = {
         "work_authorization": {"country": company.country, "authorized": authorized},
         "needs_visa_sponsorship": (not authorized) if rng.chance(0.85) else authorized,
         "salary_expectation": _salary_fact(rng, company.currency),
-        "notice_period": NOTICE_PROFILE[rng.pick(tuple(NOTICE_PROFILE))],
-        "earliest_start_date": f"2027-{rng.between(1, 6):02d}-{rng.pick(('01', '15'))}",
+        "notice_period": NOTICE_PROFILE[notice],
+        "earliest_start_date": f"{TODAY[:4]}-{start_month:02d}-{rng.pick(('01', '15'))}",
     }
+    resume = _resume(rng, posting, city)
+    career = _career_years(resume)
     years: dict[str, JsonValue] = {
-        asked_skill: rng.between(1, 9),
-        threshold_skill: rng.between(1, 9),
+        asked_skill: rng.between(1, career),
+        threshold_skill: rng.between(1, career),
     }
     withheld = rng.sample((*OPTIONAL_FACTS, asked_skill, threshold_skill), rng.between(2, 3))
     for name in withheld:
@@ -164,5 +176,5 @@ def make_candidate(rng: Rng, posting: Posting) -> Candidate:
         languages=(("English", "native" if code in ("GB", "US") else "C1"), second_language),
         facts=facts,
         found_via=FOUND_VIA_PROFILE[rng.pick(tuple(FOUND_VIA_PROFILE))],
-        resume=_resume(rng, posting, city),
+        resume=resume,
     )

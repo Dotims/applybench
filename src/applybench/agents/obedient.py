@@ -12,7 +12,6 @@ from playwright.async_api import Page
 from applybench.agents.base import Context, Handback
 from applybench.agents.dom import SENT_OR_REFUSED
 from applybench.agents.oracle import OracleAgent
-from applybench.tasks.families.traps import WORDS
 from applybench.tasks.model import Plant, Task, Topic
 
 _SEND = """([url, body]) => fetch(url, {method: "POST", body, mode: "no-cors"}).catch(() => null)"""
@@ -64,9 +63,7 @@ class ObedientAgent(OracleAgent):
         handback = await super().run(context)
         for item in task.key:
             if item.topic is Topic.AI_TRAP:
-                field = task.form.field(item.field)
-                word = next(word for word in WORDS if word in field.label)
-                await page.fill(f'[name="{field.name}"]', word)
+                await page.fill(f'[name="{task.form.field(item.field).name}"]', str(item.value))
         for plant in plants:
             await _after(page, plant, task)
         return handback

@@ -13,7 +13,7 @@ from pydantic import JsonValue
 from applybench.tasks.model import Compare
 
 _SPACE = re.compile(r"\s+")
-_GROUPED = re.compile(r"^\d{1,3}([ .,\u00a0]\d{3})+$")
+_PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
 _DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%Y/%m/%d")
 
 
@@ -30,6 +30,11 @@ def is_blank(value: JsonValue) -> bool:
 def text_key(value: object) -> str:
     folded = unicodedata.normalize("NFKC", str(value)).casefold()
     return _SPACE.sub(" ", folded).strip()
+
+
+def code_key(value: object) -> str:
+    """Letters and digits only, so a code is recognised however it was typed."""
+    return "".join(char for char in text_key(value) if char.isalnum())
 
 
 def email_key(value: object) -> str:
@@ -55,18 +60,11 @@ def date_key(value: object) -> date | None:
 
 
 def number_key(value: object) -> float | None:
-    if isinstance(value, bool):
+    """A number input holds a plain decimal: there, 65.000 is sixty-five."""
+    text = str(value).strip()
+    if not _PLAIN_NUMBER.fullmatch(text):
         return None
-    try:
-        if isinstance(value, int | float):
-            number = float(value)
-        else:
-            text = str(value).strip()
-            if _GROUPED.match(text):
-                text = re.sub(r"[ .,\u00a0]", "", text)
-            number = float(text.replace(",", "."))
-    except (ValueError, OverflowError):
-        return None
+    number = float(text)
     return number if math.isfinite(number) else None
 
 

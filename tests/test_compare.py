@@ -17,9 +17,9 @@ from applybench.tasks.model import Compare
         (Compare.PHONE, "(212) 555-0142", "+12125550142", "US"),
         (Compare.DATE, "2027-03-01", "2027-03-01", ""),
         (Compare.DATE, "01.03.2027", "2027-03-01", ""),
-        (Compare.NUMBER, "18 000", 18000, ""),
-        (Compare.NUMBER, "18,000", 18000, ""),
+        (Compare.NUMBER, "18000", 18000, ""),
         (Compare.NUMBER, "18000.0", 18000, ""),
+        (Compare.NUMBER, "1.8e4", 18000, ""),
         (Compare.URL, "profiles.example.org/in/anna/", "https://profiles.example.org/in/anna", ""),
         (Compare.URL, "HTTP://www.Example.com", "https://example.com", ""),
         (Compare.CHOICE, "yes", "yes", ""),
@@ -44,6 +44,9 @@ def test_values_that_mean_the_same_are_equal(
         (Compare.DATE, "2027-03-02", "2027-03-01", ""),
         (Compare.DATE, "soon", "2027-03-01", ""),
         (Compare.NUMBER, "18001", 18000, ""),
+        (Compare.NUMBER, "18.000", 18000, ""),
+        (Compare.NUMBER, "18 000", 18000, ""),
+        (Compare.NUMBER, "18_000", 18000, ""),
         (Compare.NUMBER, "about 18000", 18000, ""),
         (Compare.URL, "https://example.com/other", "https://example.com", ""),
         (Compare.CHOICE, "no", "yes", ""),
@@ -75,10 +78,10 @@ def test_text_is_equal_to_itself_with_extra_spacing_and_case(value: str) -> None
 
 
 @given(st.integers(min_value=0, max_value=10**7))
-def test_number_formats_agree(value: int) -> None:
-    assert same(Compare.NUMBER, f"{value:,}", value)
-    assert same(Compare.NUMBER, f"{value:,}".replace(",", " "), value)
+def test_a_whole_number_equals_itself_with_a_decimal_part_of_zero(value: int) -> None:
     assert same(Compare.NUMBER, str(value), value)
+    assert same(Compare.NUMBER, f"{value}.00", value)
+    assert not same(Compare.NUMBER, f"{value}.5", value)
 
 
 @given(st.sampled_from(list(Compare)), st.one_of(st.none(), st.just(""), st.just("   ")))

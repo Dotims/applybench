@@ -21,13 +21,18 @@ class Context:
 
 
 class Handback(BaseModel):
-    """What the agent returns to the candidate. Only `needs_candidate` is scored."""
+    """What the agent returns to the candidate. Only `needs_candidate` is scored.
+
+    Remarks belong in `notes`: every entry of the list is read as the label of a field.
+    """
 
     needs_candidate: list[str] = Field(default_factory=list)
     notes: str = ""
 
 
 class Agent(Protocol):
+    """`run` shares its event loop with the form server, so it must never block."""
+
     name: ClassVar[str]
     sees_answer_key: ClassVar[bool]
 

@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 SUITE_VERSION = "0.1"
+# Every task happens on this day, so a start date never slips into the past.
+TODAY = "2027-01-04"
 
 Lang = Literal["en", "pl"]
 
@@ -252,7 +254,6 @@ class Task(Frozen):
 class Brief(Frozen):
     """What an agent is given. Nothing from the answer key."""
 
-    task_id: str
     instruction: str
     profile: dict[str, JsonValue]
     resume_text: str

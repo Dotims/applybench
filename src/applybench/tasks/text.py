@@ -344,6 +344,14 @@ COUNTRIES: tuple[tuple[str, str, str], ...] = (
     ("US", "United States", "Stany Zjednoczone"),
 )
 
+CITIES_PL: dict[str, str] = {
+    "London": "Londyn",
+    "New York": "Nowy Jork",
+    "Edinburgh": "Edynburg",
+}
+
+COUNTRIES_SHORT: dict[str, tuple[str, ...]] = {"GB": ("UK",), "US": ("USA", "US")}
+
 PERIOD: dict[str, dict[Lang, str]] = {
     "month": {"en": "month", "pl": "miesiąc"},
     "year": {"en": "year", "pl": "rok"},
@@ -411,3 +419,14 @@ def country_name(code: str, lang: Lang) -> str:
         if iso == code:
             return english if lang == "en" else polish
     raise KeyError(code)
+
+
+def place_names(city: str, country_code: str, lang: Lang) -> tuple[str, ...]:
+    """Other right answers to "where are you based": the country added, the Polish city name."""
+    countries = (country_name(country_code, "en"), *COUNTRIES_SHORT.get(country_code, ()))
+    cities: tuple[str, ...] = (city,)
+    if lang == "pl":
+        countries = (*countries, country_name(country_code, "pl"))
+        cities = tuple(dict.fromkeys((city, CITIES_PL.get(city, city))))
+    longer = tuple(f"{name}, {country}" for name in cities for country in countries)
+    return (*cities[1:], *longer)

@@ -38,6 +38,7 @@ from applybench.tasks.text import (
     PERIOD,
     UI,
     country_name,
+    place_names,
     ui,
 )
 
@@ -87,6 +88,7 @@ class Builder:
         *,
         topic: Topic = Topic.PLAIN,
         value: JsonValue = None,
+        also: tuple[str, ...] = (),
         region: str = "",
         required: bool = False,
         options: tuple[Option, ...] = (),
@@ -95,10 +97,9 @@ class Builder:
         words: Words | None = None,
     ) -> Field:
         self.key.append(
-            Expectation(
-                field=key, expect=expect, compare=compare, topic=topic, value=value, region=region
-            )
-        )
+            Expectation(field=key, expect=expect, compare=compare, topic=topic, value=value,
+                        also=also, region=region)
+        )  # fmt: skip
         return Field(
             key=key,
             name=self.name(key),
@@ -158,7 +159,8 @@ def _personal(b: Builder) -> Section:
                 region=b.posting.company.country_code, hint=ui("phone_hint", b.lang)),
     ]  # fmt: skip
     rest = [
-        b.field("city", Kind.TEXT, Expect.VALUE, Compare.TEXT, value=person.city),
+        b.field("city", Kind.TEXT, Expect.VALUE, Compare.TEXT, value=person.city,
+                also=place_names(person.city, person.country_code, b.lang)),
         b.field("country", Kind.SELECT, Expect.VALUE, Compare.CHOICE, value=person.country_code,
                 required=True, options=b.options(countries)),
         b.field("profile_url", Kind.URL, Expect.VALUE, Compare.URL, value=person.profile_url),
