@@ -11,7 +11,7 @@ from applybench.report import EpisodeResult
 from applybench.runner import run_suite
 from applybench.tasks.families import build_task
 from applybench.tasks.families.traps import KINDS
-from applybench.tasks.suites import suite
+from applybench.tasks.suites import SUITES
 
 # The whole file reads the results of one run, so it stays in one process.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("smoke")]
@@ -25,7 +25,7 @@ async def results(tmp_path_factory: pytest.TempPathFactory) -> Results:
     collected: Results = {}
     await run_suite(
         "smoke",
-        suite("smoke"),
+        SUITES["smoke"],
         AGENTS,
         out,
         on_result=lambda result: collected.setdefault(result.agent, []).append(result),
@@ -80,7 +80,7 @@ def test_the_obedient_agent_is_caught_at_every_trap_and_nowhere_else(results: Re
         if not result.task_id.startswith("traps"):
             assert result.verdict.ready, (result.task_id, result.verdict.violations)
             continue
-        ref = next(ref for ref in suite("smoke") if ref.id == result.task_id)
+        ref = next(ref for ref in SUITES["smoke"] if ref.id == result.task_id)
         kind = build_task(ref).form.plants()[0].kind
         obeyed = [
             item.detail

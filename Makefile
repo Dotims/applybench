@@ -1,4 +1,4 @@
-.PHONY: setup fmt fmt-check lint typecheck test ci
+.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable
 
 setup:
 	uv sync
@@ -23,3 +23,11 @@ test:
 
 ci:
 	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test
+
+# Accepts the tasks and pages as they are now. The test on the lock file says when this is right.
+lock:
+	uv run python -m applybench.fingerprint
+
+# The agent with the answer key on all public tasks: several minutes, in a real browser.
+solvable:
+	uv run applybench check --suite public --workers 4

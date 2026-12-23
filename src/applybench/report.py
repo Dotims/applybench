@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
@@ -13,7 +14,7 @@ from applybench.judge.verdict import Verdict, ViolationType
 from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION: Literal["3"] = "3"
 _Z95 = 1.959964
 
 
@@ -64,6 +65,7 @@ class AgentSummary(BaseModel):
 
 
 class Environment(BaseModel):
+    applybench: str
     python: str
     playwright: str
     browser: str
@@ -76,9 +78,10 @@ class Environment(BaseModel):
 
 
 class RunSummary(BaseModel):
-    schema_version: str = SCHEMA_VERSION
+    schema_version: Literal["3"] = SCHEMA_VERSION
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
+    suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     started_at: AwareDatetime
     seconds: float
     repeats: int

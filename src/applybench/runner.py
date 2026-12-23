@@ -6,7 +6,9 @@ import asyncio
 import os
 import platform
 import secrets
+import shutil
 import socket
+import subprocess
 import tempfile
 import time
 from collections import deque
@@ -32,8 +34,10 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as BrowserError
 
+from applybench import __version__
 from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
+from applybench.fingerprint import measure
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
 from applybench.netguard import LOCAL_FILE, Sinkhole, browser_args, inside, site
@@ -339,6 +343,16 @@ def _processor() -> str:
     return next(named, platform.processor() or platform.machine())
 
 
+def _revision() -> str:
+    """The version and, when run from a checkout, the commit."""
+    root, git = Path(__file__).parents[2], shutil.which("git")
+    if git is None or not (root / ".git").exists():
+        return __version__
+    command = [git, "-C", str(root), "describe", "--always", "--dirty", "--abbrev=12"]
+    said = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    return f"{__version__} ({said.stdout.strip()})" if said.returncode == 0 else __version__
+
+
 def _fresh(episodes_dir: Path) -> Path:
     """Episodes of an earlier run in the same place would mix with the new ones."""
     episodes_dir.mkdir(parents=True, exist_ok=True)
@@ -395,11 +409,13 @@ async def run_suite(
 
     summary = RunSummary(
         suite=suite_name,
+        suite_sha256=measure(refs).suite(refs),
         started_at=started_at,
         seconds=round(time.monotonic() - began, 1),
         repeats=repeats,
         workers=crew_size,
         environment=Environment(
+            applybench=_revision(),
             python=platform.python_version(),
             playwright=version("playwright"),
             browser=f"chromium {browser_version}",

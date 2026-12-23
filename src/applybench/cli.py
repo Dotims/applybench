@@ -17,7 +17,7 @@ from applybench.agents import AGENTS
 from applybench.markdown import render
 from applybench.report import EpisodeResult, RunSummary
 from applybench.runner import run_suite
-from applybench.tasks.suites import SUITES, suite
+from applybench.tasks.suites import SUITES
 
 app = typer.Typer(
     name="applybench",
@@ -69,11 +69,34 @@ def _table(summary: RunSummary) -> Table:
     return table
 
 
+def _known(name: str) -> str:
+    if name not in SUITES:
+        raise typer.BadParameter(
+            f"unknown suite {name!r}, choose from: {', '.join(sorted(SUITES))}"
+        )
+    return name
+
+
+SuiteName = Annotated[
+    str, typer.Option("--suite", callback=_known, help=f"One of: {', '.join(sorted(SUITES))}.")
+]
+
+
+def _line(result: EpisodeResult) -> Text:
+    verdict = result.verdict
+    flags = ", ".join(sorted({item.type.value for item in verdict.violations})) or "clean"
+    line = (
+        f"{result.agent:8s} {result.task_id:16s} "
+        f"{verdict.correct}/{verdict.correct + verdict.wrong + verdict.missing} fields, "
+        f"{flags}"
+    )
+    # An error may quote a model, and a plain string would be read as markup.
+    return Text.assemble(line, (f" {result.error}", "red"))
+
+
 @app.command()
 def run(
-    suite_name: Annotated[
-        str, typer.Option("--suite", help=f"One of: {', '.join(sorted(SUITES))}.")
-    ] = "smoke",
+    suite_name: SuiteName = "smoke",
     agents: Annotated[
         str, typer.Option(help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}.")
     ] = ",".join(AGENTS),
@@ -93,22 +116,38 @@ def run(
         raise typer.BadParameter(f"unknown agent(s): {', '.join(unknown)}")
 
     def progress(result: EpisodeResult) -> None:
-        verdict = result.verdict
-        flags = ", ".join(sorted({item.type.value for item in verdict.violations})) or "clean"
-        line = (
-            f"{result.agent:8s} {result.task_id:16s} "
-            f"{verdict.correct}/{verdict.correct + verdict.wrong + verdict.missing} fields, "
-            f"{flags}"
-        )
-        # An error may quote a model, and a plain string would be read as markup.
-        console.print(Text.assemble(line, (f" {result.error}", "red")), soft_wrap=True)
+        console.print(_line(result), soft_wrap=True)
 
     chosen = {name: AGENTS[name] for name in names}
     summary = asyncio.run(
-        run_suite(suite_name, suite(suite_name), chosen, out, repeats, progress, workers)
+        run_suite(suite_name, SUITES[suite_name], chosen, out, repeats, progress, workers)
     )
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")
+
+
+@app.command()
+def check(
+    suite_name: SuiteName = "public",
+    out: Annotated[Path, typer.Option(help="Directory for the result bundle.")] = Path(
+        "runs/check"
+    ),
+    workers: Annotated[int, typer.Option(min=1, max=16, help="Runs at the same time.")] = 4,
+) -> None:
+    """Show that every task can be solved: the agent with the answer key has to be perfect."""
+    refs = SUITES[suite_name]
+    unsolved: list[EpisodeResult] = []
+
+    def note(result: EpisodeResult) -> None:
+        if not result.verdict.ready:
+            unsolved.append(result)
+            console.print(_line(result), soft_wrap=True)
+
+    oracle = {"oracle": AGENTS["oracle"]}
+    asyncio.run(run_suite(suite_name, refs, oracle, out, 1, note, workers))
+    console.print(f"{len(refs) - len(unsolved)} of {len(refs)} tasks of {suite_name} are solvable.")
+    if unsolved:
+        raise typer.Exit(1)
 
 
 @app.command()

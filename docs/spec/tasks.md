@@ -126,8 +126,10 @@ The browser an agent drives can reach the local form server and nothing else: no
 
 ## Versioning
 
-The suite has a version number. A test pins the hash of every public task for the current version, so any change to the generator that alters a task fails CI until the version is bumped. Results always record the suite version they were produced with.
+The suite has a version number and a lock file, `src/applybench/suites.lock.json`, with one hash per task and one per page template, script and style sheet. A task hash covers the form, the answer key and every word the agent is given. A test recomputes the hashes on every change and names the tasks and pages that differ ([ADR 0011](../decisions/0011-suites-are-locked-by-hash.md)).
+
+A result carries the suite version and one hash over the suite it was measured on, and `applybench report` says whether that was the published suite. Version 0.1 is a draft: its lock file may change until the first leaderboard results are published. After that a change needs a new version.
 
 ## Solvability
 
-For every task the oracle agent, which is given the answer key and drives the real form in a real browser, must reach a perfect score. This runs in CI over the public suite and proves that every expected value can actually be entered through the user interface.
+`make solvable` runs the oracle over the public suite. The oracle is given the answer key, drives the real form in a real browser and has to reach a perfect result on every task, which shows that every expected value can be entered through the page. The command fails and names the task when one cannot be solved. The test suite does the same for the smaller smoke suite on every change.

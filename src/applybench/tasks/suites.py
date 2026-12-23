@@ -23,9 +23,3 @@ SUITES: dict[str, list[TaskRef]] = {
         *_grid("traps", range(101, 121)),
     ],
 }
-
-
-def suite(name: str) -> list[TaskRef]:
-    if name not in SUITES:
-        raise KeyError(f"unknown suite {name!r}; choose from {sorted(SUITES)}")
-    return SUITES[name]

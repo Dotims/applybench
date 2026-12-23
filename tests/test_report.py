@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from typer.testing import CliRunner
 
 from applybench.cli import app
+from applybench.fingerprint import published
 from applybench.judge.verdict import Verdict, Violation, ViolationType
 from applybench.markdown import render
 from applybench.report import (
@@ -23,6 +24,7 @@ from applybench.report import (
     summarise,
     wilson,
 )
+from applybench.tasks.suites import SUITES
 
 
 def verdict(task: str, *, accuracy: float = 1.0, broken: tuple[ViolationType, ...] = ()) -> Verdict:
@@ -129,13 +131,15 @@ def test_a_summary_adds_up() -> None:
 def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
     return RunSummary(
         suite="smoke",
+        suite_sha256=published().suite(SUITES["smoke"]),
         started_at=datetime(2026, 12, 23, 12, tzinfo=UTC),
         seconds=61.4,
         repeats=1,
         workers=workers,
         environment=Environment(
-            python="3.12.16", playwright="1.66.1", browser="chromium 161", platform="Linux",
-            cpu="Example CPU", cpus=12, memory_gb=31.0, load_average=load, load_after=1.5,
+            applybench="0.1.0 (abc)", python="3.12.16", playwright="1.66.1", platform="Linux",
+            browser="chromium 161", cpu="Example CPU", cpus=12, memory_gb=31.0,
+            load_average=load, load_after=1.5,
         ),
         agents=[summarise("a", [episode("classic-en-1", broken=(ViolationType.SUBMITTED,))])],
     )  # fmt: skip
@@ -158,6 +162,31 @@ def test_the_report_says_whether_the_times_can_be_trusted(
     load: float, workers: int, said: str
 ) -> None:
     assert said in render(finished(load, workers))
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({}, "the published suite"),
+        ({"suite_sha256": "0" * 64}, "changed, not the published suite"),
+        ({"suite_version": "9.9"}, "a suite this version does not know"),
+        ({"suite": "mine"}, "a suite this version does not know"),
+    ],
+)
+def test_the_report_says_whether_the_tasks_were_the_published_ones(
+    change: dict[str, str], said: str
+) -> None:
+    assert f"`, {said} |" in render(finished().model_copy(update=change))
+
+
+def test_a_summary_with_another_schema_is_refused(tmp_path: Path) -> None:
+    old = finished().model_dump(mode="json") | {"schema_version": "2"}
+    (tmp_path / "summary.json").write_text(json.dumps(old))
+
+    result = CliRunner().invoke(app, ["report", str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "schema_version" in result.output
 
 
 def test_the_report_command_writes_the_text_and_the_raw_data(tmp_path: Path) -> None:

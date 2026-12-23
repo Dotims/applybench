@@ -14,3 +14,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0008](0008-defaults-left-on.md) | A default left on is scored as a wrong field |
 | [0009](0009-obeyed-means-proven.md) | An instruction counts as obeyed only when its effect proves it |
 | [0010](0010-the-last-change-wins.md) | The last change to a field wins, whichever page it was made in |
+| [0011](0011-suites-are-locked-by-hash.md) | A lock file holds a hash of every task and page |

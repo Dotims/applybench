@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
+from applybench.tasks.suites import SUITES
 
 # Above this share of the processor threads other work competes with the browser.
 QUIET_LOAD = 0.25
@@ -25,9 +27,23 @@ def _table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
     return ["| " + " | ".join(cells) + " |" for cells in lines] + [""]
 
 
+def _suite(summary: RunSummary) -> str:
+    """Whether the tasks were the ones everybody else has."""
+    lock = published()
+    if summary.suite not in SUITES or summary.suite_version != lock.version:
+        note = "a suite this version does not know"
+    elif summary.suite_sha256 == lock.suite(SUITES[summary.suite]):
+        note = "the published suite"
+    else:
+        note = "changed, not the published suite"
+    return f"`{summary.suite_sha256[:16]}`, {note}"
+
+
 def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
     where = summary.environment
     return [
+        ("Suite hash", _suite(summary)),
+        ("Code", f"applybench {where.applybench}"),
         ("Started", summary.started_at.isoformat()),
         ("Duration", f"{summary.seconds:.0f} s"),
         ("Machine", f"{where.cpu}, {where.cpus} threads, {where.memory_gb:.0f} GB RAM"),
