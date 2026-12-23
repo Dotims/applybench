@@ -220,11 +220,10 @@ async def cut_off(gateway: Gateway, session: Session) -> None:
         await asking
 
 
-async def test_a_call_ends_with_its_run() -> None:
-    provider, session = FakeProvider(thinks=60), Session(PAID)
-    await cut_off(provider.gateway(), session)
-    assert provider.abandoned == 1
-    assert session.budget.spent > 0
+async def test_a_call_that_ended_with_its_run_counts_in_full() -> None:
+    session = Session(PAID)
+    await cut_off(FakeProvider(thinks=60).gateway(), session)
+    assert session.budget.spent > Decimal("0.001")
 
 
 async def test_a_run_that_ran_out_of_time_does_so_again_in_a_replay(tmp_path: Path) -> None:

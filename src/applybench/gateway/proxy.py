@@ -122,6 +122,8 @@ class Session:
 
     def add(self, turn: Turn) -> None:
         self.calls.append(turn.call)
+        # The agent got over whatever had gone wrong before.
+        self.trouble = ""
         if self.listener:
             self.listener(turn)
 

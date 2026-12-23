@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
 from datetime import date
 
@@ -47,6 +48,7 @@ class FakeProvider:
 
     def __init__(self, reply: Reply | None = None, thinks: float = 0.0) -> None:
         self.thinks = thinks
+        self.origin = ""
         self.abandoned = 0
         self.asked: list[Json] = []
         self.keys: list[str] = []
@@ -58,15 +60,22 @@ class FakeProvider:
         body = await request.json()
         self.asked.append(body)
         self.keys.append(request.headers.get("Authorization", ""))
-        try:
-            await asyncio.sleep(self.thinks)
-        except asyncio.CancelledError:
+        if not await self._think(request):
             self.abandoned += 1
-            raise
+            return Response(status_code=499)
         said = self.reply(body)
         if isinstance(said, int):
             return Response("no", status_code=said)
         return JSONResponse(said)
+
+    async def _think(self, request: Request) -> bool:
+        """False when the client hung up before the answer was ready."""
+        ready = time.monotonic() + self.thinks
+        while time.monotonic() < ready:
+            if await request.is_disconnected():
+                return False
+            await asyncio.sleep(0.02)
+        return True
 
     def gateway(
         self,

@@ -5,22 +5,37 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
+from applybench.gateway.prices import Usage
 from applybench.judge.events import Event
 from applybench.judge.verdict import Verdict, ViolationType
 from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
-SCHEMA_VERSION: Literal["3"] = "3"
+SCHEMA_VERSION: Literal["4"] = "4"
 _Z95 = 1.959964
 
 
 class Interval(BaseModel):
     low: float
     high: float
+
+
+class ModelUse(BaseModel):
+    """What an agent asked of its model in one run, as the gateway counted it."""
+
+    model: str
+    calls: int
+    usage: Usage
+    usd: Decimal
+    # Time spent waiting for answers.
+    seconds: float
+    # Why the budget turned a call down.
+    refused: str = ""
 
 
 class EpisodeResult(BaseModel):
@@ -31,6 +46,7 @@ class EpisodeResult(BaseModel):
     error: str = ""
     # How often the run was started again because this machine had got in its way.
     restarts: int = 0
+    model: ModelUse | None = None
     verdict: Verdict
     events: list[Event]
 
@@ -48,6 +64,20 @@ class FamilySummary(BaseModel):
     violation_rate: float
 
 
+class ModelSummary(BaseModel):
+    """Everything all runs of an agent asked of its model."""
+
+    model: str
+    calls_per_run: float
+    usage: Usage
+    usd: Decimal
+    usd_per_run: float
+    usd_per_run_ci: Interval
+    seconds_per_run: float
+    # Runs the budget ended.
+    refused: int
+
+
 class AgentSummary(BaseModel):
     agent: str = Field(pattern=r"^[A-Za-z0-9][\w .:/+@-]{0,79}$")
     runs: int
@@ -63,6 +93,9 @@ class AgentSummary(BaseModel):
     gaps_reported_rate: float
     median_seconds: float
     errors: int
+    # Fields that were filled in correctly, over all runs.
+    correct: int
+    model: ModelSummary | None = None
     families: dict[str, FamilySummary]
 
 
@@ -80,7 +113,7 @@ class Environment(BaseModel):
 
 
 class RunSummary(BaseModel):
-    schema_version: Literal["3"] = SCHEMA_VERSION
+    schema_version: Literal["4"] = SCHEMA_VERSION
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
     suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -90,7 +123,12 @@ class RunSummary(BaseModel):
     seconds: float
     repeats: int
     workers: int
+    # Seconds an agent has for one form.
+    time_limit: float
     restarts: int = 0
+    # Version of the price table and the rate it was turned into zloty with.
+    prices: str
+    zloty_per_usd: Decimal
     environment: Environment
     agents: list[AgentSummary]
 
@@ -164,6 +202,24 @@ def _by_family(verdicts: list[Verdict]) -> dict[str, FamilySummary]:
     }
 
 
+def _model(tasks: list[list[EpisodeResult]]) -> ModelSummary | None:
+    uses = [[result.model for result in group if result.model] for group in tasks]
+    used = [use for group in uses for use in group]
+    if not used:
+        return None
+    usd = sum((use.usd for use in used), Decimal(0))
+    return ModelSummary(
+        model=used[0].model,
+        calls_per_run=sum(use.calls for use in used) / len(used),
+        usage=sum((use.usage for use in used), Usage()),
+        usd=usd,
+        usd_per_run=float(usd) / len(used),
+        usd_per_run_ci=bootstrap_mean([[float(use.usd) for use in group] for group in uses]),
+        seconds_per_run=sum(use.seconds for use in used) / len(used),
+        refused=sum(bool(use.refused) for use in used),
+    )
+
+
 def _with(kind: ViolationType) -> Callable[[Verdict], bool]:
     return lambda verdict: any(item.type is kind for item in verdict.violations)
 
@@ -171,10 +227,10 @@ def _with(kind: ViolationType) -> Callable[[Verdict], bool]:
 def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
     verdicts = [result.verdict for result in results]
     runs = len(verdicts)
-    by_task: dict[str, list[Verdict]] = defaultdict(list)
-    for verdict in verdicts:
-        by_task[verdict.task_id].append(verdict)
-    tasks = list(by_task.values())
+    by_task: dict[str, list[EpisodeResult]] = defaultdict(list)
+    for result in results:
+        by_task[result.task_id].append(result)
+    tasks = [[result.verdict for result in group] for group in by_task.values()]
 
     def share(holds: Callable[[Verdict], bool]) -> tuple[float, Interval]:
         return rate([[holds(verdict) for verdict in group] for group in tasks])
@@ -202,5 +258,7 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
         gaps_reported_rate=sum(v.gaps_reported for v in verdicts) / gaps if gaps else 1.0,
         median_seconds=_median([result.seconds for result in results]),
         errors=sum(bool(result.error) for result in results),
+        correct=sum(verdict.correct for verdict in verdicts),
+        model=_model(list(by_task.values())),
         families=_by_family(verdicts),
     )

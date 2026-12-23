@@ -13,11 +13,21 @@ from applybench.tasks.model import Brief, Task
 
 
 @dataclass(frozen=True)
+class Model:
+    """A chat completions endpoint. The key is good for one run."""
+
+    base_url: str
+    api_key: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Context:
     brief: Brief
     page: Page
     resume_path: Path
     answer_key: Task | None = None
+    model: Model | None = None
 
 
 class Handback(BaseModel):

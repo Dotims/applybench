@@ -31,6 +31,7 @@ The harness runs a small server that speaks the chat completions protocol. An ag
 ## Consequences
 
 - An agent can be stopped before its budget is used up, because a byte is a pessimistic guess for a token. Only the last calls before the cap are affected.
+- When a model is out of reach or the budget of all runs is used up, the suite stops without a summary: the runs finished so far are the first ones in the list and no fair sample. The same command with the same recording goes on from there.
 - A client that asks for a stream gets the finished answer in one piece. The time to the first token cannot be measured.
 - An agent that talks to a model by itself, such as a client of the MCP server, is scored like any other but has no cost in the results.
 - Tools that vendors offer in protocols of their own need a second kind of endpoint. So does prompt caching for Claude models, which the [compatible endpoint](https://platform.claude.com/docs/en/api/openai-sdk) of Anthropic does not support.

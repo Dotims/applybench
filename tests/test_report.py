@@ -3,6 +3,7 @@
 import json
 import math
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -12,11 +13,13 @@ from typer.testing import CliRunner
 
 from applybench.cli import app
 from applybench.fingerprint import published
+from applybench.gateway.prices import Usage
 from applybench.judge.verdict import Verdict, Violation, ViolationType
 from applybench.markdown import render
 from applybench.report import (
     Environment,
     EpisodeResult,
+    ModelUse,
     RunSummary,
     bootstrap_mean,
     effective_runs,
@@ -136,6 +139,9 @@ def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
         seconds=61.4,
         repeats=1,
         workers=workers,
+        time_limit=180,
+        prices="2026-12-23",
+        zloty_per_usd=Decimal("4.0"),
         environment=Environment(
             applybench="0.1.0 (abc)", python="3.12.16", playwright="1.66.1", platform="Linux",
             browser="chromium 161", cpu="Example CPU", cpus=12, memory_gb=31.0,
@@ -187,13 +193,49 @@ def test_the_report_says_whether_the_tasks_were_the_published_ones(
 
 
 def test_a_summary_with_another_schema_is_refused(tmp_path: Path) -> None:
-    old = finished().model_dump(mode="json") | {"schema_version": "2"}
+    old = finished().model_dump(mode="json") | {"schema_version": "3"}
     (tmp_path / "summary.json").write_text(json.dumps(old))
 
     result = CliRunner().invoke(app, ["report", str(tmp_path)])
 
     assert result.exit_code == 2
     assert "schema_version" in result.output
+
+
+def used(usd: str) -> ModelUse:
+    return ModelUse(
+        model="anthropic/claude-haiku-5-5", calls=4, usd=Decimal(usd), seconds=12.0,
+        usage=Usage(input_tokens=8000, cached_tokens=2000, output_tokens=500),
+    )  # fmt: skip
+
+
+def with_model(*usd: str) -> RunSummary:
+    runs = [
+        episode(f"classic-en-{number}").model_copy(update={"model": used(cost)})
+        for number, cost in enumerate(usd)
+    ]
+    return finished().model_copy(update={"agents": [summarise("a@haiku", runs)]})
+
+
+def test_the_cost_of_an_agent_is_counted_per_form_and_per_zloty() -> None:
+    row = with_model("0.01", "0.03").agents[0].model
+    assert row
+    assert row.usd == Decimal("0.04")
+    assert row.usd_per_run == pytest.approx(0.02)
+    assert (row.usd_per_run_ci.low, row.usd_per_run_ci.high) == pytest.approx((0.01, 0.03))
+
+    text = render(with_model("0.01", "0.03"))
+    # 20 correct fields for 0.04 USD at 4 zloty per dollar.
+    assert "| a@haiku | 4.0 | 8,000 | 500 | $0.0200 ($0.0100 to $0.0300) | 125 | 12.0 s |" in text
+    assert "price table of 2026-12-23" in text
+
+
+def test_a_free_model_has_no_fields_per_zloty() -> None:
+    assert "| a@haiku | 4.0 | 8,000 | 500 | free | - | 12.0 s |" in render(with_model("0", "0"))
+
+
+def test_agents_without_a_model_have_no_cost_section() -> None:
+    assert "## Cost" not in render(finished())
 
 
 def test_the_report_command_writes_the_text_and_the_raw_data(tmp_path: Path) -> None:

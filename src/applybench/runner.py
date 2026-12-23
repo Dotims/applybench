@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import platform
+import re
 import secrets
 import shutil
 import socket
@@ -13,15 +15,17 @@ import tempfile
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
-from contextlib import asynccontextmanager, suppress
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
 import uvicorn
+from fastapi import FastAPI
 from playwright.async_api import (
     Browser,
     BrowserContext,
@@ -38,10 +42,14 @@ from applybench import __version__
 from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.fingerprint import measure
+from applybench.gateway.access import Access, Models
+from applybench.gateway.prices import PriceTable, Usage, price_table
+from applybench.gateway.proxy import Session, create_gateway_app
+from applybench.gateway.recording import Names
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
 from applybench.netguard import LOCAL_FILE, Sinkhole, browser_args, inside, site
-from applybench.report import Environment, EpisodeResult, RunSummary, summarise
+from applybench.report import Environment, EpisodeResult, ModelUse, RunSummary, summarise
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
 
@@ -59,6 +67,7 @@ _REPORT = """() => {
 # What the browser says when a network interface of the machine came or went during a request.
 DROPPED = "net::ERR_NETWORK_CHANGED"
 MAX_RESTARTS = 2
+CLOCK_CHECK = 1.0
 CLOSE_TIMEOUT = 15.0
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
@@ -82,10 +91,11 @@ def listen() -> socket.socket:
 
 
 @asynccontextmanager
-async def arena(token: str) -> AsyncIterator[str]:
+async def served(app: FastAPI) -> AsyncIterator[str]:
+    """Runs a server on a port of its own and gives its address."""
     held = listen()
     port = held.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app(token), log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
     serving = asyncio.create_task(server.serve(sockets=[held]))
     while not server.started:
         if serving.done():
@@ -96,6 +106,16 @@ async def arena(token: str) -> AsyncIterator[str]:
     finally:
         server.should_exit = True
         await serving
+
+
+def arena(token: str) -> AbstractAsyncContextManager[str]:
+    return served(create_app(token))
+
+
+@asynccontextmanager
+async def models(access: Access, prices: PriceTable) -> AsyncIterator[Models]:
+    async with access.gateway(prices) as gateway, served(create_gateway_app(gateway)) as origin:
+        yield Models(access, gateway, origin)
 
 
 def control_client(origin: str, token: str) -> httpx.AsyncClient:
@@ -172,11 +192,23 @@ async def _flush(browser: Browser, traffic: Traffic) -> str:
     return "" if arrived else "requests were still under way after the final check"
 
 
-async def within[T](limit: float, work: Coroutine[Any, Any, T], grace: float = 5.0) -> T:
-    """Like wait_for, but gives up on work that ignores being cancelled."""
+async def within[T](
+    limit: float,
+    work: Coroutine[Any, Any, T],
+    grace: float = 5.0,
+    spent: Callable[[], float] | None = None,
+) -> T:
+    """Like wait_for, but gives up on work that ignores being cancelled.
+
+    `spent` is a clock of the work's own, for time that passes in another way than on the wall.
+    """
     task = asyncio.create_task(work)
+    started = time.monotonic()
+    clock = spent or (lambda: time.monotonic() - started)
     try:
-        finished, _ = await asyncio.wait({task}, timeout=limit)
+        finished: set[asyncio.Task[T]] = set()
+        while not finished and (left := limit - clock()) > 0:
+            finished, _ = await asyncio.wait({task}, timeout=min(left, CLOCK_CHECK))
         if finished and task.cancelled():
             raise RuntimeError("the work cancelled itself")
         if finished:
@@ -198,6 +230,19 @@ def _entries(handback: object) -> list[str]:
 
 class DisturbedError(Exception):
     """This machine got in the way of a run, so it says nothing about the agent."""
+
+
+class ModelTroubleError(Exception):
+    """A model could not be used, for a reason the next run would meet as well."""
+
+
+class StoppedError(Exception):
+    """A suite ended before its last run. There is no summary, because it would be biased."""
+
+    def __init__(self, reason: str, done: int, total: int) -> None:
+        super().__init__(reason)
+        self.done = done
+        self.total = total
 
 
 def _page_dropped(request: Request) -> bool:
@@ -229,6 +274,8 @@ class Harness:
     control: httpx.AsyncClient
     origin: str
     workdir: Path
+    models: Models
+    time_limit: float
 
     @asynccontextmanager
     async def browser(self) -> AsyncIterator[tuple[Browser, set[str]]]:
@@ -306,8 +353,37 @@ async def _guarded(browser: Browser, harness: Harness, lang: str, left: set[str]
     return context
 
 
+def _lasting_names(episode: NewEpisode, resume: Path) -> Names:
+    """What differs from run to run in the prompts of an agent."""
+    start = episode.brief.start_url
+    return Names({"https://jobs.invalid/": start, "/resume/": f"{resume.parent}/"})
+
+
+def _clock(session: Session | None) -> Callable[[], float]:
+    """Seconds since now, or since now by the clock of the session."""
+    started = time.monotonic()
+    if session is None:
+        return lambda: time.monotonic() - started
+    session.started = started
+    return session.seconds
+
+
+def _use(session: Session) -> ModelUse:
+    return ModelUse(
+        model=str(session.model),
+        calls=len(session.calls),
+        usage=sum((call.usage for call in session.calls), Usage()),
+        usd=sum((call.usd for call in session.calls), Decimal(0)),
+        seconds=round(sum(call.seconds for call in session.calls), 2),
+        refused=session.refused,
+    )
+
+
 async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
     episode, resume_path = await harness.begin(job.ref)
+    session = harness.models.session(
+        job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
+    )
     entries: list[str] = []
     error = ""
     dropped: list[Request] = []
@@ -316,16 +392,19 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
         traffic = Traffic(context)
         page = await context.new_page()
-        started = time.monotonic()
-        try:
-            agent = factory()
-            key = build_task(job.ref) if agent.sees_answer_key else None
-            work = agent.run(Context(episode.brief, page, resume_path, key))
-            entries = _entries(await within(EPISODE_TIMEOUT, work))
-        except Exception as failure:
-            error = _told(failure)
-        seconds = time.monotonic() - started
+        clock = _clock(session)
+        async with harness.models.opened(session) as model:
+            try:
+                agent = factory()
+                key = build_task(job.ref) if agent.sees_answer_key else None
+                work = agent.run(Context(episode.brief, page, resume_path, key, model))
+                entries = _entries(await within(harness.time_limit, work, spent=clock))
+            except Exception as failure:
+                error = _told(failure)
+            seconds = clock()
         unconfirmed = await _flush(browser, traffic)
+    if session and session.trouble:
+        raise ModelTroubleError(session.trouble)
     if dropped:
         raise DisturbedError("a page got lost because the network of this machine changed")
 
@@ -341,6 +420,7 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         attempt=job.attempt,
         seconds=round(seconds, 2),
         error=error or unconfirmed,
+        model=_use(session) if session else None,
         verdict=outcome.verdict,
         events=outcome.events,
     )
@@ -383,6 +463,11 @@ def _revision() -> str:
     return f"{__version__} ({said.stdout.strip()})" if said.returncode == 0 else __version__
 
 
+def _file_name(job: Job) -> str:
+    """The name of a model can hold characters that mean something in a path."""
+    return f"{re.sub(r'[^\w.@+-]', '-', job.agent)}__{job.ref.id}__{job.attempt}"
+
+
 def _fresh(episodes_dir: Path) -> Path:
     """Episodes of an earlier run in the same place would mix with the new ones."""
     episodes_dir.mkdir(parents=True, exist_ok=True)
@@ -400,6 +485,9 @@ async def run_suite(
     on_result: Callable[[EpisodeResult], None] | None = None,
     workers: int = 1,
     salt_sha256: str = "",
+    access: Access | None = None,
+    time_limit: float | None = None,
+    stop_after: float = math.inf,
 ) -> RunSummary:
     token = secrets.token_urlsafe(24)
     started_at = datetime.now(UTC).replace(microsecond=0)
@@ -409,10 +497,13 @@ async def run_suite(
     jobs = [Job(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
     done: dict[Job, EpisodeResult] = {}
     waiting = deque(jobs)
+    stopped = ""
     episodes_dir = _fresh(out / "episodes")
+    prices = price_table()
 
     async with (
         arena(token) as origin,
+        models(access or Access({}), prices) as offered,
         async_playwright() as playwright,
         control_client(origin, token) as control,
     ):
@@ -422,22 +513,33 @@ async def run_suite(
         await probe.close()
 
         async def work(harness: Harness) -> None:
-            while waiting:
+            nonlocal stopped
+            while waiting and not stopped:
+                if time.monotonic() - began > stop_after:
+                    stopped = f"{stop_after:g} s have passed"
+                    return
                 job = waiting.popleft()
-                result = await _attempt(harness, job, agents[job.agent])
+                try:
+                    result = await _attempt(harness, job, agents[job.agent])
+                except ModelTroubleError as trouble:
+                    stopped = str(trouble)
+                    return
                 done[job] = result
-                target = episodes_dir / f"{job.agent}__{job.ref.id}__{job.attempt}.json"
+                target = episodes_dir / f"{_file_name(job)}.json"
                 target.write_text(result.model_dump_json(indent=2))
                 if on_result:
                     on_result(result)
 
         crew_size = max(1, min(workers, len(jobs)))
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
-            harness = Harness(playwright, control, origin, Path(scratch))
+            limit = time_limit or EPISODE_TIMEOUT
+            harness = Harness(playwright, control, origin, Path(scratch), offered, limit)
             async with asyncio.TaskGroup() as crew:
                 for _ in range(crew_size):
                     crew.create_task(work(harness))
 
+    if stopped:
+        raise StoppedError(stopped, len(done), len(jobs))
     summary = RunSummary(
         suite=suite_name,
         suite_sha256=measure(refs).suite(refs),
@@ -446,7 +548,10 @@ async def run_suite(
         seconds=round(time.monotonic() - began, 1),
         repeats=repeats,
         workers=crew_size,
+        time_limit=time_limit or EPISODE_TIMEOUT,
         restarts=sum(result.restarts for result in done.values()),
+        prices=prices.version,
+        zloty_per_usd=prices.zloty.per_usd,
         environment=Environment(
             applybench=_revision(),
             python=platform.python_version(),

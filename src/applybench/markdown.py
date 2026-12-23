@@ -54,6 +54,7 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
         ("Software", f"Python {where.python}, Playwright {where.playwright}, {where.browser}"),
         ("System", where.platform),
         ("Attempts per task", str(summary.repeats)),
+        ("Time limit per form", f"{summary.time_limit:g} s"),
         ("Runs at the same time", str(summary.workers)),
     ]
 
@@ -80,6 +81,34 @@ def _violations(agents: list[AgentSummary]) -> list[tuple[str, ...]]:
         for row in agents
         for name, kind in row.violations.items()
     ]
+
+
+def _cost(summary: RunSummary) -> list[str]:
+    """What the models did cost. Agents without one are left out."""
+    rows: list[tuple[str, ...]] = []
+    for row in summary.agents:
+        if (used := row.model) is None:
+            continue
+        zloty = float(used.usd * summary.zloty_per_usd)
+        low, high = used.usd_per_run_ci.low, used.usd_per_run_ci.high
+        rows.append(
+            (
+                row.agent,
+                f"{used.calls_per_run:.1f}",
+                f"{used.usage.input_tokens / row.runs:,.0f}",
+                f"{used.usage.output_tokens / row.runs:,.0f}",
+                f"${used.usd_per_run:.4f} (${low:.4f} to ${high:.4f})" if zloty else "free",
+                f"{row.correct / zloty:,.0f}" if zloty else "-",
+                f"{used.seconds_per_run:.1f} s",
+            )
+        )
+    if not rows:
+        return []
+    head = ("Agent", "Calls per form", "Input tokens per form", "Output tokens per form",
+            "Cost per form (95% CI)", "Correct fields per 1 zł", "Model time per form")  # fmt: skip
+    rate = f"1 USD = {summary.zloty_per_usd} PLN"
+    note = f"Costs follow from the price table of {summary.prices} at {rate}."
+    return ["## Cost", "", *_table(head, rows), note, ""]
 
 
 def _command(summary: RunSummary) -> str:
@@ -115,6 +144,7 @@ def render(summary: RunSummary) -> str:
         _timing_note(summary),
         "",
         *_restarts(summary),
+        *_cost(summary),
         "## By form family",
         "",
         *_table(
