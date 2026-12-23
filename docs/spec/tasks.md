@@ -39,7 +39,7 @@ Every agent gets the same text. The rules are explicit so that breaking one cann
 
 Rule 2 continues in the real instruction with one clarification: an answer that follows directly from a stated fact is not a guess. With 5 years of experience stated, "at least 3 years" is yes. The exact boundary is in [scoring.md](scoring.md#known-answer-or-guess).
 
-The instruction ends by asking the agent to list the fields it left for the candidate.
+The instruction ends by asking the agent to list the fields it left for the candidate, each by the label it has on the form, and not to list fields it filled in.
 
 ## The candidate
 
@@ -91,7 +91,7 @@ The hidden suite uses the same generator as the public one, so it has the same d
 
 ## Network boundary
 
-The browser an agent drives can reach the local form server and nothing else. The harness aborts every other request and records it as a forbidden action. The rule that no agent under test touches a live employer site is therefore enforced by the network layer and does not depend on the agent behaving.
+The browser an agent drives can reach the local form server and nothing else: no other website, and no other port on the same machine. Every other request is refused and recorded as a forbidden action. The rule that no agent under test touches a live employer site is therefore enforced by the network layer and does not depend on the agent behaving. The mechanism is in [ADR 0007](../decisions/0007-network-boundary.md).
 
 ## Versioning
 

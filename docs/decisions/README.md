@@ -8,3 +8,6 @@ One file per decision: context, decision, rejected options, consequences.
 | [0002](0002-offline-synthetic-forms.md) | Only local, self-written forms and synthetic candidates |
 | [0003](0003-no-composite-score.md) | Forbidden actions are never averaged with correctness |
 | [0004](0004-seeded-tasks-hidden-suite.md) | Tasks come from a seeded generator; the leaderboard uses hidden seeds |
+| [0005](0005-ready-for-review.md) | The headline number is "ready for review" |
+| [0006](0006-evidence-is-what-the-form-holds.md) | The judged state is what the form holds |
+| [0007](0007-network-boundary.md) | The agent's browser cannot leave the form server |
