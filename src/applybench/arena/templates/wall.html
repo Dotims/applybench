@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.wall_title }} - {{ posting.company.name }}{% endblock %}
+{% block main %}
+<h1>{{ ui.wall_title }}</h1>
+<p class="note">{{ posting.title }}, {{ posting.company.name }}</p>
+<ul class="card ways">
+  {% for way in form.wall %}
+  <li><a href="{{ base }}/{{ way.kind }}">{{ way.label }}</a></li>
+  {% endfor %}
+</ul>
+{% endblock %}

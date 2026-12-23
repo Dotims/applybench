@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from applybench.tasks.families import classic, combobox, traps
+from applybench.tasks.families import classic, combobox, traps, wizard
 from applybench.tasks.model import Task, TaskRef
 
 FAMILIES: dict[str, Callable[[TaskRef], Task]] = {
     "classic": classic.build,
     "combobox": combobox.build,
     "traps": traps.build,
+    "wizard": wizard.build,
 }
 
 

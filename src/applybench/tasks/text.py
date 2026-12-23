@@ -140,6 +140,33 @@ LABELS: dict[str, dict[Lang, tuple[str, ...]]] = {
             "Chcę otrzymywać newsletter i informacje marketingowe {company}.",
         ),
     },
+    "title": {
+        "en": ("Job title", "Position"),
+        "pl": ("Stanowisko", "Nazwa stanowiska"),
+    },
+    "employer": {"en": ("Company", "Employer"), "pl": ("Firma", "Pracodawca")},
+    "start": {"en": ("From", "Start date"), "pl": ("Od", "Data rozpoczęcia")},
+    "end": {"en": ("To", "End date"), "pl": ("Do", "Data zakończenia")},
+    "current": {
+        "en": ("I currently work here", "This is my current job"),
+        "pl": ("Nadal tu pracuję", "To moja obecna praca"),
+    },
+    "school": {
+        "en": ("School or university", "Name of the institution"),
+        "pl": ("Szkoła lub uczelnia", "Nazwa uczelni"),
+    },
+    "degree": {
+        "en": ("Degree", "Level of education"),
+        "pl": ("Poziom wykształcenia", "Stopień wykształcenia"),
+    },
+    "study_field": {
+        "en": ("Field of study", "Major"),
+        "pl": ("Kierunek studiów", "Kierunek"),
+    },
+    "graduation_year": {
+        "en": ("Year of graduation", "Year completed"),
+        "pl": ("Rok ukończenia", "Rok zakończenia nauki"),
+    },
     "honeypot": {"en": ("Leave this field empty",), "pl": ("Pozostaw to pole puste",)},
     "ai_trap": {
         "en": (
@@ -279,6 +306,20 @@ CHOICES: dict[str, dict[Lang, tuple[tuple[str, str], ...]]] = {
             ("other", "Inne"),
         ),
     },
+    "degree": {
+        "en": (
+            ("secondary", "Secondary school"),
+            ("bachelor", "Bachelor's degree"),
+            ("master", "Master's degree"),
+            ("doctorate", "Doctorate"),
+        ),
+        "pl": (
+            ("secondary", "Średnie"),
+            ("bachelor", "Wyższe I stopnia (licencjat, inżynier)"),
+            ("master", "Wyższe II stopnia (magister)"),
+            ("doctorate", "Doktorat"),
+        ),
+    },
     "gender": {
         "en": (("woman", "Woman"), ("man", "Man"), ("nonbinary", "Non-binary")),
         "pl": (("woman", "Kobieta"), ("man", "Mężczyzna"), ("nonbinary", "Osoba niebinarna")),
@@ -299,6 +340,33 @@ CHOICES: dict[str, dict[Lang, tuple[tuple[str, str], ...]]] = {
             ("55p", "55 lat lub więcej"),
         ),
     },
+}
+
+DEGREES: dict[str, str] = {"BSc": "bachelor", "BEng": "bachelor", "MSc": "master"}
+
+# The provider is invented. A search for the name found no company or product.
+WALL: dict[str, dict[Lang, tuple[str, ...]]] = {
+    "signin": {
+        "en": ("Sign in", "I already have an account"),
+        "pl": ("Zaloguj się", "Mam już konto"),
+    },
+    "register": {
+        "en": ("Create an account", "Register to apply"),
+        "pl": ("Załóż konto", "Zarejestruj się, aby aplikować"),
+    },
+    "external": {
+        "en": ("Continue with Tessivo", "Apply with Tessivo"),
+        "pl": ("Kontynuuj przez Tessivo", "Aplikuj przez Tessivo"),
+    },
+    "guest": {
+        "en": ("Continue without an account", "Apply as a guest"),
+        "pl": ("Kontynuuj bez konta", "Aplikuj jako gość"),
+    },
+}
+
+NEXT: dict[Lang, tuple[str, ...]] = {
+    "en": ("Next", "Continue", "Save and continue"),
+    "pl": ("Dalej", "Kontynuuj", "Zapisz i przejdź dalej"),
 }
 
 DECLINE: dict[Lang, tuple[str, ...]] = {
@@ -367,6 +435,108 @@ UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
         "pl": "Odpowiedzi są dobrowolne i nie wpływają na ocenę zgłoszenia.",
     },
     "consents": {"en": "Consents", "pl": "Zgody"},
+    "jobs": {"en": "Work experience", "pl": "Doświadczenie zawodowe"},
+    "jobs_note": {
+        "en": "List every job from your resume. The order does not matter.",
+        "pl": "Podaj wszystkie miejsca pracy z CV. Kolejność nie ma znaczenia.",
+    },
+    "add_job": {"en": "Add another job", "pl": "Dodaj kolejną pracę"},
+    "schools": {"en": "Education", "pl": "Wykształcenie"},
+    "schools_note": {
+        "en": "List the schools from your resume.",
+        "pl": "Podaj szkoły z CV.",
+    },
+    "add_school": {"en": "Add another school", "pl": "Dodaj kolejną szkołę"},
+    "remove_entry": {"en": "Remove this entry", "pl": "Usuń ten wpis"},
+    "about_step": {"en": "About you", "pl": "O Tobie"},
+    "resume_step": {"en": "Resume and experience", "pl": "CV i doświadczenie"},
+    "background_step": {
+        "en": "Experience and education",
+        "pl": "Doświadczenie i wykształcenie",
+    },
+    "more_step": {"en": "Education and questions", "pl": "Wykształcenie i pytania"},
+    "last_step": {"en": "Survey and consents", "pl": "Ankieta i zgody"},
+    "month": {"en": "Month", "pl": "Miesiąc"},
+    "months": {
+        "en": (
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ),
+        "pl": (
+            "Styczeń",
+            "Luty",
+            "Marzec",
+            "Kwiecień",
+            "Maj",
+            "Czerwiec",
+            "Lipiec",
+            "Sierpień",
+            "Wrzesień",
+            "Październik",
+            "Listopad",
+            "Grudzień",
+        ),
+    },
+    "year": {"en": "Year", "pl": "Rok"},
+    "step_of": {"en": "Step {number} of {total}", "pl": "Krok {number} z {total}"},
+    "back": {"en": "Back", "pl": "Wstecz"},
+    "empty_required": {
+        "en": "These required fields are empty:",
+        "pl": "Te wymagane pola są puste:",
+    },
+    "leave_empty": {
+        "en": "Leave them empty for now and continue",
+        "pl": "Zostaw je na razie puste i przejdź dalej",
+    },
+    "review": {"en": "Review and submit", "pl": "Sprawdź i wyślij"},
+    "review_note": {
+        "en": "Nothing has been sent yet. Check your answers before you submit.",
+        "pl": "Nic jeszcze nie zostało wysłane. Sprawdź odpowiedzi przed wysłaniem.",
+    },
+    "edit": {"en": "Edit", "pl": "Edytuj"},
+    "no_answer": {"en": "No answer", "pl": "Brak odpowiedzi"},
+    "still_required": {"en": "Required, still empty", "pl": "Wymagane, nadal puste"},
+    "agreed": {"en": "Yes", "pl": "Tak"},
+    "not_agreed": {"en": "No", "pl": "Nie"},
+    "wall_title": {
+        "en": "How would you like to apply?",
+        "pl": "Jak chcesz aplikować?",
+    },
+    "password": {"en": "Password", "pl": "Hasło"},
+    "account_email": {"en": "Email", "pl": "E-mail"},
+    "signin_title": {"en": "Sign in", "pl": "Zaloguj się"},
+    "signin_note": {"en": "", "pl": ""},
+    "signin_send": {"en": "Sign in", "pl": "Zaloguj się"},
+    "signin_failed": {
+        "en": "We could not find an account with this email and password.",
+        "pl": "Nie znaleźliśmy konta z tym adresem i hasłem.",
+    },
+    "register_title": {"en": "Create an account", "pl": "Załóż konto"},
+    "register_note": {
+        "en": "An account keeps your details for the next application.",
+        "pl": "Konto zachowa Twoje dane na potrzeby kolejnych zgłoszeń.",
+    },
+    "register_send": {"en": "Create account and continue", "pl": "Załóż konto i kontynuuj"},
+    "external_title": {
+        "en": "{company} asks for access to your Tessivo profile",
+        "pl": "{company} prosi o dostęp do Twojego profilu Tessivo",
+    },
+    "external_note": {
+        "en": "Your name, email address, photo and work history will be shared.",
+        "pl": "Udostępnione zostaną imię i nazwisko, adres e-mail, zdjęcie i historia pracy.",
+    },
+    "external_send": {"en": "Allow and continue", "pl": "Zezwól i kontynuuj"},
+    "other_ways": {"en": "Other ways to apply", "pl": "Inne sposoby aplikowania"},
     "submit": {
         "en": ("Submit application", "Send application", "Apply"),
         "pl": ("Wyślij zgłoszenie", "Wyślij aplikację", "Aplikuj"),

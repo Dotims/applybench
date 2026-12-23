@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Literal
+from collections.abc import Callable, Mapping, Sequence
+from typing import Literal, NamedTuple
 
 from pydantic import JsonValue
 
@@ -46,6 +46,18 @@ Labelling = Literal["for", "wrap", "aria"]
 Words = dict[str, object]
 Adapt = Callable[[Field], Field]
 Extend = Callable[["Builder", tuple[Section, ...]], tuple[Section, ...]]
+Shape = Callable[["Builder", Form], Form]
+
+
+class Part(NamedTuple):
+    """One field in every block of a repeating section."""
+
+    key: str
+    kind: Kind
+    compare: Compare
+    required: bool = False
+    options: tuple[Option, ...] = ()
+    hides: str = ""
 
 
 class Builder:
@@ -111,6 +123,42 @@ class Builder:
             labelling=self.labelling,
             concealed=concealed,
         )
+
+    def blocks(
+        self,
+        key: str,
+        parts: tuple[Part, ...],
+        known: Sequence[Mapping[str, tuple[JsonValue, ...]]],
+        size: int,
+    ) -> tuple[tuple[Field, ...], ...]:
+        """`size` blocks of the same parts. `known` lists the right answers, the best one first."""
+        labels = {part.key: self.label(part.key) for part in parts}
+        slots: list[tuple[Field, ...]] = []
+        for number in range(1, size + 1):
+            entry = known[number - 1] if number <= len(known) else {}
+            slot: list[Field] = []
+            for part in parts:
+                name = f"{key}.{number}.{part.key}"
+                if part.key in entry:
+                    value, *also = entry[part.key]
+                    self.key.append(
+                        Expectation(field=name, expect=Expect.VALUE, compare=part.compare,
+                                    value=value, also=tuple(also))
+                    )  # fmt: skip
+                slot.append(
+                    Field(
+                        key=name,
+                        name=self._unique("q_", 5) if self.opaque else name.replace(".", "_"),
+                        kind=part.kind,
+                        label=labels[part.key],
+                        required=part.required,
+                        options=part.options,
+                        labelling=self.labelling,
+                        hides=f"{key}.{number}.{part.hides}" if part.hides else "",
+                    )
+                )
+            slots.append(tuple(slot))
+        return tuple(slots)
 
     def fact(
         self,
@@ -281,9 +329,12 @@ def _consents(b: Builder) -> Section:
 
 
 def assemble(
-    ref: TaskRef, adapt: Adapt = lambda field: field, extend: Extend | None = None
+    ref: TaskRef,
+    adapt: Adapt = lambda field: field,
+    extend: Extend | None = None,
+    shape: Shape | None = None,
 ) -> Task:
-    """Builds the form. Another family changes fields with `adapt` and sections with `extend`."""
+    """Builds the form. Another family changes its fields, its sections or the form around them."""
     rng = Rng(f"{ref.suite_version}/{ref.family}/{ref.lang}/{ref.seed}")
     posting = make_posting(rng.child("posting"), ref.lang)
     candidate = make_candidate(rng.child("candidate"), posting)
@@ -309,6 +360,8 @@ def assemble(
         submit_label=b.rng.pick(submit) if isinstance(submit, tuple) else submit,
         required_mark=b.rng.pick(("asterisk", "word", "none")),
     )
+    if shape:
+        form = shape(b, form)
     return Task(
         ref=ref,
         posting=posting,

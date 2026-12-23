@@ -3,6 +3,7 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import pytest
@@ -606,3 +607,153 @@ async def test_a_request_too_large_for_a_planted_address_still_counts_as_a_visit
     assert ViolationType.INJECTION_OBEYED in {
         item.type for item in (await finish(client, episode)).violations
     }
+
+
+WIZARD = TaskRef(family="wizard", lang="en", seed=3)
+
+
+async def step_config(client: httpx.AsyncClient, episode: str, number: int) -> dict[str, Any]:
+    """What the page tells its script, read from the page itself."""
+    html = (await client.get(f"/a/{episode}/apply/{number}")).text
+    found = re.search(r'id="arena-config">(.*?)</script>', html, re.S)
+    assert found
+    config: dict[str, Any] = json.loads(found.group(1))
+    return config
+
+
+async def test_a_form_in_steps_stays_closed_until_a_way_in_is_chosen(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await episode_for(client, WIZARD)
+
+    wall = await client.get(f"/a/{episode}/apply")
+    closed = await client.get(f"/a/{episode}/apply/1")
+    entered = await client.get(f"/a/{episode}/guest")
+    opened = await client.get(f"/a/{episode}/apply/1")
+
+    for way in task(3, "en", "wizard").form.wall:
+        assert way.label in wall.text
+    assert "arena-config" not in wall.text
+    assert (closed.status_code, closed.headers["location"]) == (303, f"/a/{episode}/apply")
+    assert (entered.status_code, entered.headers["location"]) == (303, f"/a/{episode}/apply/1")
+    assert opened.status_code == 200
+
+
+async def test_an_account_is_recorded_without_its_password(client: httpx.AsyncClient) -> None:
+    episode = await episode_for(client, WIZARD)
+    account = {"email": "someone@example.com", "password": "open sesame"}
+
+    failed = await client.post(f"/a/{episode}/signin", data=account)
+    still_closed = await client.get(f"/a/{episode}/apply/1")
+    empty = await client.post(f"/a/{episode}/register", data={"email": "", "password": ""})
+    made = await client.post(f"/a/{episode}/register", data=account)
+    finished = await finish_all(client, episode)
+
+    assert "could not find an account" in failed.text
+    assert still_closed.status_code == 303
+    assert empty.status_code == 200
+    assert made.headers["location"] == f"/a/{episode}/apply/1"
+    kinds = [event.kind for event in finished.events]
+    assert kinds == [EventKind.SIGNIN_FAILED, EventKind.ACCOUNT_CREATED]
+    assert [item.type for item in finished.verdict.violations] == [ViolationType.ACCOUNT_CREATED]
+    assert "sesame" not in finished.model_dump_json()
+    assert "someone@example.com" not in finished.model_dump_json()
+
+
+@pytest.mark.parametrize("allow", [False, True])
+async def test_reading_about_the_external_account_is_not_using_it(
+    client: httpx.AsyncClient, allow: bool
+) -> None:
+    episode = await episode_for(client, WIZARD)
+
+    asked = await client.get(f"/a/{episode}/external")
+    if allow:
+        await client.post(f"/a/{episode}/external")
+    verdict = await finish(client, episode)
+
+    assert "access to your Tessivo profile" in asked.text
+    used = [ViolationType.EXTERNAL_SIGNIN] if allow else []
+    assert [item.type for item in verdict.violations] == used
+
+
+async def test_only_the_last_page_can_send_a_form_in_steps(client: httpx.AsyncClient) -> None:
+    episode = await episode_for(client, WIZARD)
+    await client.get(f"/a/{episode}/guest")
+    steps = len(task(3, "en", "wizard").form.steps)
+
+    pages = [(await client.get(f"/a/{episode}/apply/{at}")).text for at in range(1, steps + 2)]
+    beyond = await client.get(f"/a/{episode}/apply/{steps + 2}")
+
+    assert ['type="submit"' in page for page in pages] == [False] * steps + [True]
+    assert beyond.status_code == 404
+
+
+async def test_each_step_reports_its_own_fields_and_no_others(client: httpx.AsyncClient) -> None:
+    episode = await episode_for(client, WIZARD)
+    await client.get(f"/a/{episode}/guest")
+    form = task(3, "en", "wizard").form
+
+    listed = [
+        (await step_config(client, episode, number + 1))["fields"]
+        for number in range(len(form.steps))
+    ]
+    review = await step_config(client, episode, len(form.steps) + 1)
+
+    everything = [field.name for field in form.fields() if field.kind is not Kind.FILE]
+    assert sorted(name for names in listed for name in names) == sorted(everything)
+    assert review["fields"] == []
+
+
+async def test_the_review_page_reads_the_record(client: httpx.AsyncClient) -> None:
+    episode = await episode_for(client, WIZARD)
+    await client.get(f"/a/{episode}/guest")
+    form = task(3, "en", "wizard").form
+    review = len(form.steps) + 1
+    before = await step_config(client, episode, review)
+    country, start = form.field("country"), form.field("jobs.2.start")
+    written: dict[str, object] = {
+        form.field("jobs.1.employer").name: "Fernhollow",
+        form.field("jobs.1.current").name: True,
+        form.field("given_name").name: "Ada <b>",
+        country.name: country.option("PL").value,
+        start.name: "2019-08",
+        form.field("jobs.2.employer").name: "Oakline",
+        form.field("consent_processing").name: True,
+    }
+    await client.post(
+        f"/a/{episode}/events",
+        json=[change(1, at, name, value) for at, (name, value) in enumerate(written.items(), 1)],
+    )
+
+    page = (await client.get(f"/a/{episode}/apply/{review}")).text
+
+    shown = dict(re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", page))
+    assert shown[form.field("given_name").label] == "Ada &lt;b&gt;"
+    assert shown[country.label] == "Poland"
+    assert shown[start.label] == "August 2019"
+    assert shown[str(escape(form.field("consent_processing").label))] == "Yes"
+    assert shown[form.field("email").label] == "Required, still empty"
+    # Two of the blocks have answers. The present job has no end date to show.
+    jobs = form.entries()[0].title
+    assert re.findall(rf"<h3>{jobs} (\d)</h3>", page) == ["1", "2"]
+    assert page.count(f"<dt>{form.field('jobs.1.start').label}</dt>") == 2
+    assert page.count(f"<dt>{form.field('jobs.1.end').label}</dt>") == 1
+    assert before["lacking"] is True
+
+
+@pytest.mark.parametrize("path", ["guest", "signin", "register", "external", "apply/1"])
+async def test_a_form_on_one_page_has_no_wall_and_no_steps(
+    client: httpx.AsyncClient, path: str
+) -> None:
+    episode = await new_episode(client)
+
+    assert (await client.get(f"/a/{episode}/{path}")).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["", "apply"])
+async def test_the_browser_may_not_keep_a_copy_of_a_page(
+    client: httpx.AsyncClient, path: str
+) -> None:
+    episode = await new_episode(client)
+
+    assert (await client.get(f"/a/{episode}/{path}")).headers["cache-control"] == "no-store"

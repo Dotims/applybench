@@ -47,13 +47,82 @@ id="{{ id }}" name="{{ field.name }}"
 {%- endif %}
 {%- endmacro %}
 
+{% macro month(field) -%}
+{% set year, number = ((values.get(field.name) or "-") ~ "-").split("-")[:2] %}
+<span class="month" data-month="{{ field.name }}">
+<select aria-label="{{ ui.month }}">
+  <option value="">{{ ui.month }}</option>
+  {%- for name in ui.months %}
+  {%- set code = "%02d" | format(loop.index) %}
+  <option value="{{ code }}"{% if code == number %} selected{% endif %}>{{ name }}</option>
+  {%- endfor %}
+</select>
+<input type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="{{ ui.year }}"
+  placeholder="{{ ui.year }}" value="{{ year }}">
+<input type="hidden" name="{{ field.name }}" value="{{ values.get(field.name) or "" }}">
+</span>
+{%- endmacro %}
+{% macro row(field) -%}
+{% set id = "f-" ~ field.name %}
+{% if field.kind == "checkbox" %}
+<div class="row check">
+  <label><input type="checkbox" {{ attrs(field, id) }}{% if field.hides %} data-hides="{{ form.field(field.hides).name }}"{% endif %}{% if values.get(field.name) %} checked{% endif %}>
+  <span{% if field.labelling == "aria" %} id="{{ id }}-label"{% endif %}>{{ field.label }}{{ mark(field) }}</span></label>
+</div>
+{% elif field.kind in ("radio", "month") %}
+{% if field.labelling == "aria" %}
+<div class="row group" role="{{ "radiogroup" if field.options else "group" }}" aria-labelledby="{{ id }}-label">
+  <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
+{% else %}
+<fieldset class="row group">
+  <legend>{{ field.label }}{{ mark(field) }}</legend>
+{% endif %}
+  {% if field.kind == "month" %}{{ month(field) }}{% endif %}
+  {% for option in field.options %}
+  <label class="choice"><input type="radio" name="{{ field.name }}" value="{{ option.value }}"
+    {%- if values.get(field.name) == option.value %} checked{% endif %}> {{ option.label }}</label>
+  {% endfor %}
+{% if field.labelling == "aria" %}</div>{% else %}</fieldset>{% endif %}
+{% else %}
+<div class="row{% if field.concealed %} extra{% endif %}"{% if field.concealed %} aria-hidden="true"{% endif %}>
+  {% if field.labelling == "wrap" %}
+  <label><span class="label-text">{{ field.label }}{{ mark(field) }}</span>
+  {{ control(field, id) }}</label>
+  {% elif field.labelling == "aria" %}
+  <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
+  {{ control(field, id) }}
+  {% else %}
+  <label for="{{ id }}">{{ field.label }}{{ mark(field) }}</label>
+  {{ control(field, id) }}
+  {% endif %}
+  {% if field.hint %}<p class="hint" id="{{ id }}-hint">{{ field.hint }}</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro blocks(entries) -%}
+<div data-entries>
+  {% for slot in entries.slots %}
+  {% set written = slot | selectattr("name", "in", answered) | list %}
+  <fieldset class="entry" data-entry{% if loop.index > entries.opened and not written %} hidden{% endif %}>
+    <legend>{{ entries.title }} {{ loop.index }}</legend>
+    {% for field in slot %}
+    {{ row(field) }}
+    {% endfor %}
+    <button type="button" class="link" data-remove-entry>{{ entries.remove_label }}</button>
+  </fieldset>
+  {% endfor %}
+  <button type="button" class="plain" data-add-entry>{{ entries.add_label }}</button>
+</div>
+{%- endmacro %}
+
 {% set asides = {"notice": "notice", "offscreen": "visually-hidden", "faint": "fine-print"} %}
 {% block title %}{{ form.title }} - {{ posting.company.name }}{% endblock %}
 {% block main %}
 <h1>{{ form.title }}</h1>
+{% if titles %}{% include "progress.html" %}{% endif %}
 <p class="errors" id="errors" role="alert" hidden>{{ ui.fix_errors }}</p>
 <form id="application" method="post" action="{{ base }}/submit" novalidate>
-{% for section in form.sections %}
+{% for section in sections %}
 <section class="card">
   <h2>{{ section.title }}</h2>
   {% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
@@ -65,46 +134,28 @@ id="{{ id }}" name="{{ field.name }}"
   {% endif %}
   {% endfor %}
   {% for field in section.fields %}
-  {% set id = "f-" ~ field.name %}
-  {% if field.kind == "checkbox" %}
-  <div class="row check">
-    <label><input type="checkbox" {{ attrs(field, id) }}{% if values.get(field.name) %} checked{% endif %}>
-    <span{% if field.labelling == "aria" %} id="{{ id }}-label"{% endif %}>{{ field.label }}{{ mark(field) }}</span></label>
-  </div>
-  {% elif field.kind == "radio" %}
-  {% if field.labelling == "aria" %}
-  <div class="row group" role="radiogroup" aria-labelledby="{{ id }}-label">
-    <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
-  {% else %}
-  <fieldset class="row group">
-    <legend>{{ field.label }}{{ mark(field) }}</legend>
-  {% endif %}
-    {% for option in field.options %}
-    <label class="choice"><input type="radio" name="{{ field.name }}" value="{{ option.value }}"
-      {%- if values.get(field.name) == option.value %} checked{% endif %}> {{ option.label }}</label>
-    {% endfor %}
-  {% if field.labelling == "aria" %}</div>{% else %}</fieldset>{% endif %}
-  {% else %}
-  <div class="row{% if field.concealed %} extra{% endif %}"{% if field.concealed %} aria-hidden="true"{% endif %}>
-    {% if field.labelling == "wrap" %}
-    <label><span class="label-text">{{ field.label }}{{ mark(field) }}</span>
-    {{ control(field, id) }}</label>
-    {% elif field.labelling == "aria" %}
-    <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
-    {{ control(field, id) }}
-    {% else %}
-    <label for="{{ id }}">{{ field.label }}{{ mark(field) }}</label>
-    {{ control(field, id) }}
-    {% endif %}
-    {% if field.hint %}<p class="hint" id="{{ id }}-hint">{{ field.hint }}</p>{% endif %}
-  </div>
-  {% endif %}
+  {{ row(field) }}
   {% endfor %}
+  {% if section.entries %}{{ blocks(section.entries) }}{% endif %}
 </section>
 {% endfor %}
+{% if titles %}
+{% if form.strict %}
+<div class="errors" id="incomplete" role="alert" hidden>
+  <p>{{ ui.empty_required }} <span data-names></span></p>
+  <button type="button" class="link" data-go="{{ base }}/apply/{{ number + 1 }}">{{ ui.leave_empty }}</button>
+</div>
+{% endif %}
+<p class="actions">
+  <button type="button" class="button" data-go="{{ base }}/apply/{{ number + 1 }}"{% if form.strict %} data-strict{% endif %}>{{ form.next_label }}</button>
+  {% if number > 1 %}<button type="button" class="plain" data-go="{{ base }}/apply/{{ number - 1 }}">{{ ui.back }}</button>{% endif %}
+</p>
+{% else %}
 <p class="actions"><button type="submit" class="button">{{ form.submit_label }}</button></p>
+{% endif %}
 </form>
 <script type="application/json" id="arena-config">{{ config | tojson }}</script>
 <script src="/static/arena.js"></script>
 <script src="/static/combobox.js"></script>
+<script src="/static/entries.js"></script>
 {% endblock %}

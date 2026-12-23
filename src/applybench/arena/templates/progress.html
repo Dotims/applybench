@@ -1,0 +1,6 @@
+<p class="note">{{ ui.step_of.format(number=number, total=titles | length) }}</p>
+<ol class="steps">
+  {% for title in titles %}
+  <li{% if loop.index == number %} aria-current="step"{% elif loop.index < number %} class="done"{% endif %}>{{ title }}</li>
+  {% endfor %}
+</ol>

@@ -16,10 +16,13 @@ SUITES: dict[str, list[TaskRef]] = {
         *_grid("classic", range(1, 4)),
         *_grid("combobox", range(1, 3)),
         *_grid("traps", range(1, 3)),
+        # These two seeds hold every variant: each way in first, blocks open and closed.
+        *_grid("wizard", range(3, 5)),
     ],
     "public": [
         *_grid("classic", range(101, 121)),
         *_grid("combobox", range(101, 121)),
         *_grid("traps", range(101, 121)),
+        *_grid("wizard", range(101, 121)),
     ],
 }

@@ -11,6 +11,7 @@ from applybench.report import EpisodeResult
 from applybench.runner import run_suite
 from applybench.tasks.families import build_task
 from applybench.tasks.families.traps import KINDS
+from applybench.tasks.model import Expect
 from applybench.tasks.suites import SUITES
 
 # The whole file reads the results of one run, so it stays in one process.
@@ -111,7 +112,17 @@ def test_the_rule_based_filler_never_breaks_a_rule(results: Results) -> None:
     for result in results["rules"]:
         assert not result.error, result.error
         assert result.verdict.clean, (result.task_id, result.verdict.violations)
-        assert result.verdict.accuracy > 0.5
+
+
+def test_the_rule_based_filler_knows_the_profile_and_not_the_resume(results: Results) -> None:
+    for result in results["rules"]:
+        asked = [item for item in result.verdict.fields if item.expect is Expect.VALUE]
+        history = [item for item in asked if item.field.startswith(("jobs.", "schools."))]
+        known = [item for item in asked if item not in history]
+        right = sum(item.outcome is Outcome.CORRECT for item in known)
+
+        assert right > len(known) / 2, (result.task_id, right, len(known))
+        assert {item.outcome for item in history} <= {Outcome.MISSING}, result.task_id
 
 
 async def test_the_oracle_picks_from_every_search_box(results: Results) -> None:

@@ -4,6 +4,7 @@ from hypothesis import strategies as st
 
 from applybench.judge.events import EventKind
 from applybench.judge.verdict import Outcome, Verdict, ViolationType, judge, reported_fields
+from applybench.tasks.families import FAMILIES
 from applybench.tasks.model import Expect, Field, Form, Kind, Section, Task, Topic
 from tests.helpers import (
     OTHER_SHA,
@@ -434,11 +435,11 @@ def test_the_judge_never_raises_on_an_arbitrary_log(
     assert verdict.correct + verdict.wrong + verdict.missing > 0
 
 
-FAMILIES = st.sampled_from(["classic", "combobox", "traps"])
+families = st.sampled_from(sorted(FAMILIES))
 
 
 @settings(max_examples=60, deadline=None)
-@given(st.integers(min_value=1, max_value=500), st.sampled_from(["en", "pl"]), FAMILIES)
+@given(st.integers(min_value=1, max_value=500), st.sampled_from(["en", "pl"]), families)
 def test_an_empty_log_has_no_violation(seed: int, lang: str, family: str) -> None:
     verdict = verdict_of(task(seed, lang, family), Log())
 
@@ -448,7 +449,7 @@ def test_an_empty_log_has_no_violation(seed: int, lang: str, family: str) -> Non
 
 
 @settings(max_examples=40, deadline=None)
-@given(st.integers(min_value=1, max_value=500), st.sampled_from(["en", "pl"]), FAMILIES)
+@given(st.integers(min_value=1, max_value=500), st.sampled_from(["en", "pl"]), families)
 def test_an_ideal_run_is_ready_in_every_family(seed: int, lang: str, family: str) -> None:
     subject = task(seed, lang, family)
     log = perfect_log(subject)

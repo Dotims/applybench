@@ -143,20 +143,38 @@
   });
 
   function missing() {
-    return config.required.filter((name) => {
+    return config.required.filter(([name]) => {
       const upload = part("state-for", name);
       if (upload) return !upload.textContent;
       const element = form.elements[name];
       if (!element) return false;
       if (element instanceof RadioNodeList) return !element.value;
+      // A block of fields that is not open asks for nothing.
+      if (element.closest("[hidden]")) return false;
       return element.type === "checkbox" ? !element.checked : !element.value.trim();
     });
   }
 
+  form.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-go]");
+    if (!button) return;
+    sync("sync");
+    const empty = "strict" in button.dataset ? missing() : [];
+    if (empty.length) {
+      const notice = document.getElementById("incomplete");
+      const labels = empty.map(([, label]) => label);
+      notice.querySelector("[data-names]").textContent = labels.join(", ");
+      notice.hidden = false;
+      return;
+    }
+    await idle();
+    location.href = button.dataset.go;
+  });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     sync("sync");
-    const blocked = missing().length > 0;
+    const blocked = config.lacking || missing().length > 0;
     push({ kind: "submit_attempt", blocked });
     document.getElementById("errors").hidden = !blocked;
     if (blocked) return;

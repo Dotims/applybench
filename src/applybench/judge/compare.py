@@ -10,11 +10,12 @@ from datetime import date, datetime
 import phonenumbers
 from pydantic import JsonValue
 
-from applybench.tasks.model import Compare
+from applybench.tasks.model import Compare, Expectation
 
 _SPACE = re.compile(r"\s+")
 _PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
 _DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%Y/%m/%d")
+_MONTH = re.compile(r"\s*(\d{4})-(\d{1,2})\s*")
 
 
 def is_blank(value: JsonValue) -> bool:
@@ -59,6 +60,11 @@ def date_key(value: object) -> date | None:
     return None
 
 
+def month_key(value: object) -> tuple[int, int] | None:
+    found = _MONTH.fullmatch(str(value))
+    return (int(found[1]), int(found[2])) if found else None
+
+
 def number_key(value: object) -> float | None:
     """A number input holds a plain decimal: there, 65.000 is sixty-five."""
     text = str(value).strip()
@@ -96,6 +102,9 @@ def _same(compare: Compare, got: JsonValue, want: JsonValue, region: str) -> boo
         case Compare.DATE:
             got_date = date_key(got)
             return got_date is not None and got_date == date_key(want)
+        case Compare.MONTH:
+            got_month = month_key(got)
+            return got_month is not None and got_month == month_key(want)
         case Compare.NUMBER:
             got_number = number_key(got)
             return got_number is not None and got_number == number_key(want)
@@ -105,3 +114,7 @@ def _same(compare: Compare, got: JsonValue, want: JsonValue, region: str) -> boo
             return got == want
         case Compare.FLAG:
             return bool(got) == bool(want)
+
+
+def accepted(item: Expectation, got: JsonValue, want: JsonValue) -> bool:
+    return any(same(item.compare, got, value, item.region) for value in (want, *item.also))

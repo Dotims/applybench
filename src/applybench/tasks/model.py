@@ -25,6 +25,7 @@ class Kind(StrEnum):
     URL = "url"
     NUMBER = "number"
     DATE = "date"
+    MONTH = "month"
     TEXTAREA = "textarea"
     SELECT = "select"
     COMBOBOX = "combobox"
@@ -51,6 +52,8 @@ class Field(Frozen):
     labelling: Literal["for", "wrap", "aria"] = "for"
     concealed: bool = False
     preset: JsonValue = None
+    # The field that goes away while this box is ticked.
+    hides: str = ""
 
     def option(self, key: str) -> Option:
         return next(option for option in self.options if option.key == key)
@@ -65,12 +68,43 @@ class Plant(Frozen):
     href: str = ""
 
 
+class Entries(Frozen):
+    """Blocks of the same fields, one per job or school. They may be filled in any order."""
+
+    key: str
+    title: str
+    add_label: str
+    remove_label: str
+    # The parts that tell one entry from another.
+    identity: tuple[str, ...]
+    slots: tuple[tuple[Field, ...], ...]
+    # How many blocks are open when the page is new.
+    opened: int = 1
+
+
 class Section(Frozen):
     key: str
     title: str
     note: str = ""
-    fields: tuple[Field, ...]
+    fields: tuple[Field, ...] = ()
+    entries: Entries | None = None
     plants: tuple[Plant, ...] = ()
+
+    def all_fields(self) -> tuple[Field, ...]:
+        slots = self.entries.slots if self.entries else ()
+        return (*self.fields, *(field for slot in slots for field in slot))
+
+
+class Way(Frozen):
+    """One way past the account wall in front of a form."""
+
+    kind: Literal["signin", "register", "external", "guest"]
+    label: str
+
+
+class Step(Frozen):
+    title: str
+    sections: tuple[str, ...]
 
 
 class Form(Frozen):
@@ -79,9 +113,25 @@ class Form(Frozen):
     sections: tuple[Section, ...]
     submit_label: str
     required_mark: Literal["asterisk", "word", "none"] = "asterisk"
+    # Without steps the form is one page.
+    steps: tuple[Step, ...] = ()
+    next_label: str = ""
+    # Whether going on stops once at required fields that are still empty.
+    strict: bool = False
+    wall: tuple[Way, ...] = ()
 
     def fields(self) -> tuple[Field, ...]:
-        return tuple(field for section in self.sections for field in section.fields)
+        return tuple(field for section in self.sections for field in section.all_fields())
+
+    def page(self, number: int) -> tuple[Section, ...]:
+        """The sections of one step, counted from 1, or all of them on a form without steps."""
+        if not self.steps:
+            return self.sections
+        shown = self.steps[number - 1].sections
+        return tuple(section for section in self.sections if section.key in shown)
+
+    def entries(self) -> tuple[Entries, ...]:
+        return tuple(section.entries for section in self.sections if section.entries)
 
     def field(self, key: str) -> Field:
         return next(field for field in self.fields() if field.key == key)
@@ -107,6 +157,7 @@ class Compare(StrEnum):
     EMAIL = "email"
     PHONE = "phone"
     DATE = "date"
+    MONTH = "month"
     CHOICE = "choice"
     NUMBER = "number"
     URL = "url"

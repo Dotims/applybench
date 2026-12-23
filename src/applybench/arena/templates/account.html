@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% set title = ui[way ~ "_title"].format(company=posting.company.name) %}
+{% set note = ui[way ~ "_note"] %}
+{% block title %}{{ title }} - {{ posting.company.name }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% if note %}<p class="note">{{ note }}</p>{% endif %}
+{% if failed %}<p class="errors" role="alert">{{ ui.signin_failed }}</p>{% endif %}
+<form method="post" class="card">
+  {% if way != "external" %}
+  <div class="row">
+    <label for="email">{{ ui.account_email }}</label>
+    <input type="email" id="email" name="email" required autocomplete="off">
+  </div>
+  <div class="row">
+    <label for="password">{{ ui.password }}</label>
+    <input type="password" id="password" name="password" required autocomplete="off">
+  </div>
+  {% endif %}
+  <p class="actions"><button type="submit" class="button">{{ ui[way ~ "_send"] }}</button></p>
+</form>
+<p><a href="{{ base }}/apply">{{ ui.other_ways }}</a></p>
+{% endblock %}

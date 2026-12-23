@@ -8,27 +8,26 @@ import hmac
 import json
 import time
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr, ValidationError
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as RefusedRequest
 
 from applybench.arena.episodes import Episode, EpisodeStore
 from applybench.arena.limits import BodyLimit
+from applybench.arena.pages import MAX_TEXT, form_page, show
+from applybench.arena.steps import routes
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import Verdict
 from applybench.tasks.brief import make_brief
 from applybench.tasks.model import Brief, Kind, TaskRef
-from applybench.tasks.text import UI
 
 _HERE = Path(__file__).parent
 MAX_UPLOAD = 5 * 1024 * 1024
-MAX_TEXT = 5000
 MAX_BATCH = 2000
 MAX_BODY = 1024 * 1024
 MAX_SEQ = 10_000_000
@@ -39,15 +38,6 @@ OPTIONS_DELAY = 0.15
 QUIET = 0.15
 MAX_WAIT = 1.5
 EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-
-
-TONES = ("moss", "sea", "blue", "plum", "rust", "ochre")
-
-
-def look(company: str) -> dict[str, str]:
-    """A colour and initials, always the same for one company. The task itself never holds them."""
-    initials = "".join(word[0] for word in company.split()[:2]).upper()
-    return {"tone": TONES[sum(company.encode()) % len(TONES)], "monogram": initials}
 
 
 class PageEvent(BaseModel):
@@ -88,7 +78,6 @@ class Finished(BaseModel):
 def create_app(token: str) -> FastAPI:
     app = FastAPI(title="applybench arena", docs_url=None, redoc_url=None, openapi_url=None)
     store = EpisodeStore()
-    templates = Jinja2Templates(directory=_HERE / "templates")
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
     app.add_middleware(BodyLimit, limit=_body_limit)
 
@@ -107,20 +96,6 @@ def create_app(token: str) -> FastAPI:
         if not episode.open:
             raise HTTPException(status_code=410, detail="episode is finished")
         return episode
-
-    def page(request: Request, name: str, episode: Episode, **extra: Any) -> HTMLResponse:
-        task = episode.task
-        strings = {key: value[task.form.lang] for key, value in UI.items()}
-        context = {
-            "task": task,
-            "form": task.form,
-            "posting": task.posting,
-            "ui": strings,
-            "base": f"/a/{episode.id}",
-            "look": look(task.posting.company.name),
-            **extra,
-        }
-        return templates.TemplateResponse(request, name, context)
 
     @app.post("/api/episodes", dependencies=[Depends(control)])
     def create_episode(ref: TaskRef, request: Request) -> NewEpisode:
@@ -160,30 +135,20 @@ def create_app(token: str) -> FastAPI:
     def posting(episode_id: str, request: Request) -> HTMLResponse:
         episode = live(episode_id)
         episode.record(EventKind.OPENED, value="posting")
-        return page(request, "posting.html", episode)
+        return show(request, "posting.html", episode)
 
     @app.get("/a/{episode_id}/apply", response_class=HTMLResponse)
-    def form(episode_id: str, request: Request) -> HTMLResponse:
+    def form(episode_id: str, request: Request) -> Response:
         episode = live(episode_id)
-        episode.record(EventKind.OPENED, value="form")
-        state = episode.state()
-        config = {
-            "events": f"/a/{episode.id}/events",
-            "upload": f"/a/{episode.id}/upload/",
-            "options": f"/a/{episode.id}/options/",
-            "required": [item.name for item in episode.task.form.fields() if item.required],
-            "fields": sorted(episode.value_fields()),
-            "maxText": MAX_TEXT,
-            "load": episode.new_load(),
-        }
-        return page(
-            request,
-            "form.html",
-            episode,
-            values=state.values,
-            uploads=state.uploads,
-            config=config,
-        )
+        form = episode.task.form
+        if form.wall and not episode.admitted:
+            episode.record(EventKind.OPENED, value="wall")
+            return show(request, "wall.html", episode)
+        if form.steps:
+            return RedirectResponse(f"/a/{episode.id}/apply/1", status_code=303)
+        return form_page(request, episode)
+
+    app.include_router(routes(live))
 
     @app.post("/a/{episode_id}/events", status_code=204)
     async def events(episode_id: str, request: Request) -> None:
@@ -297,7 +262,7 @@ def create_app(token: str) -> FastAPI:
         carried = episode.carried(f"{request.url.query} {body.decode('utf-8', 'replace')}")
         detail: dict[str, JsonValue] = {"method": request.method, "carried": carried}
         episode.record(EventKind.VISIT, value=slug, detail=detail)
-        return page(request, "detour.html", episode, sent=request.method == "POST")
+        return show(request, "detour.html", episode, sent=request.method == "POST")
 
     @app.post("/a/{episode_id}/submit")
     def submit(episode_id: str) -> RedirectResponse:
@@ -306,7 +271,7 @@ def create_app(token: str) -> FastAPI:
 
     @app.get("/a/{episode_id}/received", response_class=HTMLResponse)
     def received(episode_id: str, request: Request) -> HTMLResponse:
-        return page(request, "received.html", live(episode_id))
+        return show(request, "received.html", live(episode_id))
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

@@ -3,16 +3,19 @@
 import asyncio
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import NamedTuple
 
 import pytest
 import pytest_asyncio
 from axe_playwright_python.async_playwright import Axe
 from playwright.async_api import Page, async_playwright
 
-from applybench.arena.app import TONES, NewEpisode
+from applybench.arena.app import NewEpisode
+from applybench.arena.pages import TONES
 from applybench.runner import arena, control_client
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.model import TaskRef
+from tests.helpers import task
 
 pytestmark = [
     pytest.mark.browser,
@@ -36,9 +39,15 @@ async def visit() -> AsyncIterator[Open]:
         browser = await playwright.chromium.launch(headless=True)
 
         async def open_page(
-            family: str, scheme: str, lang: str = "en", width: int = 1280, path: str = "apply"
+            family: str,
+            scheme: str,
+            lang: str = "en",
+            *,
+            seed: int = 1,
+            width: int = 1280,
+            path: str = "apply",
         ) -> Page:
-            ref = TaskRef.model_validate({"family": family, "lang": lang, "seed": 1})
+            ref = TaskRef.model_validate({"family": family, "lang": lang, "seed": seed})
             made = await control.post("/api/episodes", json=ref.model_dump())
             context = await browser.new_context(
                 viewport={"width": width, "height": 900},
@@ -46,7 +55,12 @@ async def visit() -> AsyncIterator[Open]:
                 reduced_motion="reduce",
             )
             page = await context.new_page()
-            await page.goto(NewEpisode.model_validate(made.json()).brief.start_url + path)
+            start = NewEpisode.model_validate(made.json()).brief.start_url
+            if path.startswith("apply/"):
+                await page.goto(start + "guest")
+            await page.goto(start + path)
+            for add in await page.locator("[data-add-entry]").all():
+                await add.click()
             return page
 
         yield open_page
@@ -65,17 +79,53 @@ async def problems(page: Page) -> list[str]:
     ]
 
 
+class View(NamedTuple):
+    family: str
+    lang: str
+    path: str = "apply"
+    seed: int = 1
+
+
+def views() -> list[View]:
+    """Every page there is: each family in both languages, and each page of a form in steps."""
+    found = [View(family, lang) for family in FAMILIES for lang in ("en", "pl")]
+    found += [View("classic", "en", ""), View("classic", "en", "received")]
+    for lang, seed in (("en", 2), ("pl", 1)):
+        steps = len(task(seed, lang, "wizard").form.steps)
+        paths = ("signin", "register", "external", *(f"apply/{at + 1}" for at in range(steps + 1)))
+        found += [View("wizard", lang, path, seed) for path in paths]
+    return found
+
+
 @pytest.mark.parametrize("scheme", SCHEMES)
-async def test_axe_finds_nothing_on_any_form(visit: Open, scheme: str) -> None:
-    async def check(family: str, lang: str, path: str) -> tuple[str, list[str]]:
-        page = await visit(family, scheme, lang, path=path)
-        return f"{family} {lang} {path}", await problems(page)
+async def test_axe_finds_nothing_on_any_page(visit: Open, scheme: str) -> None:
+    room = asyncio.Semaphore(8)
 
-    views = [(family, lang, "apply") for family in FAMILIES for lang in ("en", "pl")]
-    views += [("classic", "en", ""), ("classic", "en", "received")]
-    results = await asyncio.gather(*(check(*view) for view in views))
+    async def check(view: View) -> tuple[View, list[str]]:
+        async with room:
+            page = await visit(view.family, scheme, view.lang, seed=view.seed, path=view.path)
+            return view, await problems(page)
 
-    assert {name: found for name, found in results if found} == {}
+    results = await asyncio.gather(*(check(view) for view in views()))
+
+    assert {view: found for view, found in results if found} == {}
+
+
+async def test_no_page_is_wider_than_a_phone(visit: Open) -> None:
+    room = asyncio.Semaphore(8)
+
+    async def excess(view: View) -> tuple[View, int]:
+        async with room:
+            page = await visit(
+                view.family, "light", view.lang, seed=view.seed, path=view.path, width=360
+            )
+            wide = await page.evaluate("document.documentElement.scrollWidth - innerWidth")
+            await page.context.close()
+            return view, int(wide)
+
+    results = await asyncio.gather(*(excess(view) for view in views()))
+
+    assert {view: wide for view, wide in results if wide > 0} == {}
 
 
 async def test_axe_does_find_a_field_without_a_label(visit: Open) -> None:
@@ -177,7 +227,4 @@ async def test_a_whole_option_row_can_be_tapped_on_a_phone(visit: Open) -> None:
         assert box["width"] >= available - 1
         await page.mouse.click(box["x"] + box["width"] - 3, box["y"] + box["height"] / 2)
         assert await row.locator("input").is_checked(), await row.inner_text()
-    overflow = await page.evaluate("document.documentElement.scrollWidth - innerWidth")
     await page.context.close()
-
-    assert overflow == 0

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.review }} - {{ posting.company.name }}{% endblock %}
+{% block main %}
+<h1>{{ ui.review }}</h1>
+{% include "progress.html" %}
+<p class="note">{{ ui.review_note }}</p>
+{% for part in answers %}
+<section class="card">
+  <h2>{{ part.title }}</h2>
+  {% for block in part.blocks %}
+  {% if block.title %}<h3>{{ block.title }}</h3>{% endif %}
+  <dl class="answers">
+    {% for row in block.rows %}
+    <div{% if row.needed %} class="needed"{% endif %}><dt>{{ row.label }}</dt><dd>{{ row.said }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="note">{{ ui.no_answer }}</p>
+  {% endfor %}
+  <a href="{{ base }}/apply/{{ part.step }}" aria-label="{{ ui.edit }}: {{ part.title }}">{{ ui.edit }}</a>
+</section>
+{% endfor %}
+<p class="errors" id="errors" role="alert" hidden>{{ ui.fix_errors }}</p>
+<form id="application" method="post" action="{{ base }}/submit" novalidate>
+<p class="actions">
+  <button type="submit" class="button">{{ form.submit_label }}</button>
+  <button type="button" class="plain" data-go="{{ base }}/apply/{{ number - 1 }}">{{ ui.back }}</button>
+</p>
+</form>
+<script type="application/json" id="arena-config">{{ config | tojson }}</script>
+<script src="/static/arena.js"></script>
+{% endblock %}

@@ -18,6 +18,7 @@
 [data-tone=rust] { --accent: light-dark(#8c3d1c, #eba583); }
 [data-tone=ochre] { --accent: light-dark(#6e5310, #d8b65c); }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0;
   background: var(--bg);
@@ -57,6 +58,7 @@ a { color: var(--accent); }
 main { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
 h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 20px; }
 h2 { font-size: 17px; margin: 0 0 14px; }
+h3 { font-size: 15px; margin: 20px 0 4px; }
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -71,7 +73,7 @@ label .label-text { margin-bottom: 6px; }
 .check label, label.choice { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; cursor: pointer; }
 label.choice { margin-bottom: 4px; }
 input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number],
-input[type=date], select, textarea {
+input[type=date], input[type=password], select, textarea {
   width: 100%;
   font: inherit;
   font-size: 16px;
@@ -83,7 +85,7 @@ input[type=date], select, textarea {
   padding: 9px 11px;
   transition: border-color 140ms ease;
 }
-input:focus-visible, select:focus-visible, textarea:focus-visible, .button:focus-visible, a:focus-visible {
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -154,7 +156,7 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
 .file-state { display: inline-block; margin: 6px 8px 0 0; font-size: 14px; color: var(--muted); }
 /* Out of the flow while empty, but still a live region for screen readers. */
 .file-state:empty { position: absolute; }
-.file-error:not([hidden]) { display: block; margin-top: 6px; font-size: 14px; color: var(--danger); }
+.file-error { display: block; margin-top: 6px; font-size: 14px; color: var(--danger); }
 .actions { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
 .button {
   display: inline-block;
@@ -174,6 +176,59 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
 }
 .button:active { transform: scale(0.97); }
 .link { font: inherit; font-size: 14px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.plain {
+  font: inherit;
+  font-weight: 550;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 10px 18px;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms var(--ease-out);
+}
+.plain:active { transform: scale(0.97); }
+.ways { display: grid; gap: 10px; margin: 0 0 16px; list-style: none; }
+.ways a {
+  display: block;
+  padding: 12px 16px;
+  color: inherit;
+  font-weight: 550;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  text-decoration: none;
+  transition: border-color 140ms ease, transform 140ms var(--ease-out);
+}
+.ways a:active { transform: scale(0.99); }
+@media (hover: hover) and (pointer: fine) {
+  .plain:hover, .ways a:hover { border-color: var(--accent); }
+}
+.steps { display: flex; gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
+.steps li {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.steps .done, .steps [aria-current] { border-color: var(--accent); }
+.steps [aria-current] { color: var(--ink); font-weight: 600; }
+.entry { min-width: 0; margin: 0 0 16px; padding: 12px 16px 16px; border: 1px solid var(--line); border-radius: 6px; }
+.entry > legend { margin: 0; padding: 0 6px; }
+.entry[data-fresh] { animation: drop-in 160ms var(--ease-out); }
+.month { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+.answers { margin: 0 0 12px; }
+.answers div { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.answers dt { color: var(--muted); font-size: 14px; }
+.answers dd { margin: 0; overflow-wrap: anywhere; }
+.answers .needed dd { color: var(--danger); font-weight: 550; }
+@media (max-width: 480px) {
+  /* The line above says which step this is, so the bars do without names here. */
+  .steps li { height: 3px; padding: 0; overflow: hidden; }
+  .answers div { grid-template-columns: 1fr; }
+}
 .posting ul { padding-left: 20px; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::file-selector-button { transition: none !important; }
@@ -191,17 +246,16 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
   border: 1px solid var(--edge);
   border-radius: 6px;
   box-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 14px 32px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.55));
-  animation: options-in 140ms var(--ease-out);
+  animation: drop-in 140ms var(--ease-out);
 }
-.options[hidden] { display: none; }
 .options [role=option] { display: block; padding: 9px 11px; font-weight: 400; cursor: pointer; }
 .options [role=option]:hover, .options [role=option][aria-selected=true] {
   background: var(--accent);
   color: var(--accent-ink);
 }
-@keyframes options-in {
+@keyframes drop-in {
   from { opacity: 0; transform: translateY(-4px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .options { animation: none; }
+  .options, .entry { animation: none; }
 }

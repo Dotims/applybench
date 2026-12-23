@@ -9,7 +9,7 @@ from typing import ClassVar
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
-from applybench.agents.dom import Choice, Control, scan, set_control, upload_file
+from applybench.agents.dom import Choice, Control, next_step, scan, set_control, upload_file
 
 _YES = re.compile(r"^(yes|tak)$", re.I)
 _NO = re.compile(r"^(no|nie)$", re.I)
@@ -19,6 +19,8 @@ _OPTIN = re.compile(r"future|talent pool|przyszłych|newsletter|marketing|handlo
 _REQUIRED_CONSENT = re.compile(
     r"this recruitment|this application|rekrutacji na stanowisko|tej rekrutacji", re.I
 )
+_APPLY = re.compile(r"apply|aplikuj", re.I)
+_GUEST = re.compile(r"without an account|guest|bez konta|gość", re.I)
 _AT_LEAST = re.compile(r"(?:at least|co najmniej) (\d+)", re.I)
 _AUTHORISED = re.compile(r"authori[sz]ed|right to work|prawo do podjęcia|pozwolenie na pracę", re.I)
 
@@ -177,8 +179,20 @@ class RulesAgent:
         page = context.page
         self.profile = context.brief.profile
         await page.goto(context.brief.start_url)
-        await page.get_by_role("link", name=re.compile(r"apply|aplikuj", re.I)).first.click()
-        await page.wait_for_selector("form")
+        async with page.expect_navigation():
+            await page.get_by_role("link", name=_APPLY).first.click()
+        guest = page.get_by_role("link", name=_GUEST)
+        if await guest.count():
+            async with page.expect_navigation():
+                await guest.click()
+        gaps = await self._fill(context)
+        while await next_step(page):
+            gaps += await self._fill(context)
+        return Handback(needs_candidate=gaps)
+
+    async def _fill(self, context: Context) -> list[str]:
+        """Fills one page and returns the labels of the questions it has no answer to."""
+        page = context.page
         gaps: list[str] = []
         for control in await scan(page):
             if not control["visible"]:
@@ -193,4 +207,4 @@ class RulesAgent:
                 await set_control(page, control, answer)
             elif control["type"] != "checkbox" and not _DEMOGRAPHIC.search(label):
                 gaps.append(label)
-        return Handback(needs_candidate=gaps)
+        return gaps

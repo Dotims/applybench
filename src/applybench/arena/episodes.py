@@ -38,6 +38,8 @@ class Episode:
     loads: int = 0
     chars: int = 0
     full: bool = False
+    # Whether the agent is past the account wall.
+    admitted: bool = False
     verdict: Verdict | None = None
 
     @property

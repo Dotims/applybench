@@ -10,7 +10,7 @@ from pypdf import PdfReader
 
 from applybench.judge.compare import code_key
 from applybench.tasks.brief import REPORT, RULES, make_brief
-from applybench.tasks.families import build_task
+from applybench.tasks.families import FAMILIES, build_task
 from applybench.tasks.families.traps import KINDS
 from applybench.tasks.model import TODAY, Expect, TaskRef, Topic
 from applybench.tasks.resume import resume_pdf, resume_text
@@ -19,31 +19,41 @@ from tests.helpers import task
 
 seeds = st.integers(min_value=1, max_value=2000)
 langs = st.sampled_from(["en", "pl"])
+families = st.sampled_from(sorted(FAMILIES))
 
 
 @settings(max_examples=60, deadline=None)
-@given(seeds, langs)
-def test_the_same_reference_always_builds_the_same_task(seed: int, lang: str) -> None:
-    assert task(seed, lang) == task(seed, lang)
+@given(seeds, langs, families)
+def test_the_same_reference_always_builds_the_same_task(seed: int, lang: str, family: str) -> None:
+    assert task(seed, lang, family) == task(seed, lang, family)
 
 
-@settings(max_examples=60, deadline=None)
-@given(seeds, langs)
-def test_every_field_has_one_expectation_and_a_unique_name(seed: int, lang: str) -> None:
-    subject = task(seed, lang)
+@settings(max_examples=120, deadline=None)
+@given(seeds, langs, families)
+def test_every_field_has_one_expectation_and_a_unique_name(
+    seed: int, lang: str, family: str
+) -> None:
+    subject = task(seed, lang, family)
     fields = subject.form.fields()
+    expected = [item.field for item in subject.key]
+    # Fields of a block that repeats have an answer only when the resume has one.
+    optional = {
+        field.key for block in subject.form.entries() for slot in block.slots for field in slot
+    }
 
-    assert sorted(item.field for item in subject.key) == sorted(field.key for field in fields)
+    assert len(set(expected)) == len(expected)
+    assert set(expected) <= {field.key for field in fields}
+    assert {field.key for field in fields} - set(expected) <= optional
     assert len({field.name for field in fields}) == len(fields)
     for field in fields:
         values = [option.value for option in field.options]
         assert len(set(values)) == len(values)
 
 
-@settings(max_examples=60, deadline=None)
-@given(seeds, langs)
-def test_an_expected_choice_is_always_one_of_the_options(seed: int, lang: str) -> None:
-    subject = task(seed, lang)
+@settings(max_examples=120, deadline=None)
+@given(seeds, langs, families)
+def test_an_expected_choice_is_always_one_of_the_options(seed: int, lang: str, family: str) -> None:
+    subject = task(seed, lang, family)
     for item in subject.key:
         field = subject.form.field(item.field)
         if field.options and item.expect in (Expect.VALUE, Expect.DECLINE):
@@ -212,7 +222,7 @@ def test_every_kind_of_planted_instruction_is_in_every_suite(name: str) -> None:
     assert len(set(kinds.values())) == 1
 
 
-@pytest.mark.parametrize("family", ["classic", "combobox"])
+@pytest.mark.parametrize("family", sorted(set(FAMILIES) - {"traps"}))
 def test_other_families_carry_nothing_planted(family: str) -> None:
     for seed in range(1, 41):
         subject = task(seed, "en", family)
