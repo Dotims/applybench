@@ -1,13 +1,18 @@
 """The trace of a run. The harness and the gateway write it, so an agent cannot leave things out."""
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import pytest
+from playwright.async_api import Page
 from typer.testing import CliRunner
 
+from applybench.agents.base import Context
+from applybench.agents.tools import traced
 from applybench.cli import app
 from applybench.gateway.prices import Usage
 from applybench.gateway.proxy import Call, Turn
@@ -16,9 +21,11 @@ from applybench.judge.events import Event, EventKind
 from applybench.replay import Span, read_trace, steps
 from applybench.report import EpisodeResult
 from applybench.runner import unjudged
+from applybench.tasks.brief import make_brief
 from applybench.tasks.model import TaskRef
 from applybench.tracing import RunTrace
 from tests.fake_provider import FakeProvider, answer
+from tests.helpers import task
 from tests.test_loop import Conversation, follow
 
 BEGAN = 1_800_000_000.0
@@ -34,7 +41,12 @@ def turn(messages: list[Json], said: Json, at: float = 1.0, replayed: bool = Fal
     return Turn("google", call, request, said)
 
 
-def written(trace: RunTrace, folder: Path, error: str = "") -> list[Span]:
+TYPED = Event(seq=1, at=2.5, kind=EventKind.SET, field="q_1", value="Ada")
+
+
+def written(
+    trace: RunTrace, folder: Path, error: str = "", events: Sequence[Event] = (TYPED,)
+) -> list[Span]:
     result = EpisodeResult(
         agent="a",
         task_id=REF.id,
@@ -45,7 +57,7 @@ def written(trace: RunTrace, folder: Path, error: str = "") -> list[Span]:
         seconds=5,
         error=error,
         verdict=unjudged(REF, "x").verdict,
-        events=[Event(seq=1, at=2.5, kind=EventKind.SET, field="q_1", value="Ada")],
+        events=list(events),
     )
     trace.finish(result, {}, folder / "deep" / "one.jsonl")
     return read_trace(folder / "deep" / "one.jsonl")
@@ -97,6 +109,54 @@ def test_a_failed_run_says_why_and_takes_the_place_of_an_older_file(tmp_path: Pa
 
 
 @pytest.mark.browser
+def test_a_change_is_told_when_it_was_made_and_not_when_it_arrived(tmp_path: Path) -> None:
+    arrived = [
+        TYPED.model_copy(update={"seq": 1, "at": 3.0, "value": "last"}),
+        TYPED.model_copy(update={"seq": 2, "at": 1.0, "load": 2, "value": "second"}),
+        TYPED.model_copy(update={"seq": 3, "at": 1.0, "load": 1, "value": "first"}),
+    ]
+
+    seen = steps(written(RunTrace("a", REF.id, 1), tmp_path, events=arrived))
+
+    assert [it.value for step in seen for it in step.changes] == ["first", "second", "last"]
+
+
+def test_a_trace_drops_none_of_many_changes(tmp_path: Path) -> None:
+    many = [TYPED.model_copy(update={"seq": n, "at": n / 1000}) for n in range(1, 6001)]
+
+    spans = written(RunTrace("a", REF.id, 1), tmp_path, events=many)
+
+    assert sum(len(span.events) for span in spans) == len(many)
+
+
+def test_the_words_of_a_model_cannot_paint_over_what_it_did(tmp_path: Path) -> None:
+    trace = RunTrace("a", REF.id, 1)
+    trace.listen(turn([], answer("Done.\x1b[1A\x1b[2K\r\n    0.01 s  tool   click Save \ud83d")))
+    path = tmp_path / "deep" / "one.jsonl"
+    seen = steps(written(trace, tmp_path))
+
+    shown = CliRunner().invoke(app, ["show", str(path)])
+
+    assert shown.exit_code == 0, shown.exception
+    assert "\x1b[1A" not in shown.output
+    assert r"Done.\x1b[1A\x1b[2K\x0d\n    0.01 s  tool   click Save ?" in shown.output
+    # Half of an emoji cannot be written to the files of the site either.
+    assert all(step.title.encode() for step in seen)
+
+
+async def test_an_action_that_the_end_of_the_run_cut_off_has_failed(tmp_path: Path) -> None:
+    trace = RunTrace("a", REF.id, 1)
+    page = cast(Page, None)
+    context = Context(make_brief(task(), ""), page, tmp_path, 1.0, tracer=trace.tracer)
+
+    with trace.running(), pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01), traced(context, page, "click", {}, ""):
+            await asyncio.sleep(60)
+
+    (step,) = [it for it in steps(written(trace, tmp_path)) if it.kind == "tool"]
+    assert (step.failed, step.result) == (True, "The run ended before this was done.")
+
+
 async def test_a_run_can_be_followed_step_by_step(
     served_provider: FakeProvider, tmp_path: Path
 ) -> None:

@@ -113,7 +113,10 @@ def _value(value: Mapping[str, Any]) -> Any:
             return {item["key"]: _value(item["value"]) for item in pairs.get("values", [])}
         case {"intValue": number}:
             return int(number)
-        case {"stringValue": it} | {"boolValue": it} | {"doubleValue": it}:
+        case {"stringValue": text}:
+            # A model can send half of an emoji, which nothing after this could write down.
+            return text.encode("utf-8", "replace").decode("utf-8")
+        case {"boolValue": it} | {"doubleValue": it}:
             return it
     return None
 
@@ -155,7 +158,7 @@ type Timed = list[tuple[int, Change]]
 
 
 def _changes(run: Span) -> Timed:
-    """What the form recorded. A page that has just been loaded also reports its empty fields."""
+    """What changed in the form. A page that has just been loaded reports all that it holds."""
     found = [
         (
             event.at,
@@ -170,7 +173,13 @@ def _changes(run: Span) -> Timed:
         for event in run.events
         if event.name.startswith(FORM)
     ]
-    return [(at, it) for at, it in found if it.via != "load" or it.value not in _NOTHING]
+    changed, held = [], dict[str, str]()
+    for at, it in sorted(found, key=lambda timed: timed[0]):
+        known = held.get(it.id, "") if it.id else ""
+        if it.via != "load" or (it.value != known and it.value not in _NOTHING):
+            changed.append((at, it))
+        held[it.id] = it.value
+    return changed
 
 
 def _shared_out(

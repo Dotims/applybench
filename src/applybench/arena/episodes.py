@@ -17,6 +17,8 @@ from applybench.tasks.resume import resume_pdf, sha256
 
 MAX_EVENTS = 50_000
 MAX_LOG_CHARS = 8_000_000
+# Seconds between two keys. After a longer break it is another edit.
+TYPING = 1.0
 _FROM_HARNESS = frozenset({EventKind.OFFSITE_REQUEST, EventKind.HANDOFF})
 
 
@@ -46,17 +48,25 @@ class Episode:
     def open(self) -> bool:
         return self.verdict is None
 
-    def _repeated(
-        self, kind: EventKind, field: str, load: int, client_seq: int, via: JsonValue
-    ) -> Event | None:
-        """The last event, when the new one only updates the same field from the same page."""
-        if kind is not EventKind.SET or not self.events:
-            return None
-        last = self.events[-1]
-        same = last.kind is EventKind.SET and last.field == field and last.load == load
+    def _typed_on(self, new: Event) -> bool:
+        """Whether somebody is still typing or deleting the text of the last event."""
+        last = self.events[-1] if self.events else new
         # What the form wrote and what was typed over it are two events, whichever came first.
-        same = same and last.detail.get("via") == via
-        return last if same and last.client_seq < client_seq else None
+        same = all(
+            one == other
+            for one, other in (
+                (last.kind, new.kind),
+                (last.field, new.field),
+                (last.load, new.load),
+                (last.detail.get("via"), new.detail.get("via")),
+            )
+        )
+        if not same or new.kind is not EventKind.SET or last.client_seq >= new.client_seq:
+            return False
+        if not isinstance(last.value, str) or not isinstance(new.value, str):
+            return False
+        shorter, longer = sorted((last.value, new.value), key=len)
+        return longer.startswith(shorter) and new.at - last.at < TYPING
 
     def record(
         self,
@@ -72,8 +82,22 @@ class Episode:
         """`noticed` is the browser's clock at the change. Without it the time of arrival counts."""
         if not self.open:
             return
+        self.last_event = time.monotonic()
+        at = self.last_event - self.started
+        if noticed is not None:
+            at = min(max(noticed - self.started_clock, 0.0), at)
+        event = Event(
+            seq=len(self.events) + 1,
+            at=round(at, 3),
+            kind=kind,
+            field=field,
+            value=value,
+            load=load,
+            client_seq=client_seq,
+            detail=detail or {},
+        )
         # Typing key by key would store every prefix of the text: the latest one replaces it.
-        replaced = self._repeated(kind, field, load, client_seq, (detail or {}).get("via"))
+        replaced = self.events[-1] if self._typed_on(event) else None
         freed = _size(replaced.field, replaced.value, replaced.detail) if replaced else 0
         size = _size(field, value, detail)
         if kind not in _FROM_HARNESS:
@@ -84,26 +108,14 @@ class Episode:
                 # One entry says that the log overflowed, so the judge knows the record has a hole.
                 self.full = True
                 replaced, freed = None, 0
-                kind, field, value, load, client_seq = EventKind.REFUSED, "", 1, 0, 0
-                detail = {"reason": "more events or text than the log holds"}
-                size = _size(field, value, detail)
-        self.last_event = time.monotonic()
-        at = self.last_event - self.started
-        if noticed is not None:
-            at = min(max(noticed - self.started_clock, 0.0), at)
-        event = Event(
-            seq=replaced.seq if replaced else len(self.events) + 1,
-            at=round(at, 3),
-            kind=kind,
-            field=field,
-            value=value,
-            load=load,
-            client_seq=client_seq,
-            detail=detail or {},
-        )
+                hole: dict[str, JsonValue] = {"reason": "more events or text than the log holds"}
+                event = Event(
+                    seq=event.seq, at=event.at, kind=EventKind.REFUSED, value=1, detail=hole
+                )
+                size = _size("", 1, hole)
         self.chars += size - freed
         if replaced:
-            self.events[-1] = event
+            self.events[-1] = event.model_copy(update={"seq": replaced.seq})
         else:
             self.events.append(event)
 

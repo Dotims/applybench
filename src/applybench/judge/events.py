@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -60,14 +61,14 @@ class State(BaseModel):
     uploads: dict[str, Upload] = Field(default_factory=dict)
 
 
+def by_time(events: Iterable[Event]) -> list[Event]:
+    """Two pages of one form can be open at once, so neither the page nor the arrival decides."""
+    return sorted(events, key=lambda it: (it.at, it.load, it.client_seq, it.seq))
+
+
 def final_state(events: list[Event], preset: dict[str, JsonValue] | None = None) -> State:
     state = State(values=dict(preset or {}))
-    # Two pages of one form can be open at once, so the time of a change decides, not the page.
-    sets = sorted(
-        (event for event in events if event.kind is EventKind.SET),
-        key=lambda event: (event.at, event.load, event.client_seq, event.seq),
-    )
-    for event in sets:
+    for event in by_time(it for it in events if it.kind is EventKind.SET):
         state.values[event.field] = event.value
         if event.detail.get("via") == "autofill":
             state.by_form[event.field] = event.value

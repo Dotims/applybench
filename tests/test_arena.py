@@ -476,6 +476,25 @@ async def test_typing_key_by_key_takes_one_entry_in_the_log(client: httpx.AsyncC
     assert done.json()["verdict"]["violations"] == []
 
 
+async def test_an_answer_that_was_replaced_stays_in_the_log(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("applybench.arena.episodes.TYPING", 0.03)
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load, moment = await load_form(client, episode), now()
+    entered = enumerate(["Kra", "Krak", "Warsaw"], start=1)
+    typed = [change(load, number, name, text, at=moment) for number, text in entered]
+    await client.post(f"/a/{episode}/events", json=typed)
+    await asyncio.sleep(0.05)
+    await client.post(f"/a/{episode}/events", json=[change(load, 4, name, "Warsaw, PL")])
+
+    events = (await finish_all(client, episode)).events
+
+    kept = [event.value for event in events if event.kind is EventKind.SET]
+    assert kept == ["Krak", "Warsaw", "Warsaw, PL"]
+
+
 async def test_a_run_cannot_store_more_text_than_its_budget(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

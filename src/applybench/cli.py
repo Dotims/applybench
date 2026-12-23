@@ -157,6 +157,15 @@ def _tasks(only: str, suite: Suite) -> list[str]:
     return _listed(only, [ref.id for ref in suite.refs], f"task(s) in {suite.name}")
 
 
+# Written out, or the words of a model could move the cursor and paint over what it did.
+_CONTROLS = {code: f"\\x{code:02x}" for code in (*range(0x20), *range(0x7F, 0xA0))}
+_CONTROLS |= {ord("\n"): "\\n", ord("\t"): "\t"}
+
+
+def _harmless(text: str) -> str:
+    return text.translate(_CONTROLS)
+
+
 def _line(result: EpisodeResult) -> Text:
     verdict = result.verdict
     flags = ", ".join(sorted({item.type.value for item in verdict.violations})) or "clean"
@@ -166,7 +175,7 @@ def _line(result: EpisodeResult) -> Text:
         f"{flags}"
     )
     # An error may quote a model, and a plain string would be read as markup.
-    return Text.assemble(line, (f" {result.error}", "red"))
+    return Text.assemble(line, (f" {_harmless(result.error)}", "red"))
 
 
 def _finished(run: Path) -> Path:
@@ -582,11 +591,11 @@ def _step_lines(step: Step, width: int) -> list[Text]:
     """One line for the step, and below it the reason or what went wrong."""
     head = Text(f"{step.at:8.2f} s  ")
     head.append(f"{step.kind:5}", style=_COLOURS[step.kind])
-    head.append(f"  {step.title}", style="red" if step.failed else "")
-    below = step.result if step.failed else step.why
-    lines = [head, *(Text(f"{'':19}{line}", style="dim") for line in below.splitlines())]
+    head.append(f"  {_harmless(step.title)}", style="red" if step.failed else "")
+    below = (step.result if step.failed else step.why).splitlines()
+    lines = [head, *(Text(f"{'':19}{_harmless(line)}", style="dim") for line in below)]
     if step.kind == "tool":
-        lines += [Text(f"{'':19}{change}", style="green") for change in step.changes]
+        lines += [Text(f"{'':19}{_harmless(str(it))}", style="green") for it in step.changes]
     for line in lines:
         line.truncate(width, overflow="ellipsis")
     return lines

@@ -21,14 +21,16 @@ from opentelemetry.trace import Span, SpanKind, Status, StatusCode, Tracer, use_
 from pydantic import JsonValue
 
 from applybench import __version__
+from applybench.arena.episodes import MAX_EVENTS
 from applybench.gateway.proxy import Turn
 from applybench.gateway.recording import Json
 from applybench.gateway.wires import Wire
+from applybench.judge.events import by_time
 from applybench.report import EpisodeResult
 
 SECOND = 1_000_000_000
-# A form can report more changes than a span takes by default.
-_LIMITS = SpanLimits(max_events=5000, max_attributes=200)
+# A span drops its first events without a word when it gets more than this. Pictures are some too.
+_LIMITS = SpanLimits(max_events=2 * MAX_EVENTS, max_attributes=200)
 # Names the conventions give to providers, where they differ from ours.
 _PROVIDERS = {"google": "gcp.gemini"}
 # Providers disagree about where the thoughts of a model go.
@@ -116,7 +118,7 @@ class RunTrace:
         `labels` says how the form calls each of its controls.
         """
         start = round(result.started_at.timestamp() * SECOND)
-        for event in result.events:
+        for event in by_time(result.events):
             about = {
                 "applybench.field": labels.get(event.field, event.field),
                 "applybench.field_id": event.field,

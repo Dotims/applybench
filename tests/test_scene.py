@@ -80,6 +80,21 @@ def test_a_wrong_answer_leads_to_the_last_one_that_was_given(tmp_path: Path) -> 
     assert changed(shown, wrong.step) == [(country.label, other.label)]
 
 
+def test_a_page_that_only_reports_what_it_holds_is_not_to_blame(tmp_path: Path) -> None:
+    subject = task()
+    log = perfect_log(subject)
+    given_name = subject.form.field("given_name")
+    log.set(given_name.name, "Nobody")
+    log.add(EventKind.SET, given_name.name, "Nobody", via="load")
+
+    shown = seen(subject, log, tmp_path)
+
+    told = [(given_name.label, "Nobody")]
+    assert [n for n in range(len(shown.steps)) if changed(shown, n) == told] == [
+        fault(shown, Slip.WRONG).step
+    ]
+
+
 def test_what_nobody_touched_is_found_at_the_end(tmp_path: Path) -> None:
     subject = task()
     log = perfect_log(subject)
