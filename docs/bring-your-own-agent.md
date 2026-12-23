@@ -53,7 +53,7 @@ The command is started once for every form. The variable `APPLYBENCH_TASK` holds
 | `time_limit` | Seconds until the program is stopped |
 | `result_path` | Where to write the report: `{"needs_candidate": ["Label of a field"], "notes": "..."}` |
 
-The program has no network apart from the browser and the model, and it can write to its own folder only. Install what it needs before the run. [ADR 0023](decisions/0023-programs-work-in-a-closed-room.md) has the details.
+The program has no network apart from the browser and the model, so install what it needs before the run. Whatever it writes is gone after the form. This repository looks empty to it, because the answers can be worked out from the code, but the folders that the command names are there. The same holds for the browser it drives. [ADR 0023](decisions/0023-programs-work-in-a-closed-room.md) has the details.
 
 ### Two examples
 

@@ -8,9 +8,7 @@ import math
 import os
 import platform
 import secrets
-import shutil
 import socket
-import subprocess
 import tempfile
 import time
 from collections import Counter, deque
@@ -30,13 +28,14 @@ from contextlib import (
     contextmanager,
     suppress,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import httpx
 import uvicorn
@@ -55,10 +54,12 @@ from playwright.async_api import Error as BrowserError
 
 from applybench import __version__
 from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
-from applybench.agents.program import Program
+from applybench.agents.program import Program, plain_env
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
+from applybench.boundary import Room, doors, porter
 from applybench.bundle import Bundle, Job
 from applybench.camera import Camera
+from applybench.checkout import PACKAGE, ask
 from applybench.fingerprint import measure
 from applybench.gateway.access import Access, Models
 from applybench.gateway.budget import Ledger
@@ -269,6 +270,14 @@ async def _flush(
     return "" if arrived else "requests were still under way after the final check"
 
 
+class TimeUpError(TimeoutError):
+    """The time for some work was over. `late` is what it gave back when it was told to stop."""
+
+    def __init__(self, limit: float, late: object = None) -> None:
+        super().__init__(f"no result after {limit:g} s")
+        self.late = late
+
+
 async def within[T](
     limit: float,
     work: Coroutine[Any, Any, T],
@@ -293,9 +302,11 @@ async def within[T](
     finally:
         task.cancel()
     await asyncio.wait({task}, timeout=grace)
+    if task.done() and not task.cancelled() and task.exception() is None:
+        raise TimeUpError(limit, task.result())
     # Nobody waits for the task any more, so its last error has to be picked up here.
     task.add_done_callback(lambda late: late.cancelled() or late.exception())
-    raise TimeoutError(f"no result after {limit:g} s")
+    raise TimeUpError(limit)
 
 
 def _handed_back(handback: object) -> Handback:
@@ -351,23 +362,35 @@ class Harness:
     time_limit: float
     bundle: Bundle
     filmed: bool
+    # The file of the browser.
+    engine: Path
 
     def pace(self, agent: str) -> int:
         """Milliseconds to wait before every action."""
         return SLOW_MOTION if self.filmed and agent not in self.models.access.models else 0
 
     @asynccontextmanager
-    async def browser(self, port: int | None, pace: int) -> AsyncIterator[tuple[Browser, set[str]]]:
+    async def browser(
+        self, pace: int, port: int | None = None, room: Room | None = None
+    ) -> AsyncIterator[tuple[Browser, set[str]]]:
         """A browser for one run, and the places outside the form server it tried to reach.
 
-        Whatever an agent leaves open or breaks ends with its run.
+        Whatever an agent leaves open or breaks ends with its run. Through the `port` a program can
+        make the browser do anything, so that browser works in a `room`.
         """
         left: set[str] = set()
-        args = [*BROWSER_ARGS, *([f"--remote-debugging-port={port}"] if port else [])]
-        async with Sinkhole(listen(), self.origin) as sinkhole:
-            browser = await self.playwright.chromium.launch(
-                headless=True, proxy=sinkhole.settings(), args=args, slow_mo=pace
-            )
+        how: dict[str, Any] = {"headless": True, "slow_mo": pace, "args": [*BROWSER_ARGS]}
+        if port:
+            how["args"].append(f"--remote-debugging-port={port}")
+        async with AsyncExitStack() as stage:
+            sinkhole = await stage.enter_async_context(Sinkhole(listen(), self.origin))
+            if port and room:
+                forms = urlsplit(self.origin).port or 80
+                room = replace(room, ways_out=(sinkhole.port, forms), ways_in=(port,))
+                await stage.enter_async_context(doors(room))
+                how |= {"executable_path": porter([str(self.engine)], room)}
+                how |= {"env": plain_env(room.folder)}
+            browser = await self.playwright.chromium.launch(proxy=sinkhole.settings(), **how)
             try:
                 yield browser, left
             finally:
@@ -451,6 +474,13 @@ def _lasting_names(episode: NewEpisode, resume: Path) -> Names:
     )
 
 
+@contextmanager
+def _scratch() -> Iterator[Path]:
+    """A place for the files of all runs that is gone afterwards."""
+    with tempfile.TemporaryDirectory(prefix="applybench-") as folder:
+        yield Path(folder).resolve()
+
+
 def _clock(session: Session | None) -> Callable[[], float]:
     """Seconds since now, or since now by the clock of the session."""
     started = time.monotonic()
@@ -487,6 +517,7 @@ async def run_episode(
 ) -> EpisodeResult:
     handback = Handback()
     error = ""
+    timed_out = False
     dropped: list[Request] = []
     trace = RunTrace(job.agent, job.ref.id, job.attempt)
     async with AsyncExitStack() as stage:
@@ -498,7 +529,10 @@ async def run_episode(
         look_again = partial(harness.playwright.chromium.connect_over_cdp, cdp_url)
         with _before_the_agent():
             episode, resume_path = await harness.begin(job.ref)
-            opened = harness.browser(port, harness.pace(job.agent))
+            room = None
+            if isinstance(factory, Program):
+                room = factory.browser_room(resume_path.parent, harness.engine)
+            opened = harness.browser(harness.pace(job.agent), port, room)
             browser, left = await stage.enter_async_context(opened)
             context = await _guarded(browser, harness, job.ref.lang, left)
             page = await context.new_page()
@@ -523,6 +557,10 @@ async def run_episode(
                 )  # fmt: skip
                 with trace.running():
                     handback = _handed_back(await within(limit, agent.run(given), spent=clock))
+            except TimeUpError as end:
+                error, timed_out = f"TimeoutError: {end}", True
+                with suppress(TypeError):
+                    handback = _handed_back(end.late)
             except Exception as failure:
                 error = _told(failure)
             seconds = clock()
@@ -551,6 +589,7 @@ async def run_episode(
         seconds=round(seconds, 2),
         load_average=round(os.getloadavg()[0], 2),
         error=error or unconfirmed,
+        timed_out=timed_out,
         notes=handback.notes,
         model=_use(session) if session else None,
         verdict=outcome.verdict,
@@ -609,21 +648,24 @@ def _digest(package: Path) -> str:
     return seen.hexdigest()[:8]
 
 
-def _revision(package: Path = Path(__file__).parent) -> str:
+def _revision(package: Path = PACKAGE) -> str:
     """The version and, when run from a checkout, the commit and what was changed since."""
-    root, git = package.parents[1], shutil.which("git")
-    if git is None or not (root / ".git").exists():
-        return __version__
-
-    def told(*question: str) -> str:
-        command = [git, "--no-optional-locks", "-C", str(root), *question]
-        said = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
-        return said.stdout.strip()
-
-    commit = told("describe", "--always", "--abbrev=12")
-    if commit and told("status", "--porcelain", "--", str(package)):
+    root = package.parents[1]
+    commit = ask(root, "describe", "--always", "--abbrev=12")
+    if commit and ask(root, "status", "--porcelain", "--", str(package)):
         commit += f"-dirty-{_digest(package)}"
     return f"{__version__} ({commit})" if commit else __version__
+
+
+async def _engine(browser: Browser) -> Path:
+    """The file this browser was started from. Playwright does not tell which one it takes."""
+    session = await browser.new_browser_cdp_session()
+    processes = (await session.send("SystemInfo.getProcessInfo"))["processInfo"]
+    return _file_of(next(int(it["id"]) for it in processes if it["type"] == "browser"))
+
+
+def _file_of(process: int) -> Path:
+    return Path(f"/proc/{process}/exe").readlink()
 
 
 def _environment(browser: str) -> Environment:
@@ -705,13 +747,17 @@ async def run_suite(
             zloty_per_usd=prices.zloty.per_usd,
             environment=_environment(probe.version),
         )
+        closed_in = any(isinstance(it, Program) and it.enclosed for it in agents.values())
+        engine = await _engine(probe) if closed_in else Path()
         await probe.close()
         done = bundle.begin(plan, jobs, resume)
         waiting = deque(job for job in jobs if job not in done)
         ledger = Ledger(bundle.spending)
         offered = await stage.enter_async_context(models(access, prices, ledger))
-        scratch = Path(stage.enter_context(tempfile.TemporaryDirectory(prefix="applybench-")))
-        harness = Harness(playwright, control, origin, scratch, offered, time_limit, bundle, filmed)
+        scratch = stage.enter_context(_scratch())
+        harness = Harness(
+            playwright, control, origin, scratch, offered, time_limit, bundle, filmed, engine
+        )
 
         async def work() -> None:
             nonlocal stopped

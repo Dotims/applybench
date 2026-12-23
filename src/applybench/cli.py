@@ -25,6 +25,7 @@ from applybench.agents.base import TIME_LIMIT
 from applybench.agents.program import Program
 from applybench.boundary import obstacle
 from applybench.bundle import Bundle, OtherRunError
+from applybench.checkout import copies
 from applybench.estimate import bases, offer
 from applybench.export import write_site
 from applybench.gateway.access import Access
@@ -47,8 +48,6 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
-# Folders with the code that knows the answers. The history holds it as well.
-ANSWERS = (Path(__file__).parent, Path(__file__).parents[2] / ".git")
 # Over MCP the standard output belongs to the client.
 aside = Console(stderr=True)
 
@@ -219,6 +218,12 @@ def _contestants(
     return chosen
 
 
+def _answers(out: Path, *more: Path | None) -> list[Path]:
+    """Everything that is known to hold answers: this code, its history and what was run before."""
+    before = [plan.parent for plan in out.absolute().parent.glob("*/plan.json")]
+    return [*copies(), out, *before, *(place for place in more if place)]
+
+
 def _programs(given: list[str], hidden: list[Path], open_network: bool) -> dict[str, Program]:
     """Agents that are programs of their own, by the name each was given."""
     programs: dict[str, Program] = {}
@@ -339,8 +344,9 @@ def run(
     if agents is None:
         agents = "" if program else ",".join(AGENTS)
     names = _listed(agents, [*AGENTS, *MODEL_AGENTS], "agent(s)")
-    programs = _programs(program or [], [*ANSWERS, out, *([recording] if recording else [])],
-                         open_network)  # fmt: skip
+    if recording:
+        recording.mkdir(parents=True, exist_ok=True)
+    programs = _programs(program or [], _answers(out, recording, salt_file), open_network)
     models = _models(model)
     contestants = _contestants(names, programs, models)
     usd = _usd(max_usd) if max_usd is not None else None

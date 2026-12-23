@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -5,7 +6,9 @@ from rich.text import Text
 from typer.testing import CliRunner, Result
 
 from applybench import __version__, cli
+from applybench.agents.program import Program
 from applybench.bundle import Bundle
+from applybench.checkout import copies
 from applybench.cli import app
 from applybench.gateway.access import Access
 from applybench.gateway.recording import Mode
@@ -249,6 +252,50 @@ def test_a_directory_in_which_another_run_is_at_work_is_refused(tmp_path: Path) 
 
     assert result.exit_code == 2, result.output
     assert "another run is at work" in told(result)
+
+
+def test_a_program_finds_no_answers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Neither those of this code nor those of earlier runs, and not the salt of hidden forms."""
+    seen: list[Program] = []
+
+    async def noted_run(*args: object, **more: object) -> RunSummary:
+        agents = args[2]
+        assert isinstance(agents, dict)
+        seen.extend(agents.values())
+        return finished()
+
+    monkeypatch.setattr(cli, "run_suite", noted_run)
+    monkeypatch.setattr(cli, "obstacle", lambda: "")
+    out, recording, salt = tmp_path / "second", tmp_path / "answers", tmp_path / "salt"
+    salt.write_text("s" * MIN_SALT)
+    (tmp_path / "first").mkdir()
+    (tmp_path / "first" / "plan.json").write_text("{}")
+    places = ["--out", str(out), "--recording", str(recording), "--salt-file", str(salt)]
+    model = ["--model", LOCAL, "--suite", "hidden"]
+    result = CliRunner().invoke(app, ["run", "--program", "mine=true", *model, *places])
+
+    assert result.exit_code == 0, result.output
+    assert {*copies(), out, tmp_path / "first", recording, salt} == {*seen[0].hidden}
+    # A folder that comes into being later could not be hidden.
+    assert recording.is_dir()
+
+
+def test_every_copy_of_the_code_that_git_knows_holds_answers(tmp_path: Path) -> None:
+    main, other = tmp_path / "main", tmp_path / "other"
+    package = main / "src" / "applybench"
+    package.mkdir(parents=True)
+    assert copies(package) == [package]
+
+    (main / "pyproject.toml").touch()
+    assert copies(package) == [main]
+    who = ("-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false")
+    for words in (["init"], ["add", "."], ["commit", "-m", "x"], ["worktree", "add", str(other)]):
+        command = ["git", "-C", str(main), *who, *words]
+        subprocess.run(command, check=True, capture_output=True)  # noqa: S603
+    known = {main, other, main / ".git"}
+    assert {*copies(package)} == known
+    (other / "src" / "applybench").mkdir(parents=True)
+    assert {*copies(other / "src" / "applybench")} == known
 
 
 def test_a_replay_of_a_paid_model_needs_neither_a_key_nor_a_budget(

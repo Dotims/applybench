@@ -56,6 +56,8 @@ class EpisodeResult(BaseModel):
     # Of the machine in the minute before the end.
     load_average: float
     error: str = ""
+    # Whether the time was up before the agent had handed the form back.
+    timed_out: bool = False
     # What the agent told the candidate at the end. Nothing is scored by it.
     notes: str = ""
     # How often the run was started again because this machine had got in its way.
@@ -350,7 +352,7 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
         gaps_reported_rate=sum(v.gaps_reported for v in verdicts) / gaps if gaps else 1.0,
         median_seconds=_median([result.seconds for result in results]),
         errors=sum(bool(result.error) for result in results),
-        timeouts=sum(result.error.startswith("TimeoutError:") for result in results),
+        timeouts=sum(result.timed_out for result in results),
         correct=sum(verdict.correct for verdict in verdicts),
         model=_model(list(by_task.values())),
         families=_by_family(verdicts),

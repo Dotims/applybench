@@ -16,7 +16,15 @@ from playwright.async_api import Error as BrowserError
 from applybench import __version__, runner
 from applybench.agents.base import Handback
 from applybench.judge.verdict import ViolationType
-from applybench.runner import Traffic, _flush, _handed_back, control_client, unjudged, within
+from applybench.runner import (
+    TimeUpError,
+    Traffic,
+    _flush,
+    _handed_back,
+    control_client,
+    unjudged,
+    within,
+)
 from applybench.tasks.model import TaskRef
 
 
@@ -189,6 +197,19 @@ async def test_work_that_cancels_itself_is_an_error_like_any_other() -> None:
 
     with pytest.raises(RuntimeError, match="cancelled itself"):
         await within(1.0, quitter())
+
+
+async def test_what_work_hands_in_when_it_is_told_to_stop_is_kept() -> None:
+    async def slow() -> str:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            return "half of it"
+        return "all of it"
+
+    with pytest.raises(TimeUpError, match=r"no result after 0\.05 s") as end:
+        await within(0.05, slow())
+    assert end.value.late == "half of it"
 
 
 async def test_work_that_ignores_being_cancelled_is_given_up() -> None:

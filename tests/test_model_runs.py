@@ -213,9 +213,9 @@ async def test_a_run_out_of_time_drops_the_call_it_was_waiting_for(
     provider: FakeProvider, tmp_path: Path
 ) -> None:
     provider.thinks = 60
-    summary, seen = await asyncio.wait_for(ask(provider, tmp_path, time_limit=2), 40)
+    summary, seen = await asyncio.wait_for(ask(provider, tmp_path, time_limit=2), 90)
     assert all(result.error.startswith("TimeoutError") for result in seen)
-    assert all(2 <= result.seconds < 4 for result in seen)
+    assert all(result.timed_out and 2 <= result.seconds < 4 for result in seen)
     assert provider.abandoned == 2
     (row,) = summary.agents
     assert row.model
