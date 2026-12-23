@@ -49,16 +49,33 @@ async def test_the_model_points_at_a_fact_and_cannot_make_one_up() -> None:
     }
 
 
-async def test_a_long_form_is_asked_in_parts_that_keep_counting() -> None:
+def answers(*said: str) -> dict[str, str]:
+    return {f"q{number}": it for number, it in enumerate(said, 1)}
+
+
+async def test_a_long_form_is_asked_in_parts() -> None:
     labels = [f"Question {number}" for number in range(1, AT_ONCE + 3)]
-    first = {f"q{number}": "unknown" for number in range(1, AT_ONCE + 1)}
-    chat = ScriptedChat(first, {f"q{AT_ONCE + 1}": "phone", f"q{AT_ONCE + 2}": "unknown"})
+    first = answers("phone", *["unknown"] * (AT_ONCE - 1))
+    chat = ScriptedChat(first, answers("unknown", "phone"))
 
     found = await Brain(chat).match(questions(*labels), [PHONE])
 
-    assert [at for at, fact in enumerate(found) if fact] == [AT_ONCE]
+    assert [at for at, fact in enumerate(found) if fact] == [0, AT_ONCE + 1]
     assert labels[AT_ONCE] not in chat.asked[0][0]
-    assert f"q{AT_ONCE + 1}. {labels[AT_ONCE]}" in chat.asked[1][0]
+    assert f"q1. {labels[AT_ONCE]}" in chat.asked[1][0]
+
+
+async def test_a_model_that_repeats_itself_is_asked_again_in_halves() -> None:
+    labels = [f"Question {number}" for number in range(1, 7)]
+    repeated = answers(*["unknown"] * len(labels))
+    chat = ScriptedChat(repeated, answers("phone", "unknown", "unknown"), answers(*["unknown"] * 3))
+
+    found = await Brain(chat).match(questions(*labels), [PHONE])
+
+    assert found == [PHONE, None, None, None, None, None]
+    asked = [told.rpartition("Questions:")[2].split("\n")[1:] for told, _ in chat.asked]
+    assert [len(lines) for lines in asked] == [6, 3, 3]
+    assert asked[2] == ["q1. Question 4", "q2. Question 5", "q3. Question 6"]
 
 
 async def test_an_option_that_is_not_on_the_list_is_no_choice() -> None:

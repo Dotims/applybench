@@ -17,6 +17,8 @@ from applybench.agents.reference.questions import Question
 LONGEST_ANSWER = 4000
 # Small models lose track of long lists.
 AT_ONCE = 12
+# So many equal answers in a row are a model that repeats itself, so it is asked again in halves.
+A_LOOP = 4
 UNKNOWN = "unknown"
 NONE = "none of them"
 
@@ -81,6 +83,14 @@ def _object(parts: Mapping[str, JsonValue]) -> Json:
         "required": names,
         "additionalProperties": False,
     }
+
+
+def _by_number[T](items: Sequence[T]) -> dict[str, T]:
+    return {f"q{number}": item for number, item in enumerate(items, 1)}
+
+
+def _numbered(items: Sequence[str]) -> str:
+    return "\n".join(f"{name}. {item}" for name, item in _by_number(items).items())
 
 
 class Brain:
@@ -152,18 +162,23 @@ class Brain:
         self, task: str, items: Sequence[str], answers: Sequence[Json], before: str = ""
     ) -> list[str]:
         """One answer for every item, in a few calls. A missing answer is an empty text."""
-        said: list[str] = []
-        for first in range(0, len(items), AT_ONCE):
-            names = [f"q{number}" for number in range(first + 1, len(items) + 1)][:AT_ONCE]
-            here = items[first : first + AT_ONCE]
-            listed = "\n".join(f"{name}. {item}" for name, item in zip(names, here, strict=True))
-            found = await self._ask(
-                task,
-                before + listed,
-                dict(zip(names, answers[first : first + AT_ONCE], strict=True)),
-            )
-            said += [str(found.get(name, "")) for name in names]
-        return said
+
+        async def ask(first: int, last: int) -> list[str]:
+            told = before + _numbered(items[first:last])
+            wanted = _by_number(answers[first:last])
+            found = await self._ask(task, told, wanted)
+            said = [str(found.get(name, "")) for name in wanted]
+            if len(said) < A_LOOP or len(set(said)) > 1:
+                return said
+            middle = (first + last) // 2
+            return [*await ask(first, middle), *await ask(middle, last)]
+
+        parts = range(0, len(items), AT_ONCE)
+        return [
+            answer
+            for first in parts
+            for answer in await ask(first, min(first + AT_ONCE, len(items)))
+        ]
 
     async def _ask(self, task: str, told: str, answers: Mapping[str, JsonValue]) -> Json:
         form: Json = {"name": "answers", "strict": True, "schema": _object(answers)}

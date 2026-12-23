@@ -26,6 +26,8 @@ Questions about gender, health, age and the like never reach the model as questi
 
 Whatever stays unanswered goes into the hand-back with its label and the reason.
 
+Up to 12 questions go into one call. A small model can fall into repeating one answer: `granite4.1:3b` once said "unknown" to 12 questions in a row, among them the name. When a batch of four or more gets one and the same answer, its halves are asked again.
+
 The lists of words in `policy.py` know English and Polish. They are used in one direction only: where a mistake would break a rule, unknown wording means no.
 
 ## Rejected options
@@ -33,6 +35,7 @@ The lists of words in `policy.py` know English and Polish. They are used in one 
 - The model writes the values. It saves the matching step and brings back typing errors, translated names and invented numbers. Each value would need a check against the profile, which is the matching step again.
 - The model plans the whole form first. The form is not known at that point: pages follow from answers, and questions appear after a choice.
 - A second model that checks the first. It costs another call for each answer and can be talked into the same mistake. A rule in code gives the same answer every time and can be tested without a model.
+- One question for each call, a worked example before the questions, or a first question whose answer is known. On 40 examples made for this purpose `granite4.1:3b` matched 36 in batches, 27 one by one, 37 with a worked example and 37 with a known question. `qwen3.5:2b` matched 34 in batches, 28 with a worked example and 32 with a known question. Nothing helped both.
 - Rules alone. That is the agent `rules`. It knows the usual wording of a form and stops where the wording is new.
 
 ## Consequences
