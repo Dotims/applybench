@@ -52,10 +52,10 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
     return [
         ("Suite hash", _suite(summary)),
         ("Code", f"applybench {where.applybench}"),
-        ("Started", summary.started_at.isoformat()),
-        ("Duration", f"{summary.seconds:.0f} s"),
+        ("First form", summary.started_at.isoformat(timespec="seconds")),
+        ("Last form", summary.ended_at.isoformat(timespec="seconds")),
         ("Machine", f"{where.cpu}, {where.cpus} threads, {where.memory_gb:.0f} GB RAM"),
-        ("Load average", f"{where.load_average} at the start, {where.load_after} at the end"),
+        ("Load average", f"{summary.load_average.low:.1f} to {summary.load_average.high:.1f}"),
         ("Software", f"Python {where.python}, Playwright {where.playwright}, {where.browser}"),
         ("System", where.platform),
         ("Attempts per task", str(summary.repeats)),
@@ -65,10 +65,9 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
 
 
 def _timing_note(summary: RunSummary) -> str:
-    where = summary.environment
     if summary.workers > 1:
         return "Several runs shared the machine, so the times are not comparable."
-    if max(where.load_average, where.load_after) > QUIET_LOAD * where.cpus:
+    if summary.load_average.high > QUIET_LOAD * summary.environment.cpus:
         return "The machine was busy with other work, so the times are preliminary."
     return "The machine was quiet and ran one form at a time."
 
@@ -156,6 +155,8 @@ def _command(summary: RunSummary) -> str:
         f"--model {models}" if models else "",
         f"--repeats {summary.repeats} --workers {summary.workers}",
         f"--time-limit {summary.time_limit:g}" if summary.time_limit != TIME_LIMIT else "",
+        f"--max-calls {summary.calls_per_run}" if summary.calls_per_run else "",
+        f"--max-usd-per-run {summary.usd_per_run}" if summary.usd_per_run is not None else "",
     ]
     return " ".join(part for part in parts if part)
 

@@ -32,8 +32,11 @@ def test_an_error_that_looks_like_markup_is_printed_as_it_is(
         on_result = args[5]
         assert callable(on_result)
         on_result(
-            EpisodeResult(agent="a", task_id=ref.id, attempt=1, started_at=judged.started_at,
-                          seconds=1, error=error, verdict=judged.verdict, events=judged.events)
+            EpisodeResult(
+                agent="a", task_id=ref.id, attempt=1, seconds=1, error=error, load_average=0.5,
+                started_at=judged.started_at, ended_at=judged.started_at,
+                verdict=judged.verdict, events=judged.events,
+            )
         )  # fmt: skip
         return finished()
 
@@ -222,4 +225,4 @@ def test_a_suite_that_stopped_says_how_to_go_on(
 
     assert result.exit_code == 3
     assert "Stopped after 7 of 26 runs: 600 s have passed" in result.output
-    assert "The same command goes on from here" in " ".join(result.output.split())
+    assert "The same command with --resume goes on from here" in " ".join(result.output.split())

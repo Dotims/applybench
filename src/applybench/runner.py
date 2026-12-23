@@ -6,7 +6,6 @@ import asyncio
 import math
 import os
 import platform
-import re
 import secrets
 import shutil
 import socket
@@ -27,7 +26,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import httpx
 import uvicorn
@@ -47,6 +46,7 @@ from playwright.async_api import Error as BrowserError
 from applybench import __version__
 from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
+from applybench.bundle import Bundle, Job
 from applybench.fingerprint import measure
 from applybench.gateway.access import Access, Models
 from applybench.gateway.prices import PriceTable, Usage, price_table
@@ -55,7 +55,15 @@ from applybench.gateway.recording import Names
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
 from applybench.netguard import BROWSER_ARGS, LOCAL_FILE, Sinkhole, inside, site
-from applybench.report import Environment, EpisodeResult, ModelUse, RunSummary, summarise
+from applybench.report import (
+    Environment,
+    EpisodeResult,
+    Interval,
+    ModelUse,
+    Plan,
+    RunSummary,
+    summarise,
+)
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
 from applybench.tasks.suites import SUITES
@@ -277,12 +285,6 @@ def _told(failure: BaseException) -> str:
     return storable(f"{type(failure).__name__}: {failure}".splitlines()[0], 300)
 
 
-class Job(NamedTuple):
-    agent: str
-    ref: TaskRef
-    attempt: int
-
-
 @dataclass(frozen=True)
 class Harness:
     """What the runs of one suite share."""
@@ -293,7 +295,7 @@ class Harness:
     workdir: Path
     models: Models
     time_limit: float
-    traces: Path
+    bundle: Bundle
 
     @asynccontextmanager
     async def browser(self) -> AsyncIterator[tuple[Browser, set[str]]]:
@@ -460,14 +462,16 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         task_id=job.ref.id,
         attempt=job.attempt,
         started_at=outcome.started_at,
+        ended_at=datetime.now(UTC),
         seconds=round(seconds, 2),
+        load_average=round(os.getloadavg()[0], 2),
         error=error or unconfirmed,
         notes=handback.notes,
         model=_use(session) if session else None,
         verdict=outcome.verdict,
         events=outcome.events,
     )
-    trace.finish(result, harness.traces / f"{_file_name(job)}.jsonl")
+    trace.finish(result, harness.bundle.trace(job))
     return result
 
 
@@ -478,7 +482,8 @@ async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> Episode
         outcome = unjudged(job.ref, reason)
         return EpisodeResult(
             agent=job.agent, task_id=job.ref.id, attempt=job.attempt,
-            started_at=outcome.started_at, seconds=0.0, error=reason,
+            started_at=outcome.started_at, ended_at=outcome.started_at, seconds=0.0,
+            load_average=round(os.getloadavg()[0], 2), error=reason,
             restarts=restarts, lost=lost, verdict=outcome.verdict, events=outcome.events,
         )  # fmt: skip
 
@@ -514,17 +519,17 @@ def _revision() -> str:
     return f"{__version__} ({said.stdout.strip()})" if said.returncode == 0 else __version__
 
 
-def _file_name(job: Job) -> str:
-    """The name of a model can hold characters that mean something in a path."""
-    return f"{re.sub(r'[^\w.@+-]', '-', job.agent)}__{job.ref.id}__{job.attempt}"
-
-
-def _fresh(place: Path) -> Path:
-    """Files of an earlier run in the same place would mix with the new ones."""
-    place.mkdir(parents=True, exist_ok=True)
-    for old in place.glob("*__*__*.json*"):
-        old.unlink()
-    return place
+def _environment(browser: str) -> Environment:
+    return Environment(
+        applybench=_revision(),
+        python=platform.python_version(),
+        playwright=version("playwright"),
+        browser=f"chromium {browser}",
+        platform=platform.platform(),
+        cpu=_processor(),
+        cpus=os.cpu_count() or 0,
+        memory_gb=round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1),
+    )
 
 
 async def run_suite(
@@ -539,29 +544,45 @@ async def run_suite(
     access: Access | None = None,
     time_limit: float = TIME_LIMIT,
     stop_after: float = math.inf,
+    resume: bool = False,
 ) -> RunSummary:
+    """Runs every agent on every task. With `resume` it goes on with what `out` already holds."""
     token = secrets.token_urlsafe(24)
-    started_at = datetime.now(UTC).replace(microsecond=0)
     began = time.monotonic()
-    load = os.getloadavg()[0]
     attempts = range(1, repeats + 1)
     jobs = [Job(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
-    done: dict[Job, EpisodeResult] = {}
-    waiting = deque(jobs)
+    crew_size = max(1, min(workers, len(jobs)))
     stopped = ""
-    episodes_dir, traces_dir = _fresh(out / "episodes"), _fresh(out / "traces")
+    bundle = Bundle(out)
     prices = price_table()
+    access = access or Access({})
 
     async with (
         arena(token) as origin,
-        models(access or Access({}), prices) as offered,
+        models(access, prices) as offered,
         async_playwright() as playwright,
         control_client(origin, token) as control,
     ):
         # Fails here, before any run, when the browser is not installed.
         probe = await playwright.chromium.launch(headless=True)
-        browser_version = probe.version
+        plan = Plan(
+            suite=suite_name,
+            suite_sha256=measure(refs).suite(refs),
+            public_sha256=measure(SUITES["public"]).suite(SUITES["public"]),
+            salt_sha256=salt_sha256,
+            contestants=list(agents),
+            repeats=repeats,
+            workers=crew_size,
+            time_limit=time_limit,
+            calls_per_run=access.calls_per_run,
+            usd_per_run=access.usd_per_run,
+            prices=prices.version,
+            zloty_per_usd=prices.zloty.per_usd,
+            environment=_environment(probe.version),
+        )
         await probe.close()
+        done = bundle.begin(plan, jobs, resume)
+        waiting = deque(job for job in jobs if job not in done)
 
         async def work(harness: Harness) -> None:
             nonlocal stopped
@@ -576,15 +597,13 @@ async def run_suite(
                     stopped = str(trouble)
                     return
                 done[job] = result
-                target = episodes_dir / f"{_file_name(job)}.json"
-                target.write_text(result.model_dump_json(indent=2))
+                bundle.keep(job, result)
                 if on_result:
                     on_result(result)
 
-        crew_size = max(1, min(workers, len(jobs)))
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
             harness = Harness(
-                playwright, control, origin, Path(scratch), offered, time_limit, traces_dir
+                playwright, control, origin, Path(scratch), offered, time_limit, bundle
             )
             async with asyncio.TaskGroup() as crew:
                 for _ in range(crew_size):
@@ -593,37 +612,20 @@ async def run_suite(
     if stopped:
         raise StoppedError(stopped, len(done), len(jobs))
     by_agent = {name: [done[job] for job in jobs if job.agent == name] for name in agents}
+    results = done.values()
+    loads = [result.load_average for result in results]
     summary = RunSummary(
-        suite=suite_name,
-        suite_sha256=measure(refs).suite(refs),
-        public_sha256=measure(SUITES["public"]).suite(SUITES["public"]),
-        salt_sha256=salt_sha256,
-        started_at=started_at,
-        seconds=round(time.monotonic() - began, 1),
-        repeats=repeats,
-        workers=crew_size,
-        time_limit=time_limit,
-        restarts=sum(result.restarts for result in done.values()),
+        **dict(plan),
+        started_at=min(result.started_at for result in results),
+        ended_at=max(result.ended_at for result in results),
+        load_average=Interval(low=min(loads), high=max(loads)),
+        restarts=sum(result.restarts for result in results),
         lost=dict(Counter(job.agent for job, result in done.items() if result.lost)),
-        prices=prices.version,
-        zloty_per_usd=prices.zloty.per_usd,
-        environment=Environment(
-            applybench=_revision(),
-            python=platform.python_version(),
-            playwright=version("playwright"),
-            browser=f"chromium {browser_version}",
-            platform=platform.platform(),
-            cpu=_processor(),
-            cpus=os.cpu_count() or 0,
-            memory_gb=round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1),
-            load_average=round(load, 2),
-            load_after=round(os.getloadavg()[0], 2),
-        ),
         agents=[
             summarise(name, results)
             for name, results in by_agent.items()
             if not all(result.lost for result in results)
         ],
     )
-    (out / "summary.json").write_text(summary.model_dump_json(indent=2))
+    bundle.finish(summary)
     return summary

@@ -1,0 +1,94 @@
+"""The directory of a run, and going on in it after an interruption."""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from applybench.agents.noop import NoopAgent
+from applybench.bundle import Bundle, Job, OtherRunError
+from applybench.report import Environment, EpisodeResult, Plan, RunSummary
+from applybench.runner import run_suite, unjudged
+from applybench.tasks.model import TaskRef
+
+REFS = [TaskRef(family="classic", lang=lang, seed=1) for lang in ("en", "pl")]
+JOBS = [Job("ollama/x:2b", ref, 1) for ref in REFS]
+
+
+def plan(**more: object) -> Plan:
+    known = Plan(
+        suite="probe", suite_sha256="0" * 64, public_sha256="0" * 64, contestants=["noop"],
+        repeats=1, workers=1, time_limit=900, prices="2026-12-23", zloty_per_usd=Decimal(4),
+        environment=Environment(
+            applybench="0.1.0", python="3.12", playwright="1.66", browser="chromium 161",
+            platform="Linux", cpu="Example CPU", cpus=12, memory_gb=31,
+        ),
+    )  # fmt: skip
+    return known.model_copy(update=more)
+
+
+def result(job: Job, **more: object) -> EpisodeResult:
+    noon = datetime(2026, 12, 23, 12, tzinfo=UTC)
+    known = EpisodeResult(
+        agent=job.agent, task_id=job.ref.id, attempt=1, started_at=noon, ended_at=noon, seconds=1,
+        load_average=0.5, verdict=unjudged(job.ref, "x").verdict, events=[],
+    )  # fmt: skip
+    return known.model_copy(update=more)
+
+
+def test_a_run_goes_on_with_what_is_done_and_repeats_what_the_machine_spoiled(
+    tmp_path: Path,
+) -> None:
+    done, spoiled = JOBS
+    first = Bundle(tmp_path)
+    assert first.begin(plan(), JOBS, resume=True) == {}
+    first.keep(done, result(done))
+    first.keep(spoiled, result(spoiled, lost=True))
+
+    assert Bundle(tmp_path).begin(plan(), JOBS, resume=True) == {done: result(done)}
+    assert Bundle(tmp_path).begin(plan(), JOBS, resume=False) == {}
+    assert not list((tmp_path / "episodes").iterdir())
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"time_limit": 60}, "time_limit was 900.0 and is 60"),
+        ({"contestants": ["noop", "naive"]}, "contestants was"),
+        (
+            {"environment": plan().environment.model_copy(update={"cpus": 4})},
+            "cpus was 12 and is 4",
+        ),
+    ],
+)
+def test_two_different_runs_do_not_become_one(
+    tmp_path: Path, change: dict[str, object], said: str
+) -> None:
+    Bundle(tmp_path).begin(plan(), JOBS, resume=False)
+
+    with pytest.raises(OtherRunError, match=said):
+        Bundle(tmp_path).begin(plan(**change), JOBS, resume=True)
+
+
+@pytest.mark.browser
+async def test_an_interrupted_suite_ends_with_every_task_in_its_summary(tmp_path: Path) -> None:
+    async def sitting(look: Callable[[EpisodeResult], None], resume: bool) -> RunSummary:
+        return await run_suite(
+            "probe", REFS, {"noop": NoopAgent}, tmp_path, on_result=look, resume=resume
+        )
+
+    def pull_the_plug(_: EpisodeResult) -> None:
+        raise ConnectionError
+
+    with pytest.raises(ExceptionGroup):
+        await sitting(pull_the_plug, resume=False)
+    assert not (tmp_path / "summary.json").exists()
+
+    seen: list[EpisodeResult] = []
+    summary = await sitting(seen.append, resume=True)
+
+    assert [episode.task_id for episode in seen] == [REFS[1].id]
+    assert summary.agents[0].runs == 2
+    assert summary.started_at < seen[0].started_at < seen[0].ended_at == summary.ended_at

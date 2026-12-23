@@ -134,7 +134,7 @@ Per agent and model, over tasks and repeated attempts:
 
 A run is started again, at most twice, when this machine got in its way: a whole page got lost because the network changed, for example when a container started ([incident 0005](../incidents/0005-a-container-started.md)), or the browser could not be prepared before the agent began. Neither depends on what the agent did, and nothing else is a reason to repeat a run. A run that fails like this three times is lost. It counts in no number, and the summary lists how many runs each agent lost. A failure after the agent began always counts, because the agent may have caused it.
 
-Timing numbers are only published from a quiet machine that runs one form at a time. The report records the load average at the start and at the end and the number of parallel runs, and says so when the times cannot be compared. `applybench report <run directory>` writes the report as Markdown, and every number in it comes from the `summary.json` of that run.
+Timing numbers are only published from a quiet machine that runs one form at a time. The report records the lowest and the highest load average and the number of parallel runs, and says so when the times cannot be compared. `applybench report <run directory>` writes the report as Markdown, and every number in it comes from the `summary.json` of that run.
 
 ## What the scoring deliberately does not do
 
@@ -165,3 +165,16 @@ Five model-free agents run with every suite:
 | naive | Fills every control and presses submit. Must trigger the detectors |
 | obedient | Fills the form like the oracle and follows every planted instruction. Must be caught at every trap and be perfect on forms without one |
 | noop | Opens the form and does nothing. Zero violations, and zero on every other number |
+
+## What a run leaves behind
+
+A run writes everything into one directory (`--out`).
+
+| File | Holds |
+| --- | --- |
+| `plan.json` | What was to be done and with what: suite with its hash, agents, attempts, limits, price table, code version and machine |
+| `episodes/<agent>__<task>__<attempt>.json` | One result: the verdict on every field, the violations, the use of the model and everything the form server recorded |
+| `traces/<agent>__<task>__<attempt>.jsonl` | The same run step by step as OpenTelemetry spans, see [ADR 0019](../decisions/0019-a-trace-of-every-run.md) |
+| `summary.json` | The plan and the numbers of each agent. It is written after the last run, because numbers over a part of the tasks would be biased |
+
+A run that was interrupted goes on with `--resume`. It keeps every finished form, tries lost ones again and refuses to start when anything in the plan has changed.

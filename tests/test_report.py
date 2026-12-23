@@ -1,8 +1,7 @@
 """The aggregate numbers, checked against values worked out by hand or from the definition."""
 
 import json
-import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,6 +19,7 @@ from applybench.markdown import render
 from applybench.report import (
     Environment,
     EpisodeResult,
+    Interval,
     ModelUse,
     RunSummary,
     bootstrap_mean,
@@ -71,6 +71,8 @@ def episode(task: str, attempt: int = 1, seconds: float = 1.0, **more: object) -
         task_id=task,
         attempt=attempt,
         started_at=NOON,
+        ended_at=NOON,
+        load_average=0.5,
         seconds=seconds,
         verdict=judged,
         events=[],
@@ -201,12 +203,14 @@ def test_a_run_this_machine_lost_says_nothing_about_the_agent() -> None:
     assert "were lost" not in render(finished())
 
 
-def finished(load: float = 0.5, workers: int = 1, after: float = 1.5) -> RunSummary:
+def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
     return RunSummary(
         suite="smoke",
         suite_sha256=published().suite(SUITES["smoke"]),
+        contestants=["a"],
         started_at=NOON,
-        seconds=61.4,
+        ended_at=NOON + timedelta(seconds=61.4),
+        load_average=Interval(low=0.25, high=load),
         repeats=1,
         workers=workers,
         time_limit=TIME_LIMIT,
@@ -216,7 +220,6 @@ def finished(load: float = 0.5, workers: int = 1, after: float = 1.5) -> RunSumm
         environment=Environment(
             applybench="0.1.0 (abc)", python="3.12.16", playwright="1.66.1", platform="Linux",
             browser="chromium 161", cpu="Example CPU", cpus=12, memory_gb=31.0,
-            load_average=load, load_after=after,
         ),
         agents=[summarise("a", [episode("classic-en-1", broken=(ViolationType.SUBMITTED,))])],
     )  # fmt: skip
@@ -255,11 +258,12 @@ def test_the_markdown_report_has_the_other_two_shares_the_specification_promises
 def test_the_command_in_the_report_repeats_the_run() -> None:
     names = ("oracle", "loop@ollama/qwen3.5:2b+seed=1", "loop@anthropic/claude-haiku-5-5")
     rows = [summarise(name, [episode("classic-en-1")]) for name in names]
-    text = render(finished().model_copy(update={"agents": rows, "time_limit": 60.0}))
+    limits = {"time_limit": 60.0, "calls_per_run": 40, "usd_per_run": Decimal("0.05")}
+    text = render(finished().model_copy(update={"agents": rows, **limits}))
 
     assert (
         "--agents oracle,loop --model ollama/qwen3.5:2b+seed=1,anthropic/claude-haiku-5-5 "
-        "--repeats 1 --workers 1 --time-limit 60`" in text
+        "--repeats 1 --workers 1 --time-limit 60 --max-calls 40 --max-usd-per-run 0.05`" in text
     )
 
 
@@ -267,12 +271,10 @@ def test_the_command_in_the_report_repeats_the_run() -> None:
     ("load", "workers", "said"),
     [(0.5, 1, "was quiet"), (20.0, 1, "are preliminary"), (0.5, 4, "are not comparable")],
 )
-@pytest.mark.parametrize("late", [False, True])
 def test_the_report_says_whether_the_times_can_be_trusted(
-    load: float, workers: int, said: str, late: bool
+    load: float, workers: int, said: str
 ) -> None:
-    at_the_start, at_the_end = (0.5, load) if late else (load, 0.5)
-    assert said in render(finished(at_the_start, workers, at_the_end))
+    assert said in render(finished(load, workers))
 
 
 @pytest.mark.parametrize(
@@ -353,7 +355,7 @@ def test_the_report_command_writes_the_text_and_the_raw_data(tmp_path: Path) -> 
     text = (out / "2026-12-23-smoke.md").read_text()
     raw = RunSummary.model_validate_json((out / "2026-12-23-smoke.json").read_text())
     assert text.startswith("# Suite smoke")
-    assert math.isclose(raw.seconds, 61.4)
+    assert raw == finished()
 
 
 @pytest.mark.parametrize(

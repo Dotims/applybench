@@ -19,6 +19,7 @@ from rich.text import Text
 from applybench import __version__
 from applybench.agents import AGENTS, MODEL_AGENTS
 from applybench.agents.base import TIME_LIMIT
+from applybench.bundle import OtherRunError
 from applybench.gateway.access import Access
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
 from applybench.gateway.recording import Mode
@@ -243,10 +244,13 @@ def run(
         float | None,
         typer.Option(
             min=1,
-            help="Start no new run after this many seconds. With --recording the same command "
-            "goes on where it stopped.",
+            help="Start no new run after this many seconds. The same command with --resume "
+            "goes on from there.",
         ),
     ] = None,
+    resume: Annotated[
+        bool, typer.Option("--resume", help="Keep the finished runs in --out and do the rest.")
+    ] = False,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
     names = _listed(agents, [*AGENTS, *MODEL_AGENTS], "agent(s)")
@@ -279,13 +283,14 @@ def run(
             run_suite(
                 suite.name, suite.refs, chosen, out, repeats, progress, workers,
                 suite.salt_sha256, access=access, time_limit=time_limit,
-                stop_after=math.inf if stop_after is None else stop_after,
+                stop_after=math.inf if stop_after is None else stop_after, resume=resume,
             )
         )  # fmt: skip
+    except OtherRunError as failure:
+        raise typer.BadParameter(str(failure)) from None
     except StoppedError as stop:
         console.print(f"Stopped after {stop.done} of {stop.total} runs: {stop}")
-        if recording:
-            console.print("The same command goes on from here: finished answers are recorded.")
+        console.print("The same command with --resume goes on from here.")
         raise typer.Exit(3) from None
     console.print(_table(summary))
     if summary.lost:

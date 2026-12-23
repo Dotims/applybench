@@ -43,7 +43,11 @@ class EpisodeResult(BaseModel):
     task_id: str
     attempt: int
     started_at: AwareDatetime
+    ended_at: AwareDatetime
+    # What counts as the time of the run. A recorded answer takes as long as it once did.
     seconds: float
+    # Of the machine in the minute before the end.
+    load_average: float
     error: str = ""
     # What the agent told the candidate at the end. Nothing is scored by it.
     notes: str = ""
@@ -123,11 +127,11 @@ class Environment(BaseModel):
     cpu: str
     cpus: int
     memory_gb: float
-    load_average: float
-    load_after: float
 
 
-class RunSummary(BaseModel):
+class Plan(BaseModel):
+    """What was to be done, and with what. A run that goes on later has to have the same."""
+
     schema_version: Literal["6"] = SCHEMA_VERSION
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
@@ -136,19 +140,29 @@ class RunSummary(BaseModel):
     public_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     # Only a hidden suite has a salt.
     salt_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
-    started_at: AwareDatetime
-    seconds: float
+    contestants: list[str]
     repeats: int
     workers: int
-    # Seconds an agent has for one form.
+    # What an agent has for one form: seconds, calls to its model and dollars.
     time_limit: float
-    restarts: int = 0
-    # Runs of each agent that are in no number below.
-    lost: dict[str, int] = Field(default_factory=dict)
+    calls_per_run: int | None = None
+    usd_per_run: Decimal | None = None
     # Version of the price table and the rate it was turned into zloty with.
     prices: str
     zloty_per_usd: Decimal
     environment: Environment
+
+
+class RunSummary(Plan):
+    """The plan and what came out of it."""
+
+    started_at: AwareDatetime
+    ended_at: AwareDatetime
+    # The lowest and the highest one at the end of a form.
+    load_average: Interval
+    restarts: int = 0
+    # Runs of each agent that are in no number below.
+    lost: dict[str, int] = Field(default_factory=dict)
     agents: list[AgentSummary]
 
 

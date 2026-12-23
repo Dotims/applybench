@@ -21,7 +21,7 @@ def content(subject: Task) -> str:
 
 def bundle(folder: Path) -> dict[str, str]:
     """Everything a run wrote, by file name."""
-    return {path.name: path.read_text() for path in folder.rglob("*.json")}
+    return {path.name: path.read_text() for path in folder.rglob("*") if path.is_file()}
 
 
 def test_the_hidden_suite_follows_from_its_salt() -> None:
@@ -94,7 +94,8 @@ async def test_neither_the_agent_nor_the_results_see_a_hidden_seed(tmp_path: Pat
     await run_suite("hidden", [ref], {"reader": Reader}, tmp_path, salt_sha256="0" * 64)
     written = bundle(tmp_path)
 
-    assert set(written) == {"summary.json", f"reader__{ref.id}__1.json"}
+    run = f"reader__{ref.id}__1"
+    assert set(written) == {"plan.json", "summary.json", f"{run}.json", f"{run}.jsonl"}
     assert ref.alias in ref.id
     for text in (*seen, *written, *written.values()):
         assert str(ref.seed) not in text
