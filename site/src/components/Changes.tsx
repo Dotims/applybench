@@ -14,13 +14,21 @@ const EVENTS: Record<string, string> = {
   refused: "The server refused a report",
 };
 
-export function Changes({ changes }: { changes: Step["changes"] }) {
+interface Props {
+  changes: Step["changes"];
+  /** The language of the form, which is the one of its labels. */
+  lang: string;
+}
+
+export function Changes({ changes, lang }: Props) {
   if (!changes.length) return null;
   return (
     <ul className={styles.changes}>
       {changes.map((change, index) => (
         <li key={`${change.kind} ${change.id} ${String(index)}`}>
-          <span>{change.label || (EVENTS[change.kind] ?? change.kind)}</span>
+          <span lang={change.label ? lang : undefined}>
+            {change.label || (EVENTS[change.kind] ?? change.kind)}
+          </span>
           {(change.text || change.label) && (
             <span className={change.text ? "typed" : undefined}>{change.text || "emptied"}</span>
           )}

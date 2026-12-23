@@ -125,7 +125,7 @@ def _cost(summary: RunSummary) -> list[str]:
     for row in summary.agents:
         if (used := row.model) is None:
             continue
-        zloty = float(used.usd * summary.zloty_per_usd)
+        usd = float(used.usd)
         low, high = used.usd_per_run_ci.low, used.usd_per_run_ci.high
         rows.append(
             (
@@ -133,17 +133,16 @@ def _cost(summary: RunSummary) -> list[str]:
                 f"{used.calls_per_run:.1f}",
                 f"{used.usage.input_tokens / row.runs:,.0f}",
                 f"{used.usage.output_tokens / row.runs:,.0f}",
-                f"${used.usd_per_run:.4f} (${low:.4f} to ${high:.4f})" if zloty else "free",
-                f"{row.correct / zloty:,.0f}" if zloty else "-",
+                f"${used.usd_per_run:.4f} (${low:.4f} to ${high:.4f})" if usd else "$0.00",
+                f"{row.correct / usd:,.0f}" if usd else "-",
                 f"{used.seconds_per_run:.1f} s",
             )
         )
     if not rows:
         return []
     head = ("Agent", "Calls per form", "Input tokens per form", "Output tokens per form",
-            "Cost per form (95% CI)", "Correct fields per 1 zł", "Model time per form")  # fmt: skip
-    rate = f"1 USD = {summary.zloty_per_usd} PLN"
-    note = f"Costs follow from the price table of {summary.prices} at {rate}."
+            "Cost per form (95% CI)", "Correct fields per $1", "Model time per form")  # fmt: skip
+    note = f"Costs follow from the price table of {summary.prices}."
     return ["## Cost", "", *_table(head, rows), note, ""]
 
 

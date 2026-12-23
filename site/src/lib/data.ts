@@ -64,7 +64,6 @@ const source = z.object({
   workers: z.number(),
   time_limit: z.number(),
   prices: z.string(),
-  zloty_per_usd: z.number(),
   command: z.string(),
 });
 

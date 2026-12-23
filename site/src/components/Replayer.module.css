@@ -1,10 +1,11 @@
 .replayer {
   display: grid;
   grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(13rem, auto) auto auto;
+  grid-template-rows: auto auto auto minmax(13rem, auto) auto auto;
   grid-template-areas:
     "window paper"
     "deck paper"
+    "key paper"
     "step paper"
     "spent paper"
     "faults faults";
@@ -30,7 +31,13 @@
 }
 
 :global([data-theme="dark"]) .window img {
-  filter: brightness(0.9);
+  filter: brightness(0.82);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .window img {
+    filter: brightness(0.82);
+  }
 }
 
 .window p {
@@ -132,6 +139,10 @@
   border-inline-end: 0;
 }
 
+.jumps svg {
+  display: none;
+}
+
 .line {
   position: relative;
   container-type: inline-size;
@@ -150,8 +161,15 @@
   block-size: 1.6rem;
 }
 
-.cells span[data-past]:not([data-state]) {
+.cells span[data-past]:not([data-state]),
+.key span[data-past] {
   background: var(--part-fill);
+}
+
+.key {
+  grid-area: key;
+  margin-block-start: 0.7rem;
+  color: var(--soft);
 }
 
 .line input {
@@ -419,7 +437,7 @@
   .replayer {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: "window" "step" "spent" "paper" "faults" "deck";
+    grid-template-areas: "window" "key" "step" "spent" "paper" "faults" "deck";
   }
 
   .window {
@@ -436,10 +454,6 @@
     margin-block-start: 1.5rem;
     border-inline: 0;
     border-block-start: 1px solid var(--edge);
-  }
-
-  .jumps button:first-child {
-    display: none;
   }
 
   .controls .play {
@@ -467,5 +481,20 @@
 
   .controls button {
     padding-inline: 0.6rem;
+  }
+
+  .controls .jumps button {
+    gap: 0;
+    min-inline-size: 3.1rem;
+    padding-inline: 0.4rem;
+  }
+
+  .jumps svg {
+    display: block;
+  }
+
+  .jumps span {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }

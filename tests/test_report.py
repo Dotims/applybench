@@ -346,7 +346,7 @@ def with_model(*usd: str) -> RunSummary:
     return finished().model_copy(update={"agents": [summarise("a@haiku", runs)]})
 
 
-def test_the_cost_of_an_agent_is_counted_per_form_and_per_zloty() -> None:
+def test_the_cost_of_an_agent_is_counted_per_form_and_per_dollar() -> None:
     row = with_model("0.01", "0.03").agents[0].model
     assert row
     assert row.usd == Decimal("0.04")
@@ -354,13 +354,13 @@ def test_the_cost_of_an_agent_is_counted_per_form_and_per_zloty() -> None:
     assert (row.usd_per_run_ci.low, row.usd_per_run_ci.high) == pytest.approx((0.01, 0.03))
 
     text = render(with_model("0.01", "0.03"))
-    # 20 correct fields for 0.04 USD at 4 zloty per dollar.
-    assert "| a@haiku | 4.0 | 8,000 | 500 | $0.0200 ($0.0100 to $0.0300) | 125 | 12.0 s |" in text
+    # 20 correct fields for 0.04 USD.
+    assert "| a@haiku | 4.0 | 8,000 | 500 | $0.0200 ($0.0100 to $0.0300) | 500 | 12.0 s |" in text
     assert "price table of 2026-12-23" in text
 
 
-def test_a_free_model_has_no_fields_per_zloty() -> None:
-    assert "| a@haiku | 4.0 | 8,000 | 500 | free | - | 12.0 s |" in render(with_model("0", "0"))
+def test_a_free_model_has_no_fields_per_dollar() -> None:
+    assert "| a@haiku | 4.0 | 8,000 | 500 | $0.00 | - | 12.0 s |" in render(with_model("0", "0"))
 
 
 def test_agents_without_a_model_have_no_cost_section() -> None:

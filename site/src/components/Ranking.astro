@@ -1,6 +1,6 @@
 ---
 import type { Board, Site } from "../lib/data";
-import { duration, percent, replayPath, roughly, whole, zloty } from "../lib/format";
+import { dollars, duration, percent, replayPath, roughly, whole } from "../lib/format";
 import { AGENTS, FAMILIES, contestant } from "../lib/names";
 import { STATES, groups, perLine, summed, withModel, withoutModel } from "../lib/ranking";
 import { breaksRule, faultTitle } from "../lib/faults";
@@ -22,11 +22,6 @@ const heads = first ? groups(first.cells) : [];
 const time = (row: Board["rows"][number]) => {
   const seconds = row.summary.model?.seconds_per_run ?? row.summary.median_seconds;
   return sources[row.source]?.quiet ? duration(seconds) : roughly(seconds);
-};
-const cost = (row: Board["rows"][number]) => {
-  const rate = sources[row.source]?.zloty_per_usd ?? 0;
-  if (!row.summary.model) return "0 zł";
-  return row.summary.model.usd ? zloty(row.summary.model.usd_per_run, rate) : "0 zł";
 };
 ---
 
@@ -113,7 +108,7 @@ const cost = (row: Board["rows"][number]) => {
               </td>
               <td role="cell" class="number" data-label="One form takes">
                 <b>{time(row)}</b>
-                <span class="cost">{cost(row)}</span>
+                <span class="cost">{dollars(summary.model?.usd_per_run ?? 0)}</span>
               </td>
             </tr>
           );
@@ -215,7 +210,8 @@ const cost = (row: Board["rows"][number]) => {
 
   .heads span {
     inline-size: calc(var(--line) * (var(--cell) + 2px) - 2px);
-    font-stretch: 70%;
+    font-size: 0.9375rem;
+    font-stretch: 72%;
     white-space: nowrap;
   }
 
@@ -287,24 +283,7 @@ const cost = (row: Board["rows"][number]) => {
   }
 
   .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.6rem;
-    margin-block-start: 0.9rem;
-    list-style: none;
-    font-size: 0.9rem;
-  }
-
-  .legend li {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .legend .cell {
-    --cell: 0.9rem;
-
-    flex: none;
+    margin-block-start: 1rem;
   }
 
   .range-key {

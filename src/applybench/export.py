@@ -50,7 +50,6 @@ class Source(BaseModel):
     workers: int
     time_limit: float
     prices: str
-    zloty_per_usd: float
     command: str
 
 
@@ -178,7 +177,6 @@ def _source(summary: RunSummary) -> Source:
         workers=summary.workers,
         time_limit=summary.time_limit,
         prices=summary.prices,
-        zloty_per_usd=float(summary.zloty_per_usd),
         command=command(summary),
     )
 

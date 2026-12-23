@@ -72,3 +72,29 @@ test("an empty list says how to get back", async ({ page }) => {
   await expect(none).toBeHidden();
   await expect(page.locator("#runs > li:visible")).toHaveCount(site.scenes.length);
 });
+
+test("a reader goes from error to error in both directions", async ({ page }) => {
+  await page.goto(`/replays/${replay.id}/`);
+  const line = page.getByRole("slider", { name: "Step" });
+  const steps = [...new Set(scene.faults.map(({ step }) => String(step + 1)))].sort(
+    (one, other) => Number(one) - Number(other),
+  );
+  const [first = "", second = ""] = steps.filter((step) => step !== "1");
+  await page.getByRole("button", { name: "Next error" }).click();
+  await expect(line).toHaveValue(first);
+  await page.getByRole("button", { name: "Next error" }).click();
+  await expect(line).toHaveValue(second);
+  await page.getByRole("button", { name: "Previous error" }).click();
+  await expect(line).toHaveValue(first);
+});
+
+test("the questions of a Polish form are marked as Polish", async ({ page }) => {
+  const polish = site.scenes.find(({ task }) => task.includes("-pl-"));
+  if (!polish) throw new Error("no replay of a Polish form");
+  await page.goto(`/replays/${polish.id}/`);
+  await expect(page.locator("dt[lang=pl]")).toHaveCount(sceneOf(polish.id).fields.length);
+  await page.goto("/errors/");
+  const examples = page.locator("a.box", { hasText: "form in Polish" });
+  await expect(examples.first()).toBeVisible();
+  await expect(page.locator("a.box [lang=pl]").first()).toBeVisible();
+});

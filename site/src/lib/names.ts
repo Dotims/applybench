@@ -41,5 +41,7 @@ export const FAMILIES: Record<string, string> = {
 
 export const familyOf = (task: string): string => task.split("-")[0] ?? task;
 
-export const languageOf = (task: string): string =>
-  task.split("-")[1] === "pl" ? "Polish" : "English";
+/** The language a form is written in, as an attribute of its labels. */
+export const langOf = (task: string): "pl" | "en" => (task.split("-")[1] === "pl" ? "pl" : "en");
+
+export const languageOf = (task: string): string => (langOf(task) === "pl" ? "Polish" : "English");

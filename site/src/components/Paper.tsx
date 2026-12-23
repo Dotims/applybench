@@ -10,6 +10,8 @@ interface Props {
   held: ReadonlyMap<string, Held>;
   now: number;
   moving: boolean;
+  /** The language of the form, which is the one of its labels. */
+  lang: string;
   mark: (field: FormField) => Mark;
 }
 
@@ -41,7 +43,7 @@ function wanted({ expect, want }: FormField): string {
   }
 }
 
-export function Paper({ parts, held, now, moving, mark }: Props) {
+export function Paper({ parts, held, now, moving, lang, mark }: Props) {
   const list = useRef<HTMLDivElement>(null);
 
   // Scrolls the form itself. The page stays where the reader left it.
@@ -59,7 +61,7 @@ export function Paper({ parts, held, now, moving, mark }: Props) {
       <div className={styles.list} ref={list} tabIndex={0} role="group" aria-labelledby="paper">
         {parts.map(({ title, fields }) => (
           <section key={title + (fields[0]?.id ?? "")}>
-            <h3>{title}</h3>
+            <h3 lang={lang}>{title}</h3>
             <dl>
               {fields.map((field) => {
                 const answer = held.get(field.id);
@@ -72,7 +74,7 @@ export function Paper({ parts, held, now, moving, mark }: Props) {
                     data-mark={state}
                     data-now={answer?.step === now || undefined}
                   >
-                    <dt>{field.label}</dt>
+                    <dt lang={lang}>{field.label}</dt>
                     <dd>
                       <span className={answer?.text ? "typed" : styles.empty} key={answer?.text}>
                         {answer?.text ?? "empty"}

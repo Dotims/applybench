@@ -3,7 +3,7 @@ import Page from "../layouts/Page.astro";
 import { loadSite } from "../lib/data";
 import { FAULTS, evidence } from "../lib/faults";
 import { plural, replayPath, to } from "../lib/format";
-import { contestant } from "../lib/names";
+import { contestant, langOf } from "../lib/names";
 
 const site = await loadSite();
 const runs = new Map(site.scenes.map((scene) => [scene.id, scene]));
@@ -18,7 +18,11 @@ function examples(kind: string) {
   return [...found]
     .sort(([one], [other]) => Number(other.includes("@")) - Number(one.includes("@")))
     .slice(0, 3)
-    .map(([agent, example]) => ({ ...contestant(agent), ...example }));
+    .map(([agent, example]) => ({
+      ...contestant(agent),
+      ...example,
+      lang: langOf(runs.get(example.scene)?.task ?? ""),
+    }));
 }
 
 const groups = [
@@ -76,11 +80,18 @@ const groups = [
               <div class="shown">
                 {it.examples.map((example) => (
                   <a class="box" href={replayPath(example.scene, example.step)}>
-                    <span class="box-label">{example.label || "In the browser"}</span>
+                    {example.label ? (
+                      <span class="box-label" lang={example.lang}>
+                        {example.label}
+                      </span>
+                    ) : (
+                      <span class="box-label">In the browser</span>
+                    )}
                     <span class="typed">{evidence(example, it.kind)}</span>
                     <small>
                       {example.agent}
                       {example.model && `, ${example.model}`}, step {example.step + 1}
+                      {example.lang === "pl" && ", form in Polish"}
                     </small>
                   </a>
                 ))}

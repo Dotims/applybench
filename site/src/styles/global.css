@@ -293,6 +293,27 @@ th {
   background: var(--ink);
 }
 
+/* What the boxes mean. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legend .cell {
+  --cell: 0.9rem;
+
+  flex: none;
+}
+
 a.cell::after {
   outline-offset: 2px;
 }

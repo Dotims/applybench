@@ -39,7 +39,7 @@ export function amount(sum: number): string {
   return sum.toPrecision(2).replace(/0+$/, "");
 }
 
-export const zloty = (usd: number, rate: number): string => `${amount(usd * rate)} zł`;
+export const dollars = (usd: number): string => (usd ? `$${amount(usd)}` : "$0.00");
 
 export const day = (date: Date): string =>
   date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });

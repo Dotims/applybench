@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   amount,
+  dollars,
   duration,
   percent,
   plural,
   replayPath,
   roughly,
-  zloty,
 } from "../../src/lib/format";
 import { FAULTS, evidence } from "../../src/lib/faults";
 import { contestant, familyOf, languageOf } from "../../src/lib/names";
@@ -61,7 +61,8 @@ it("keeps two digits that say something in small sums", () => {
   expect(amount(0)).toBe("0");
   expect(amount(0.00123)).toBe("0.0012");
   expect(amount(1.234)).toBe("1.23");
-  expect(zloty(0.5, 4)).toBe("2.00 zł");
+  expect(dollars(0.5)).toBe("$0.50");
+  expect(dollars(0)).toBe("$0.00");
 });
 
 it("writes numbers for people", () => {

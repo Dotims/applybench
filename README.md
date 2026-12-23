@@ -12,7 +12,8 @@ An agent gets a made-up candidate, a resume and an application form in a real br
 ## Try it
 
 ```
-git clone https://github.com/Dotims/applybench && cd applybench
+git clone https://github.com/Dotims/applybench
+cd applybench
 make setup
 uv run applybench run --suite smoke --workers 4
 ```

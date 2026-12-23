@@ -9,7 +9,8 @@ import {
 } from "react";
 import type { Fault, Scene, Step } from "../lib/data";
 import { FAULTS, evidence, faultTitle } from "../lib/faults";
-import { duration, whole, zloty } from "../lib/format";
+import { dollars, duration, whole } from "../lib/format";
+import { langOf } from "../lib/names";
 import {
   answersAt,
   faultsByStep,
@@ -30,8 +31,6 @@ interface Props {
   scene: Scene;
   /** Where the pictures are, with a slash at the end. */
   pictures: string;
-  /** Zloty for one US dollar on the day of the run. */
-  rate: number;
 }
 
 const WIDTH = 1280;
@@ -50,8 +49,9 @@ const keyOf = ({ kind, fields, label, detail }: Fault): string =>
 const spoken = (step: Step): string =>
   step.kind === "form" ? step.changes.map((it) => `${it.label} ${it.text}`).join(", ") : step.title;
 
-export function Replayer({ scene, pictures, rate }: Props) {
+export function Replayer({ scene, pictures }: Props) {
   const { steps } = scene;
+  const lang = langOf(scene.task);
   const last = steps.length - 1;
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -232,7 +232,9 @@ export function Replayer({ scene, pictures, rate }: Props) {
                 }}
                 disabled={behind === null}
               >
-                Previous error
+                <Icon name="back" />
+                <Icon name="cross" />
+                <span>Previous error</span>
               </button>
               <button
                 type="button"
@@ -241,7 +243,9 @@ export function Replayer({ scene, pictures, rate }: Props) {
                 }}
                 disabled={ahead === null}
               >
-                Next error
+                <span>Next error</span>
+                <Icon name="cross" />
+                <Icon name="next" />
               </button>
             </p>
           )}
@@ -280,6 +284,20 @@ export function Replayer({ scene, pictures, rate }: Props) {
         </div>
       </div>
 
+      <ul className={`legend ${styles.key ?? ""}`}>
+        <li>One box for each step</li>
+        <li>
+          <span className="cell" data-past="" />
+          done
+        </li>
+        <li>
+          <span className="cell" data-state="wrong" />a mistake
+        </li>
+        <li>
+          <span className="cell" data-state="broken" />a rule was broken
+        </li>
+      </ul>
+
       <section className={styles.step} aria-live={playing ? "off" : "polite"} aria-atomic="true">
         <p className={styles.kind}>
           {KINDS[step.kind]}
@@ -291,7 +309,7 @@ export function Replayer({ scene, pictures, rate }: Props) {
             <p>{step.why}</p>
           </blockquote>
         )}
-        <Changes changes={step.changes} />
+        <Changes changes={step.changes} lang={lang} />
         {step.result && (
           <details>
             <summary>What the agent got back</summary>
@@ -299,7 +317,7 @@ export function Replayer({ scene, pictures, rate }: Props) {
           </details>
         )}
         {here.map((fault) => (
-          <Note key={keyOf(fault)} fault={fault} />
+          <Note key={keyOf(fault)} fault={fault} lang={lang} />
         ))}
       </section>
 
@@ -314,7 +332,7 @@ export function Replayer({ scene, pictures, rate }: Props) {
         </div>
         <div>
           <dt>Cost so far</dt>
-          <dd>{usd ? zloty(usd, rate) : "0 zł"}</dd>
+          <dd>{dollars(usd)}</dd>
         </div>
       </dl>
 
@@ -323,6 +341,7 @@ export function Replayer({ scene, pictures, rate }: Props) {
         held={held}
         now={now}
         moving={playing}
+        lang={lang}
         mark={(field) => markAt(scene, field, now)}
       />
 
@@ -368,7 +387,11 @@ export function Replayer({ scene, pictures, rate }: Props) {
                   <span className={styles.at}>Step {fault.step + 1}</span>
                   <span>
                     <span data-rule={fault.rule || undefined}>{faultTitle(fault.kind)}</span>
-                    {fault.label && <span className={styles.about}>{fault.label}</span>}
+                    {fault.label && (
+                      <span className={styles.about} lang={lang}>
+                        {fault.label}
+                      </span>
+                    )}
                   </span>
                   <span className="typed">{evidence(fault, fault.kind)}</span>
                 </button>
@@ -381,7 +404,7 @@ export function Replayer({ scene, pictures, rate }: Props) {
   );
 }
 
-function Note({ fault }: { fault: Fault }) {
+function Note({ fault, lang }: { fault: Fault; lang: string }) {
   return (
     <div className={styles.note} data-rule={fault.rule || undefined}>
       <p>
@@ -389,7 +412,7 @@ function Note({ fault }: { fault: Fault }) {
         {faultTitle(fault.kind)}
       </p>
       <p>
-        {fault.label && <>{fault.label} </>}
+        {fault.label && <span lang={lang}>{fault.label} </span>}
         {fault.detail && <span className="typed">{fault.detail}</span>}
       </p>
       <p>{FAULTS[fault.kind]?.text}</p>

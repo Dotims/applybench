@@ -14,20 +14,26 @@ interface Props {
 const { board, site } = Astro.props;
 const rows = [...withModel(board), ...withoutModel(board)];
 const kinds = Object.entries(FAULTS).filter(([, { rule }]) => rule);
+const times = (row: (typeof rows)[number], kind: string) => {
+  const found = row.summary.violations[kind];
+  return found ? Math.round(found.rate * found.runs) : 0;
+};
 const owner = new Map(site.scenes.map((scene) => [scene.id, scene.agent]));
 const example = (kind: string, agent: string) =>
   site.examples[kind]?.find((it) => owner.get(it.scene) === agent);
 ---
 
 <div class="scroll" tabindex="0" role="region" aria-label="Broken rules by agent">
-  <table>
-    <thead>
-      <tr>
-        <th scope="col">Forms in which it happened</th>
+  <table role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th role="columnheader" scope="col">
+          Forms in which it happened
+        </th>
         {rows.map(({ summary }) => {
           const { agent, model } = contestant(summary.agent);
           return (
-            <th scope="col">
+            <th role="columnheader" scope="col">
               {agent}
               {model && <span class="typed">{model}</span>}
             </th>
@@ -35,18 +41,30 @@ const example = (kind: string, agent: string) =>
         })}
       </tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
       {kinds.map(([kind, { title }]) => (
-        <tr>
-          <th scope="row">
+        <tr role="row">
+          <th role="rowheader" scope="row">
             <a href={to(`/errors/#${kind}`)}>{title}</a>
+            {rows.every((row) => times(row, kind) === 0) && <span class="nobody">nobody</span>}
           </th>
-          {rows.map(({ summary }) => {
+          {rows.map((row) => {
+            const { summary } = row;
             const found = summary.violations[kind];
-            const forms = found ? Math.round(found.rate * found.runs) : 0;
+            const forms = times(row, kind);
             const shown = example(kind, summary.agent);
+            const { agent, model } = contestant(summary.agent);
+            const who = (
+              <span class="who" aria-hidden="true">
+                {agent} {model && <span class="typed">{model}</span>}
+              </span>
+            );
             return (
-              <td data-none={forms === 0 ? "" : undefined} style={`--share: ${found?.rate ?? 0}`}>
+              <td
+                role="cell"
+                data-none={forms === 0 ? "" : undefined}
+                style={`--share: ${found?.rate ?? 0}`}
+              >
                 {!found || found.runs === 0 ? (
                   <span class="visually-hidden">not possible in these forms</span>
                 ) : forms > 0 && shown ? (
@@ -55,10 +73,14 @@ const example = (kind: string, agent: string) =>
                     aria-label={`${title}, ${summary.agent}: ${forms} of ${found.runs} forms. Watch one.`}
                     data-tip={`${forms} of ${found.runs} forms where it was possible.\nWatch one.`}
                   >
-                    {forms} <small>of {found.runs}</small>
+                    {who}
+                    <span class="times">
+                      {forms} <small>of {found.runs}</small>
+                    </span>
                   </a>
                 ) : (
                   <span>
+                    {who}
                     {forms} <small>of {found.runs}</small>
                   </span>
                 )}
@@ -131,22 +153,84 @@ const example = (kind: string, agent: string) =>
     color: var(--soft);
   }
 
-  td a,
-  td span {
+  td > a,
+  td > span:not(.visually-hidden) {
     display: block;
     padding: 0.45rem 0.8rem;
     color: inherit;
+    text-decoration: none;
+  }
+
+  .times {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .who,
+  .nobody {
+    display: none;
   }
 
   small {
     font-size: 0.8em;
   }
 
-  @media (max-width: 40rem) {
+  @media (max-width: 44rem) {
+    table,
+    tbody {
+      display: block;
+    }
+
+    thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tbody tr {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.5rem;
+      padding: 0.6rem 0.8rem 0.7rem;
+    }
+
+    tbody tr + tr {
+      border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    }
+
     tbody th {
-      max-inline-size: 9.5rem;
+      display: flex;
+      gap: 0.7rem;
+      flex: 1 0 100%;
+      position: static;
+      padding: 0;
+      border: 0;
       white-space: normal;
-      line-height: 1.25;
+    }
+
+    .who {
+      display: inline;
+      margin-inline-end: 0.3rem;
+    }
+
+    .nobody {
+      display: inline;
+      color: var(--soft);
+    }
+
+    td {
+      border: 1px solid var(--pen);
+    }
+
+    td[data-none] {
+      display: none;
+    }
+
+    td > a,
+    td > span:not(.visually-hidden) {
+      padding: 0.25rem 0.6rem;
     }
   }
 </style>

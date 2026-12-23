@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Replayer } from "../../src/components/Replayer";
 import { scene } from "./scene";
 
-const show = () => render(<Replayer scene={scene} pictures="/data/shots/" rate={4} />);
+const show = () => render(<Replayer scene={scene} pictures="/data/shots/" />);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const spent = (name: string) => screen.getByText(name).nextElementSibling?.textContent;
 
@@ -53,7 +53,7 @@ describe("Replayer", () => {
     show();
     expect(spent("Time so far")).toBe("4.0 s");
     expect(spent("Tokens so far")).toBe("150");
-    expect(spent("Cost so far")).toBe("0.12 zł");
+    expect(spent("Cost so far")).toBe("$0.03");
   });
 
   it("goes from error to error", () => {
@@ -98,7 +98,7 @@ describe("Replayer", () => {
 
   it("says so when nothing was filmed", () => {
     const steps = scene.steps.map((step) => ({ ...step, before: "", after: "" }));
-    render(<Replayer scene={{ ...scene, steps }} pictures="/" rate={4} />);
+    render(<Replayer scene={{ ...scene, steps }} pictures="/" />);
     expect(screen.getByText("There are no pictures of this run.")).toBeTruthy();
   });
 });

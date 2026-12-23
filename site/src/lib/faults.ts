@@ -74,7 +74,7 @@ export const FAULTS: Record<string, FaultKind> = {
   },
   missing: {
     title: "Missing answer",
-    text: "The profile has the answer and the field stayed empty.",
+    text: "The profile has the answer and the form does not: the field stayed empty, or an invented job or school stands in its place.",
     rule: false,
   },
   repeated: {

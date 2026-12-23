@@ -37,7 +37,6 @@ const points = rows.flatMap((row) =>
           runs: row.summary.runs,
           seconds: row.summary.model.seconds_per_run,
           usd: row.summary.model.usd_per_run,
-          rate: site.sources[row.source]?.zloty_per_usd ?? 0,
         },
       ]
     : [],
@@ -112,11 +111,11 @@ const TIMES = [10, 30, 60, 120, 300, 600, 1200];
       <h2>What does a right answer cost?</h2>
       {priced.length > 0 ? (
         <Scatter
-          points={priced.map((it) => ({ ...it, x: it.usd * it.rate }))}
+          points={priced.map((it) => ({ ...it, x: it.usd }))}
           lines={lines}
-          axis="Price of one form, in zloty"
-          ticks={[0.01, 0.03, 0.1, 0.3, 1, 3]}
-          show={(sum) => `${sum} zł`}
+          axis="Price of one form, in US dollars"
+          ticks={[0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1]}
+          show={(sum) => `$${sum}`}
         />
       ) : (
         <>
@@ -153,7 +152,8 @@ const TIMES = [10, 30, 60, 120, 300, 600, 1200];
       tabindex="0"
       role="region"
       aria-label="Commands"
-    ><code>git clone https://github.com/Dotims/applybench && cd applybench
+    ><code>git clone https://github.com/Dotims/applybench
+cd applybench
 make setup
 uv run applybench run --suite smoke</code></pre>
   </section>
@@ -219,6 +219,13 @@ uv run applybench run --suite smoke</code></pre>
   @media (max-width: 60rem) {
     .opening {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 30rem) {
+    pre {
+      padding: 0.8rem;
+      font-size: 0.8125rem;
     }
   }
 </style>

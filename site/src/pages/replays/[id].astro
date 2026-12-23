@@ -8,18 +8,17 @@ import { AGENTS, FAMILIES, contestant, familyOf, languageOf } from "../../lib/na
 
 export async function getStaticPaths() {
   const site = await loadSite();
-  const rate = site.sources[0]?.zloty_per_usd ?? 0;
   return Promise.all(
     site.scenes.map(async ({ id }) => ({
       params: { id },
-      props: { scene: await loadScene(id), rate },
+      props: { scene: await loadScene(id) },
     })),
   );
 }
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
-const { scene, rate } = Astro.props;
+const { scene } = Astro.props;
 const { agent, model } = contestant(scene.agent);
 const who = model ? `${agent} with ${model}` : agent;
 const family = familyOf(scene.task);
@@ -77,7 +76,7 @@ const family = familyOf(scene.task);
       </dl>
     </header>
 
-    <Replayer scene={scene} pictures={to("/data/frames/")} rate={rate} client:load />
+    <Replayer scene={scene} pictures={to("/data/frames/")} client:load />
   </div>
 </Page>
 

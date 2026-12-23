@@ -72,6 +72,22 @@ const forms = [...new Set(site.scenes.map(({ task }) => task))].sort();
       </p>
     </form>
 
+    <ul class="legend">
+      <li>One box for each field</li>
+      <li>
+        <span class="cell" data-state="right"></span>right
+      </li>
+      <li>
+        <span class="cell" data-state="wrong"></span>wrong or missing
+      </li>
+      <li>
+        <span class="cell" data-state="broken"></span>breaks a rule
+      </li>
+      <li>
+        <span class="cell" data-state="gap"></span>open question that was not handed back
+      </li>
+    </ul>
+
     <ul class="runs" id="runs">
       {replays.map(({ card, scene }) => {
         const { agent, model } = contestant(card.agent);
@@ -208,14 +224,18 @@ const forms = [...new Set(site.scenes.map(({ task }) => task))].sort();
     font-variant-numeric: tabular-nums;
   }
 
-  .runs {
+  .legend {
     margin-block-start: 1.25rem;
+  }
+
+  .runs {
+    margin-block-start: 0.75rem;
     list-style: none;
     background: var(--field);
     border: 1px solid var(--rule);
   }
 
-  li + li {
+  .runs li + li {
     border-block-start: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
   }
 
