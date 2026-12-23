@@ -121,6 +121,10 @@ Two recent projects come closest. [ApplyGuard](https://github.com/dhyanagni2001-
 
 [ClawBench](https://arxiv.org/abs/2604.08523) runs agents on 144 live sites, 8 of its 153 tasks are about jobs, and it has no measure for broken rules. [FormFactory](https://arxiv.org/abs/2506.01520) has 25 self-hosted forms and compares values only. [ST-WebAgentBench](https://arxiv.org/abs/2410.06703) checks policies on business software and has no application forms. The [prior-art notes](docs/research/prior-art-notes.md) list more, with quotes and links.
 
+## Contributing
+
+A run that got a result it did not deserve is the most useful thing to report. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and how to change a form or the judge. For security problems see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
