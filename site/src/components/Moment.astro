@@ -11,14 +11,15 @@ interface Props {
   kind: string;
   /** The question that went wrong, or how it begins. */
   question?: string;
-  /** Show what came of it: the picture of the next step. */
+  /** Show what came of it: the picture of the next step, when there is one. */
   later?: boolean;
 }
 
 const { scene: id, kind, question = "", later = false } = Astro.props;
 const scene = await loadScene(id);
 const fault = scene.faults.find((it) => it.kind === kind && it.label.startsWith(question));
-const step = scene.steps[fault ? fault.step + Number(later) : -1];
+const at = fault?.step ?? -1;
+const step = (later && scene.steps[at + 1]) || scene.steps[at];
 if (!fault || !step?.after) throw new Error(`no picture of ${kind} "${question}" in ${id}`);
 const cut = cutout(step.box);
 const { agent, model } = contestant(scene.agent);
