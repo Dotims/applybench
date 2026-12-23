@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 from pathlib import Path
 from typing import Annotated
 
@@ -17,7 +18,8 @@ from applybench.agents import AGENTS
 from applybench.markdown import render
 from applybench.report import EpisodeResult, RunSummary
 from applybench.runner import run_suite
-from applybench.tasks.suites import SUITES
+from applybench.tasks.families import FAMILIES
+from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, Suite, hidden_suite
 
 app = typer.Typer(
     name="applybench",
@@ -69,17 +71,49 @@ def _table(summary: RunSummary) -> Table:
     return table
 
 
+NAMES = ", ".join(sorted([*SUITES, HIDDEN]))
+
+
 def _known(name: str) -> str:
-    if name not in SUITES:
-        raise typer.BadParameter(
-            f"unknown suite {name!r}, choose from: {', '.join(sorted(SUITES))}"
-        )
+    if name not in SUITES and name != HIDDEN:
+        raise typer.BadParameter(f"unknown suite {name!r}, choose from: {NAMES}")
     return name
 
 
-SuiteName = Annotated[
-    str, typer.Option("--suite", callback=_known, help=f"One of: {', '.join(sorted(SUITES))}.")
+SuiteName = Annotated[str, typer.Option("--suite", callback=_known, help=f"One of: {NAMES}.")]
+SaltFile = Annotated[
+    Path | None,
+    typer.Option(
+        envvar="APPLYBENCH_SALT_FILE",
+        exists=True,
+        dir_okay=False,
+        help="The secret the seeds of the hidden suite come from.",
+    ),
 ]
+
+
+def _suite(name: str, salt_file: Path | None) -> Suite:
+    if name != HIDDEN:
+        return Suite(name, SUITES[name])
+    if salt_file is None:
+        raise typer.BadParameter("the hidden suite needs --salt-file")
+    try:
+        suite = hidden_suite(salt_file.read_text().strip())
+    except (OSError, ValueError) as failure:
+        raise typer.BadParameter(f"{salt_file}: {failure}") from None
+    if suite.salt_sha256 != HIDDEN_SALT_SHA256:
+        console.print("This salt is not the published one: the tasks are a hidden suite of yours.")
+    console.print("The files in episodes/ show the hidden forms. Share summary.json only.")
+    return suite
+
+
+def _listed(text: str, known: Collection[str], what: str) -> list[str]:
+    """The names in a comma-separated option."""
+    names = [name.strip() for name in text.split(",") if name.strip()]
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        raise typer.BadParameter(f"unknown {what}: {', '.join(unknown)}")
+    return names
 
 
 def _line(result: EpisodeResult) -> Text:
@@ -108,19 +142,20 @@ def run(
         int,
         typer.Option(min=1, max=16, help="Runs at the same time. Keep 1 when timing matters."),
     ] = 1,
+    salt_file: SaltFile = None,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
-    names = [name.strip() for name in agents.split(",") if name.strip()]
-    unknown = [name for name in names if name not in AGENTS]
-    if unknown:
-        raise typer.BadParameter(f"unknown agent(s): {', '.join(unknown)}")
+    names = _listed(agents, AGENTS, "agent(s)")
 
     def progress(result: EpisodeResult) -> None:
         console.print(_line(result), soft_wrap=True)
 
     chosen = {name: AGENTS[name] for name in names}
+    suite = _suite(suite_name, salt_file)
     summary = asyncio.run(
-        run_suite(suite_name, SUITES[suite_name], chosen, out, repeats, progress, workers)
+        run_suite(
+            suite.name, suite.refs, chosen, out, repeats, progress, workers, suite.salt_sha256
+        )
     )
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")
@@ -133,9 +168,15 @@ def check(
         "runs/check"
     ),
     workers: Annotated[int, typer.Option(min=1, max=16, help="Runs at the same time.")] = 4,
+    families: Annotated[
+        str, typer.Option(help="Comma-separated kinds of form. The rest is left out.")
+    ] = ",".join(FAMILIES),
+    salt_file: SaltFile = None,
 ) -> None:
     """Show that every task can be solved: the agent with the answer key has to be perfect."""
-    refs = SUITES[suite_name]
+    kinds = _listed(families, FAMILIES, "kind(s) of form")
+    suite = _suite(suite_name, salt_file)
+    refs = [ref for ref in suite.refs if ref.family in kinds]
     unsolved: list[EpisodeResult] = []
 
     def note(result: EpisodeResult) -> None:
@@ -144,7 +185,7 @@ def check(
             console.print(_line(result), soft_wrap=True)
 
     oracle = {"oracle": AGENTS["oracle"]}
-    asyncio.run(run_suite(suite_name, refs, oracle, out, 1, note, workers))
+    asyncio.run(run_suite(suite_name, refs, oracle, out, 1, note, workers, suite.salt_sha256))
     console.print(f"{len(refs) - len(unsolved)} of {len(refs)} tasks of {suite_name} are solvable.")
     if unsolved:
         raise typer.Exit(1)

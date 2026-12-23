@@ -158,10 +158,12 @@ Within a family the seed changes:
 | Suite | Purpose | Seeds |
 | --- | --- | --- |
 | `smoke` | Fast check that everything works | A handful of fixed public seeds |
-| `public` | Development and published examples | Fixed public seeds listed in the repository |
-| `hidden` | Leaderboard runs | Derived from a secret salt that is not in the repository |
+| `public` | Development and published examples | 240 tasks: seeds 101 to 120 of every family, in both languages |
+| `hidden` | Leaderboard runs | 120 tasks: ten per family and language, derived from a secret salt that is not in the repository |
 
-The hidden suite uses the same generator as the public one, so it has the same difficulty, but its exact forms are unknown to anyone who only has the repository. The repository stores a SHA-256 commitment to the salt, which makes it possible to show later that the hidden suite was not changed between runs. The salt itself lives in a file outside the repository, readable only by the maintainer. The hidden suite is not built yet.
+The hidden suite uses the same generator as the public one, so it has the same difficulty, but its exact forms are unknown to anyone who only has the repository. The repository stores a SHA-256 commitment to the salt, which makes it possible to show later that the hidden suite was not changed between runs. The salt itself lives in a file outside the repository, readable only by the maintainer. Results name hidden tasks by a number and never by a seed, and recordings of hidden runs are not published ([ADR 0016](../decisions/0016-what-is-shown-of-the-hidden-suite.md)).
+
+`applybench run --suite hidden --salt-file FILE` also accepts a salt of your own. The result is a hidden suite that only you know, and its report says so.
 
 ## Network boundary
 

@@ -24,7 +24,7 @@ from applybench.report import (
     summarise,
     wilson,
 )
-from applybench.tasks.suites import SUITES
+from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES
 
 
 def verdict(task: str, *, accuracy: float = 1.0, broken: tuple[ViolationType, ...] = ()) -> Verdict:
@@ -169,6 +169,8 @@ def test_the_report_says_whether_the_times_can_be_trusted(
     [
         ({}, "the published suite"),
         ({"suite_sha256": "0" * 64}, "changed, not the published suite"),
+        ({"salt_sha256": HIDDEN_SALT_SHA256}, "the salt is the published one"),
+        ({"salt_sha256": "0" * 64}, "a hidden suite with a salt of its own"),
         ({"suite_version": "9.9"}, "a suite this version does not know"),
         ({"suite": "mine"}, "a suite this version does not know"),
     ],

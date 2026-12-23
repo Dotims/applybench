@@ -82,6 +82,8 @@ class RunSummary(BaseModel):
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
     suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # Only a hidden suite has a salt.
+    salt_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
     started_at: AwareDatetime
     seconds: float
     repeats: int

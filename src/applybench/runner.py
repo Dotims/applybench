@@ -374,6 +374,7 @@ async def run_suite(
     repeats: int = 1,
     on_result: Callable[[EpisodeResult], None] | None = None,
     workers: int = 1,
+    salt_sha256: str = "",
 ) -> RunSummary:
     token = secrets.token_urlsafe(24)
     started_at = datetime.now(UTC).replace(microsecond=0)
@@ -415,6 +416,7 @@ async def run_suite(
     summary = RunSummary(
         suite=suite_name,
         suite_sha256=measure(refs).suite(refs),
+        salt_sha256=salt_sha256,
         started_at=started_at,
         seconds=round(time.monotonic() - began, 1),
         repeats=repeats,

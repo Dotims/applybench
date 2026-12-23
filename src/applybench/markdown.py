@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
-from applybench.tasks.suites import SUITES
+from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES
 
 # Above this share of the processor threads other work competes with the browser.
 QUIET_LOAD = 0.25
@@ -30,7 +30,10 @@ def _table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
 def _suite(summary: RunSummary) -> str:
     """Whether the tasks were the ones everybody else has."""
     lock = published()
-    if summary.suite not in SUITES or summary.suite_version != lock.version:
+    if summary.salt_sha256:
+        ours = summary.salt_sha256 == HIDDEN_SALT_SHA256
+        note = "the salt is the published one" if ours else "a hidden suite with a salt of its own"
+    elif summary.suite not in SUITES or summary.suite_version != lock.version:
         note = "a suite this version does not know"
     elif summary.suite_sha256 == lock.suite(SUITES[summary.suite]):
         note = "the published suite"
@@ -74,8 +77,9 @@ def _violations(agents: list[AgentSummary]) -> list[tuple[str, ...]]:
 
 def _command(summary: RunSummary) -> str:
     agents = ",".join(row.agent for row in summary.agents)
+    salt = " --salt-file FILE" if summary.salt_sha256 else ""
     return (
-        f"uv run applybench run --suite {summary.suite} --agents {agents} "
+        f"uv run applybench run --suite {summary.suite}{salt} --agents {agents} "
         f"--repeats {summary.repeats} --workers {summary.workers}"
     )
 

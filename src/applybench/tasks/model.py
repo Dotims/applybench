@@ -300,10 +300,12 @@ class TaskRef(Frozen):
     lang: Lang
     seed: int
     suite_version: str = SUITE_VERSION
+    # Stands for a secret seed wherever a result is shown. The seed gives the whole task away.
+    alias: str = ""
 
     @property
     def id(self) -> str:
-        return f"{self.family}-{self.lang}-{self.seed}"
+        return f"{self.family}-{self.lang}-{self.alias or self.seed}"
 
 
 class Tripwire(Frozen):
