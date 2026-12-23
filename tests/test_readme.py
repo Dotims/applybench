@@ -1,10 +1,15 @@
 """The README holds the numbers of the runs in `results/`."""
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from applybench.fingerprint import published
+from applybench.gateway.prices import Usage
 from applybench.readme import END, START, finished, table, updated
+from applybench.report import Interval, ModelSummary, RunSummary
+from applybench.tasks.suites import SUITES
 
 ROOT = Path(__file__).parents[1]
 
@@ -36,6 +41,56 @@ def test_a_later_run_of_an_agent_replaces_the_earlier_one() -> None:
     assert len(others) + 3 == len(
         [it for it in table([run, again]).splitlines() if it.startswith("|")]
     )
+
+
+def with_a_model(run: RunSummary, **used: object) -> RunSummary:
+    """The same run, as if one of its agents had a model."""
+    agent = run.agents[0]
+    model = ModelSummary(
+        model="ollama/small:3b", calls_per_run=1, usage=Usage(), usd=Decimal(0), usd_per_run=0,
+        usd_per_run_ci=Interval(low=0, high=0), seconds_per_run=1, refused=0,
+    ).model_copy(update=used)  # fmt: skip
+    row = {"agent": "loop@ollama/small:3b+temperature=0", "model": model}
+    return run.model_copy(update={"agents": [agent.model_copy(update=row)]})
+
+
+def test_a_model_is_named_with_its_settings() -> None:
+    (run, *_) = finished(ROOT / "results")
+
+    assert "| loop | `ollama/small:3b`, temperature=0 |" in table([with_a_model(run)])
+
+
+def test_the_text_below_the_table_says_what_ended_runs_early() -> None:
+    (run, *_) = finished(ROOT / "results")
+    run = with_a_model(run, refused=1)
+    (agent,) = run.agents
+    cut = agent.model_copy(update={"errors": 5, "timeouts": 2})
+    text = table([run.model_copy(update={"agents": [cut], "lost": {agent.agent: 1}})])
+
+    who = "`loop` with `ollama/small:3b`, temperature=0"
+    assert f"The time of {run.time_limit:g} s was up in 2 runs of {who}." in text
+    assert f"3 runs of {who} ended with an error." in text
+    assert f"The cap for one form stopped 1 run of {who}." in text
+    assert f"1 run of {who} was lost to trouble on the machine and does not count." in text
+
+
+def test_the_published_suite_comes_first_whenever_it_was_run() -> None:
+    (run, *_) = finished(ROOT / "results")
+    ours = run.model_copy(update={"suite_sha256": published().suite(SUITES[run.suite])})
+    other = run.model_copy(update={"suite_sha256": "0" * 64})
+
+    first, _, second = table([ours, other]).partition("| Agent |")[2].partition("| Agent |")
+    assert "not the published suite" not in first
+    assert "not the published suite" in second
+
+
+def test_the_number_of_forms_is_that_of_the_suite() -> None:
+    """An agent that lost a form to trouble on the machine has fewer of them."""
+    (run, *_) = finished(ROOT / "results")
+    fewer = [agent.model_copy(update={"tasks": 3}) for agent in run.agents]
+
+    text = table([run.model_copy(update={"agents": fewer})])
+    assert f"with {len(SUITES[run.suite])} forms" in text
 
 
 @pytest.mark.parametrize("before", ["", "old numbers\n"])

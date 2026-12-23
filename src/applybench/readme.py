@@ -64,7 +64,11 @@ def _cut_short(entries: Sequence[Entry]) -> Iterator[str]:
         if agent.model and agent.model.refused:
             yield f"The cap for one form stopped {_runs(agent.model.refused)} of {who}."
         if lost := run.lost.get(agent.agent):
-            yield f"{_runs(lost)} of {who} were lost to trouble on the machine and do not count."
+            verbs = ("was", "does") if lost == 1 else ("were", "do")
+            yield (
+                f"{_runs(lost)} of {who} {verbs[0]} lost to trouble on the machine and "
+                f"{verbs[1]} not count."
+            )
 
 
 def _about(entries: Sequence[Entry], runs: Sequence[RunSummary]) -> str:

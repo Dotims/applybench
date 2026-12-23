@@ -5,6 +5,7 @@ from rich.text import Text
 from typer.testing import CliRunner, Result
 
 from applybench import __version__, cli
+from applybench.bundle import Bundle
 from applybench.cli import app
 from applybench.gateway.access import Access
 from applybench.gateway.recording import Mode
@@ -222,6 +223,32 @@ def test_a_run_with_a_model_that_is_not_thought_through_never_starts(
 
     assert result.exit_code == 2, result.output
     assert complaint in told(result)
+
+
+@pytest.mark.parametrize(
+    ("model", "key", "complaint"),
+    [
+        (PAID, "  \n", "needs a key in ANTHROPIC_API_KEY"),
+        ("anthropic/claude-next", "a key", "no price for anthropic/claude-next"),
+    ],
+)
+def test_a_paid_model_needs_a_key_with_something_in_it_and_a_price(
+    monkeypatch: pytest.MonkeyPatch, model: str, key: str, complaint: str
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+    paid = ["--model", model, "--allow-paid", "--max-usd", "5"]
+    result = CliRunner().invoke(app, ["run", "--agents", "loop", *paid])
+
+    assert result.exit_code == 2, result.output
+    assert complaint in told(result)
+
+
+def test_a_directory_in_which_another_run_is_at_work_is_refused(tmp_path: Path) -> None:
+    with Bundle(tmp_path).alone():
+        result = CliRunner().invoke(app, ["run", "--agents", "noop", "--out", str(tmp_path)])
+
+    assert result.exit_code == 2, result.output
+    assert "another run is at work" in told(result)
 
 
 def test_a_replay_of_a_paid_model_needs_neither_a_key_nor_a_budget(

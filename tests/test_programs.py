@@ -72,6 +72,18 @@ async def test_a_program_sees_the_browser_and_nothing_else(
     assert (answers / "key.json").exists()
 
 
+def test_a_changed_program_has_another_digest(tmp_path: Path) -> None:
+    script = tmp_path / "agent.py"
+
+    def digest(source: str, *words: str) -> str:
+        script.write_text(source)
+        return Program((sys.executable, str(script), *words)).digest
+
+    first = digest("print(1)", "--key", "secret")
+    assert first == digest("print(1)", "--key", "secret")
+    assert len({first, digest("print(2)", "--key", "secret"), digest("print(1)")}) == 3
+
+
 def alive(mark: str) -> bool:
     """Whether a process on this machine has the mark in its command line."""
     for place in Path("/proc").glob("[0-9]*/cmdline"):

@@ -87,6 +87,43 @@ def test_changed_tasks_have_a_ranking_of_their_own(tmp_path: Path) -> None:
     assert [board.published for board in site.boards] == [True, False]
 
 
+def test_the_published_ranking_comes_first_whenever_it_was_made(tmp_path: Path) -> None:
+    later = NOON + timedelta(hours=1)
+    ours = made(tmp_path / "ours", named("a"))
+    theirs = made(tmp_path / "theirs", named("a"), suite_sha256="0" * 64, started_at=later)
+
+    site = write_site([theirs, ours], tmp_path / "data")
+
+    assert [board.published for board in site.boards] == [True, False]
+
+
+def test_the_same_form_filmed_twice_has_two_replays(tmp_path: Path) -> None:
+    runs = [
+        made(tmp_path / name, named("a", accuracy=accuracy), filmed=True, only=only)
+        for name, accuracy, only in (("whole", 0.5, []), ("again", 1.0, [TASK]))
+    ]
+
+    site = write_site(runs, tmp_path / "data")
+
+    assert [card.id for card in site.scenes] == ["a--classic-en-1", "a--classic-en-1--run-2"]
+    assert {path.stem for path in (tmp_path / "data" / "scenes").iterdir()} == {
+        card.id for card in site.scenes
+    }
+    assert site.boards[0].rows[0].cells[0].scene == "a--classic-en-1"
+
+
+def test_runs_that_count_nowhere_are_said_next_to_the_numbers(tmp_path: Path) -> None:
+    lost = named("a").model_copy(update={"lost": True})
+    job = Job("a", REF, 2)
+    run = made(tmp_path / "run", named("a"), lost={"a": 1})
+    Bundle(run).keep(job, lost)
+
+    site = write_site([run], tmp_path / "data")
+
+    assert site.sources[0].lost == {"a": 1}
+    assert len(site.boards[0].rows[0].cells) == 1
+
+
 def test_a_secret_form_is_never_replayed(tmp_path: Path) -> None:
     secret = made(
         tmp_path / "secret", named("a"), filmed=True, suite="hidden", salt_sha256="1" * 64

@@ -285,6 +285,28 @@ def test_the_report_tells_versions_of_a_program_apart_and_keeps_its_command_priv
     assert "| Programs | not cut off from the network and from files |" in text
 
 
+def with_a_model(**used: object) -> EpisodeResult:
+    model = ModelUse(model="ollama/small", calls=4, usage=Usage(input_tokens=100, output_tokens=10),
+                     usd=Decimal("0.02"), seconds=3)  # fmt: skip
+    return episode("classic-en-1").model_copy(update={"model": model.model_copy(update=used)})
+
+
+def test_the_report_says_what_the_table_of_costs_leaves_out() -> None:
+    def notes(paid: str = "0", **used: object) -> str:
+        run = finished().model_copy(
+            update={"agents": [summarise("a", [with_a_model(**used)])], "paid_usd": Decimal(paid)}
+        )
+        text: str = next(it for it in render(run).splitlines() if it.startswith("Costs follow"))
+        return text
+
+    assert notes() == "Costs follow from the price table of 2026-12-23."
+    assert "3 of the 4 answers a got came from a recording." in notes(replayed=3)
+    assert "can have cost up to $0.0040 more" in notes(unsettled=Decimal("0.004"))
+    assert "The cap for one form stopped 1 run of a." in notes(refused="the call could cost")
+    assert "All calls together" in notes("0.05")
+    assert "cost at most $0.0500." in notes("0.05")
+
+
 def test_the_report_of_an_agent_from_outside_names_the_server_it_used() -> None:
     summary = finished().model_copy(update={"channel": "mcp", "contestants": ["my agent"]})
 

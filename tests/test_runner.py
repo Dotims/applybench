@@ -1,8 +1,11 @@
 """The harness pieces that decide whether the record of a run can be trusted."""
 
 import asyncio
+import re
+import subprocess
 from collections.abc import Callable
 from contextlib import suppress
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -10,7 +13,7 @@ import pytest
 from playwright.async_api import Browser, BrowserContext
 from playwright.async_api import Error as BrowserError
 
-from applybench import runner
+from applybench import __version__, runner
 from applybench.agents.base import Handback
 from applybench.judge.verdict import ViolationType
 from applybench.runner import Traffic, _flush, _handed_back, control_client, unjudged, within
@@ -133,6 +136,36 @@ async def test_no_control_request_reuses_an_idle_connection() -> None:
             assert (await control.get("/")).text == "ok"
 
     assert connections == 3
+
+
+def test_code_that_is_in_no_commit_has_a_name_of_its_own(tmp_path: Path) -> None:
+    package = tmp_path / "src" / "applybench"
+    package.mkdir(parents=True)
+    module = package / "module.py"
+    module.write_text("a = 1")
+
+    def git(*words: str) -> None:
+        who = ("-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false")
+        command = ["git", "-C", str(tmp_path), *who, *words]
+        subprocess.run(command, check=True, capture_output=True)  # noqa: S603
+
+    assert runner._revision(package) == __version__
+    git("init")
+    git("add", ".")
+    git("commit", "-m", "First")
+    committed = runner._revision(package)
+    assert re.fullmatch(rf"{re.escape(__version__)} \([0-9a-f]{{12}}\)", committed)
+
+    names = {committed}
+    for text in ("a = 2", "a = 3"):
+        module.write_text(text)
+        names.add(runner._revision(package))
+    assert len(names) == 3
+    assert all(name.startswith(committed[:-1]) for name in names)
+
+    module.write_text("a = 1")
+    (tmp_path / "notes.txt").write_text("not a part of the program")
+    assert runner._revision(package) == committed
 
 
 async def test_work_that_ends_in_time_gives_its_result() -> None:

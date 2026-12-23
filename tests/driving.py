@@ -48,9 +48,11 @@ async def run_with_model(
     model: str = "anthropic/claude-haiku-5-5",
     mode: Mode = Mode.LIVE,
     usd: Decimal | None = None,
+    usd_per_run: Decimal | None = None,
     calls_per_run: int | None = None,
     time_limit: float = 60,
     stop_after: float = 600,
+    resume: bool = False,
 ) -> tuple[RunSummary, list[EpisodeResult]]:
     """Runs an agent whose model is the fake one."""
     name = "agent@haiku"
@@ -59,13 +61,14 @@ async def run_with_model(
         mode=mode,
         recording=None if mode is Mode.LIVE else out / "recording",
         usd=usd,
+        usd_per_run=usd_per_run,
         calls_per_run=calls_per_run,
         providers=providers(fake.origin),
     )
     seen: list[EpisodeResult] = []
     summary = await run_suite(
         "probe", refs, {name: agent}, out, on_result=seen.append,
-        access=access, time_limit=time_limit, stop_after=stop_after,
+        access=access, time_limit=time_limit, stop_after=stop_after, resume=resume,
     )  # fmt: skip
     return summary, seen
 

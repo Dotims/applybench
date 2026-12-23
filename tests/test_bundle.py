@@ -9,6 +9,7 @@ import pytest
 
 from applybench.agents.noop import NoopAgent
 from applybench.bundle import Bundle, Job, OtherRunError
+from applybench.gateway.budget import Ledger
 from applybench.report import Environment, EpisodeResult, Plan, RunSummary
 from applybench.runner import run_suite, unjudged
 from applybench.tasks.model import TaskRef
@@ -70,6 +71,48 @@ def test_two_different_runs_do_not_become_one(
 
     with pytest.raises(OtherRunError, match=said):
         Bundle(tmp_path).begin(plan(**change), JOBS, resume=True)
+
+
+@pytest.mark.parametrize("resume", [True, False])
+def test_a_run_that_begins_takes_the_summary_of_the_one_before_away(
+    tmp_path: Path, resume: bool
+) -> None:
+    before = Bundle(tmp_path)
+    before.begin(plan(), JOBS, resume=False)
+    (tmp_path / "summary.json").write_text("{}")
+
+    Bundle(tmp_path).begin(plan(), JOBS, resume=resume)
+
+    assert not (tmp_path / "summary.json").exists()
+
+
+def test_only_a_run_that_goes_on_keeps_what_was_spent(tmp_path: Path) -> None:
+    bundle = Bundle(tmp_path)
+    bundle.begin(plan(), JOBS, resume=False)
+    Ledger(bundle.spending).book(Decimal(3))
+
+    bundle.begin(plan(), JOBS, resume=True)
+    assert Ledger(bundle.spending).spent == 3
+    bundle.begin(plan(), JOBS, resume=False)
+    assert Ledger(bundle.spending).spent == 0
+
+
+def test_two_runs_never_work_in_one_directory_at_the_same_time(tmp_path: Path) -> None:
+    with (
+        Bundle(tmp_path).alone(),
+        pytest.raises(OtherRunError, match="another run is at work"),
+        Bundle(tmp_path).alone(),
+    ):
+        pass
+    with Bundle(tmp_path).alone():
+        pass
+
+
+def test_agents_whose_files_would_have_one_name_do_not_start(tmp_path: Path) -> None:
+    alike = [Job(name, REFS[0], 1) for name in ("a@ollama/x:2b", "a@ollama/x-2b")]
+
+    with pytest.raises(OtherRunError, match="would share their files"):
+        Bundle(tmp_path).begin(plan(), alike, resume=False)
 
 
 @pytest.mark.browser
