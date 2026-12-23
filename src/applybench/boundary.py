@@ -10,6 +10,7 @@ This file also runs by itself inside of the room, so it needs nothing but the st
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import fcntl
 import os
 import shutil
@@ -29,6 +30,9 @@ _SERVICES = Path("/run")
 _DESKTOP = Path("/tmp/.X11-unix")  # noqa: S108
 _SHARED_MEMORY = Path("/dev/shm")  # noqa: S108
 _SET_FLAGS, _UP = 0x8914, 0x1
+# The system call mount_setattr. Its number is the same on x86 and ARM.
+_CHANGE_MOUNT = 442
+_FROM_HERE, _AND_BELOW, _READ_ONLY = -100, 0x8000, 0x1
 
 Line = tuple[asyncio.StreamReader, asyncio.StreamWriter]
 
@@ -111,6 +115,22 @@ def _mount(*how: str | Path) -> None:
     subprocess.run(["mount", *how], check=True)  # noqa: S603, S607
 
 
+def _change(place: Path, on: int = 0, off: int = 0, reach: int = 0) -> None:
+    """Asks the kernel, which does all of it or fails.
+
+    The mount program of Ubuntu 24.04 takes `ro=recursive` and protects the top mount only.
+    """
+    wish = struct.pack("4Q", on, off, 0, 0)
+    kernel = ctypes.CDLL(None, use_errno=True).syscall
+    long = ctypes.c_long
+    if kernel(
+        long(_CHANGE_MOUNT), long(_FROM_HERE), os.fsencode(place), long(reach), wish,
+        long(len(wish)),
+    ):  # fmt: skip
+        number = ctypes.get_errno()
+        raise OSError(number, f"cannot protect {place}: {os.strerror(number)}")
+
+
 def _furnish(folder: Path, hidden: Iterable[Path]) -> None:
     """Covers what the program must not see and protects everything but its own folder."""
     own = _SERVICES / "own"
@@ -124,9 +144,9 @@ def _furnish(folder: Path, hidden: Iterable[Path]) -> None:
     _mount("--bind", own, folder)
     subprocess.run(["umount", own], check=True)  # noqa: S603, S607
     _mount("-t", "tmpfs", "none", _SHARED_MEMORY)
-    _mount("-o", "remount,bind,ro=recursive", "/")
+    _change(Path("/"), on=_READ_ONLY, reach=_AND_BELOW)
     for place in (folder, _SHARED_MEMORY, Path("/proc")):
-        _mount("-o", "remount,bind,rw", place)
+        _change(place, off=_READ_ONLY)
 
 
 def _wake_loopback() -> None:

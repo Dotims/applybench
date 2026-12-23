@@ -50,6 +50,12 @@ def _can_write(folder: str | Path) -> bool:
     return True
 
 
+def _open_mounts() -> list[str]:
+    """Where the system would let somebody with the right to it write."""
+    mounts = [line.split() for line in Path("/proc/self/mountinfo").read_text().splitlines()]
+    return sorted({it[4] for it in mounts if "rw" in it[5].split(",")})
+
+
 def look_around(folder: str) -> None:
     uncover = [["umount", folder], ["unshare", "--map-root-user", "--mount", "umount", folder]]
     seen = {
@@ -62,6 +68,8 @@ def look_around(folder: str) -> None:
         "neighbours": [place.name for place in Path(TASK["result_path"]).parents[1].iterdir()],
         "sockets": [str(place) for place in Path("/run").rglob("*") if place.is_socket()],
         "writable": [_can_write(it) for it in (Path.home(), Path(__file__).parent, folder)],
+        "open mounts": _open_mounts(),
+        "own folder": str(Path(TASK["result_path"]).parent),
         "processes": len(list(Path("/proc").glob("[0-9]*"))),
     }
     hand_back(json.dumps(seen))

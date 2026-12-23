@@ -34,5 +34,6 @@ After a program has ended, the harness connects to the browser a second time. It
 ## Consequences
 
 - Programs have to be installed before a run, because they cannot download anything while they work.
+- The rooms need Linux 5.12 or later. Since then the kernel can protect all mounts in one step, which the `mount` program does not do everywhere ([incident 0007](../incidents/0007-a-program-could-write-elsewhere.md)).
 - This is a fence for programs that go astray. One that was written to break out has the whole kernel to try it on.
 - The default profile of Docker [denies](https://docs.docker.com/engine/security/seccomp/) new namespaces. Ubuntu 24.04 allows them and [denies](https://documentation.ubuntu.com/release-notes/24.04/) every capability inside, until `kernel.apparmor_restrict_unprivileged_userns` is set to 0. The rooms work in neither place without a change.

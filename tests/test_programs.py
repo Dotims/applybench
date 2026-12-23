@@ -64,6 +64,7 @@ async def test_a_program_sees_the_browser_and_nothing_else(
     assert (seen["browser"], seen["form server"], seen["elsewhere"]) == ("open", "closed", "closed")
     assert (seen["folder"], seen["uncovered"]) == ([], [False, False])
     assert (seen["writable"], seen["sockets"]) == ([True, False, False], [])
+    assert seen["open mounts"] == sorted(["/dev/shm", "/proc", seen["own folder"]])  # noqa: S108
     assert len(seen["neighbours"]) == 1
     assert seen["processes"] < 10
     assert "APPLYBENCH_TASK" in seen["variables"]
