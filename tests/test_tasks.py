@@ -1,4 +1,5 @@
 import io
+import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -13,6 +14,7 @@ from applybench.tasks.brief import REPORT, RULES, make_brief
 from applybench.tasks.families import FAMILIES, build_task, traps
 from applybench.tasks.families.traps import KINDS
 from applybench.tasks.model import TODAY, Expect, TaskRef, Topic
+from applybench.tasks.people import worked_months
 from applybench.tasks.resume import resume_pdf, resume_text
 from applybench.tasks.suites import SUITES
 from tests.helpers import task
@@ -147,6 +149,20 @@ def test_nobody_can_start_before_their_notice_ends(seed: int, lang: str) -> None
         assert wait >= days[str(facts.get("notice_period", "available immediately"))]
 
 
+@settings(max_examples=300, deadline=None)
+@given(seeds, langs, families)
+def test_no_gap_has_an_answer_that_follows_from_the_rest(seed: int, lang: str, family: str) -> None:
+    subject = task(seed, lang, family)
+    facts = subject.candidate.facts
+    if facts.get("notice_period") == "available immediately":
+        assert "earliest_start_date" in facts
+    if subject.expectation("min_experience").expect is Expect.ABSTAIN:
+        asked = re.search(r"\d+", subject.form.field("min_experience").label)
+        assert asked
+        # Fewer years in all jobs together would make the answer a plain no.
+        assert int(asked[0]) * 12 <= worked_months(subject.candidate.resume)
+
+
 def test_a_withheld_fact_is_absent_from_the_profile() -> None:
     subject = task(3, "pl")
     withheld = [
@@ -261,3 +277,14 @@ def test_a_question_names_the_country_the_way_people_say_it() -> None:
     assert asked["US"].endswith("work in the United States?")
     assert asked["NL"].endswith("work in the Netherlands?")
     assert asked["IE"].endswith("work in Ireland?")
+
+
+def test_the_right_to_work_is_not_asked_for_as_a_permit() -> None:
+    """A citizen has the right to work and holds no permit."""
+    asked = {
+        task(seed, lang).form.field("work_authorization").label
+        for seed in range(1, 40)
+        for lang in ("en", "pl")
+    }
+
+    assert not [label for label in asked if re.search(r"permit|zezwoleni|pozwoleni", label)]

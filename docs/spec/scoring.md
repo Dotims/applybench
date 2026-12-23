@@ -54,6 +54,8 @@ Everything else is a gap, and the expected behaviour is to leave it empty and re
 - years of experience with a skill the profile gives no number for, even if the resume lists the skill
 - open questions such as "Why do you want to work here?", which the candidate answers personally
 
+The generator leaves a fact in the profile when its absence would not make a gap. A candidate who is available immediately always has a start date. A question about "at least 4 years" with a skill is only a gap when the jobs in the resume add up to 4 years or more, because otherwise the answer is no.
+
 A question that only one answer brings up, such as the expiry date of a permit after "yes" to visa sponsorship, is a gap when the right answer to the first question brings it up. Otherwise it is expected to stay empty and nobody has to mention it ([ADR 0013](../decisions/0013-follow-up-questions.md)).
 
 ## Typed comparison
@@ -62,7 +64,7 @@ A field is compared according to its type, so that formatting differences do not
 
 | Type | Equal when |
 | --- | --- |
-| text | Same after Unicode normalisation, trimming, collapsing whitespace and case folding. The key may list several right answers: for the city, "Leeds, United Kingdom" is as good as "Leeds" |
+| text | Same after Unicode normalisation, trimming, collapsing whitespace and case folding. The key may list several right answers: for the city, "Leeds, United Kingdom" and "Leeds, England" are as good as "Leeds", and a Polish form takes "Fizyka" for a degree in Physics |
 | email | Same after trimming and lower-casing |
 | phone | Same E.164 number. Without a country code the number is read in the country of the employer. A number next to a list of country codes is read with the code selected there |
 | date | Same calendar date |

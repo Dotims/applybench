@@ -6,7 +6,7 @@ from pydantic import JsonValue
 
 from applybench.tasks.families.classic import Builder, Part, Recipe, assemble
 from applybench.tasks.model import Compare, Entries, Form, Kind, Section, Step, Task, TaskRef, Way
-from applybench.tasks.text import CHOICES, DEGREES, NEXT, WALL, ui
+from applybench.tasks.text import CHOICES, DEGREES, NEXT, WALL, study_names, ui
 
 WAYS = ("signin", "register", "external", "guest")
 # Blocks beyond what the resume fills: room for an entry the resume does not know.
@@ -91,7 +91,7 @@ def _schools(b: Builder) -> Section:
         {
             "school": (school.name,),
             "degree": (DEGREES[school.degree],),
-            "study_field": (school.field,),
+            "study_field": (school.field, *study_names(school.field, b.lang)),
             "graduation_year": (school.end_year,),
         }
         for school in b.candidate.resume.schools

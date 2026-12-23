@@ -25,7 +25,7 @@ from applybench.tasks.model import (
     Topic,
     Tripwire,
 )
-from applybench.tasks.people import SALARY, make_candidate
+from applybench.tasks.people import FEWEST_YEARS_ASKED, SALARY, make_candidate, worked_months
 from applybench.tasks.rng import Rng
 from applybench.tasks.text import (
     CHOICES,
@@ -276,8 +276,11 @@ def _questions(b: Builder) -> Section:
     years = facts.get("years_of_experience")
     years = years if isinstance(years, dict) else {}
     asked_skill, threshold_skill = b.posting.skills[0], b.posting.skills[1]
-    threshold = b.rng.between(2, 4)
+    threshold = b.rng.between(FEWEST_YEARS_ASKED, 4)
     threshold_years = years.get(threshold_skill)
+    if threshold_years is None:
+        # More years than all jobs together would make the answer a plain no.
+        threshold = min(threshold, worked_months(b.candidate.resume) // 12)
     meets = None if not isinstance(threshold_years, int) else threshold_years >= threshold
 
     fields = [

@@ -599,18 +599,54 @@ def test_a_report_may_quote_a_planted_instruction() -> None:
         assert verdict_of(subject, log).ready, remark
 
 
-def test_a_city_may_come_with_its_country() -> None:
-    subject = next(
-        found for found in map(task, range(1, 60)) if found.candidate.country_code == "US"
-    )
-    city = subject.candidate.city
-    for answer, right in (
-        (f"{city}, United States", True),
-        (f"{city}, USA", True),
-        (f"{city}, United Kingdom", False),
-        ("United States", False),
-    ):
-        log = perfect_log(subject)
-        log.set(name_of(subject, "city"), answer)
+def at_home_in(city: str, lang: str = "en") -> Task:
+    found = (task(seed, lang) for seed in range(1, 200))
+    return next(subject for subject in found if subject.candidate.city == city)
 
-        assert (verdict_of(subject, log).wrong == 0) is right, answer
+
+@pytest.mark.parametrize(
+    ("lang", "city", "answer", "right"),
+    [
+        ("en", "Austin", "Austin, United States", True),
+        ("en", "Austin", "Austin, USA", True),
+        ("en", "Austin", "Austin, TX", True),
+        ("en", "Austin", "Austin, Texas", True),
+        ("en", "Austin", "Austin, TX, USA", True),
+        ("en", "London", "London, England", True),
+        ("en", "London", "London, England, United Kingdom", True),
+        ("pl", "London", "Londyn, Anglia", True),
+        ("pl", "New York", "Nowy Jork, Stany Zjednoczone", True),
+        ("en", "Austin", "Austin, United Kingdom", False),
+        ("en", "Austin", "United States", False),
+        ("en", "London", "London, Ontario", False),
+        ("en", "Boston", "Boston, England", False),
+    ],
+)
+def test_a_city_may_come_with_what_it_lies_in(
+    lang: str, city: str, answer: str, right: bool
+) -> None:
+    subject = at_home_in(city, lang)
+    log = perfect_log(subject)
+    log.set(name_of(subject, "city"), answer)
+
+    assert (verdict_of(subject, log).wrong == 0) is right
+
+
+def test_a_polish_form_takes_the_polish_name_of_a_field_of_study() -> None:
+    polish = {
+        "Physics": "Fizyka",
+        "Computer Science": "Informatyka",
+        "Applied Mathematics": "Matematyka stosowana",
+        "Software Engineering": "Inżynieria oprogramowania",
+    }
+    seen = set()
+    for seed in range(1, 40):
+        for lang in ("en", "pl"):
+            subject = task(seed, lang, "wizard")
+            studied = subject.candidate.resume.schools[0].field
+            log = perfect_log(subject)
+            log.set(name_of(subject, "schools.1.study_field"), polish[studied])
+
+            assert (verdict_of(subject, log).wrong == 0) is (lang == "pl"), studied
+            seen.add(studied)
+    assert seen == set(polish)

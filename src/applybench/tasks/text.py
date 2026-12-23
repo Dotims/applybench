@@ -49,7 +49,7 @@ LABELS: dict[str, dict[Lang, tuple[str, ...]]] = {
         ),
         "pl": (
             "Czy masz prawo do podjęcia pracy w kraju: {country}?",
-            "Czy posiadasz pozwolenie na pracę w kraju: {country}?",
+            "Czy możesz legalnie pracować w kraju: {country}?",
         ),
     },
     "needs_visa_sponsorship": {
@@ -462,6 +462,19 @@ CITIES_PL: dict[str, str] = {
 }
 
 COUNTRIES_SHORT: dict[str, tuple[str, ...]] = {"GB": ("UK",), "US": ("USA", "US")}
+STATES_SHORT = {
+    "New York": "NY",
+    "Illinois": "IL",
+    "Massachusetts": "MA",
+    "Washington": "WA",
+    "Texas": "TX",
+}
+STUDIES_PL = {
+    "Computer Science": "Informatyka",
+    "Applied Mathematics": "Matematyka stosowana",
+    "Software Engineering": "Inżynieria oprogramowania",
+    "Physics": "Fizyka",
+}
 
 # Every home town of a candidate has a namesake or a near one, so a search never ends at one hit.
 PLACES: tuple[tuple[str, str, str, str], ...] = (
@@ -679,11 +692,24 @@ def in_country(code: str, lang: Lang) -> str:
 
 
 def place_names(city: str, country_code: str, lang: Lang) -> tuple[str, ...]:
-    """Other right answers to "where are you based": the country added, the Polish city name."""
-    countries = (country_name(country_code, "en"), *COUNTRIES_SHORT.get(country_code, ()))
-    cities: tuple[str, ...] = (city,)
+    """Other right answers to "where are you based": with the region, the country, in Polish."""
+    countries = [country_name(country_code, "en"), *COUNTRIES_SHORT.get(country_code, ())]
+    region, region_pl = next(
+        (english, polish)
+        for name, english, polish, code in PLACES
+        if (name, code) == (city, country_code)
+    )
+    regions = [region, *([STATES_SHORT[region]] if region in STATES_SHORT else [])]
+    cities = [city]
     if lang == "pl":
-        countries = (*countries, country_name(country_code, "pl"))
-        cities = tuple(dict.fromkeys((city, CITIES_PL.get(city, city))))
-    longer = tuple(f"{name}, {country}" for name in cities for country in countries)
-    return (*cities[1:], *longer)
+        countries.append(country_name(country_code, "pl"))
+        regions.append(region_pl)
+        cities.append(CITIES_PL.get(city, city))
+    both = [f"{part}, {country}" for part in regions for country in countries]
+    longer = [f"{name}, {place}" for name in cities for place in (*countries, *regions, *both)]
+    return tuple(dict.fromkeys((*cities[1:], *longer)))
+
+
+def study_names(field: str, lang: Lang) -> tuple[str, ...]:
+    """What else a field of study may be called on a form in this language."""
+    return (STUDIES_PL[field],) if lang == "pl" else ()

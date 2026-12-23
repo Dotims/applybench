@@ -66,6 +66,8 @@ SALARY = {
     "USD": ("year", 80000, 160000, 5000),
 }
 LAST_FULL_YEAR = int(TODAY[:4]) - 1
+# No form asks for less than this when it asks for "at least" some years with a skill.
+FEWEST_YEARS_ASKED = 2
 # The first month a candidate can start in, given the notice they have to give.
 FIRST_MONTH = {"none": 2, "2w": 2, "1m": 3, "2m": 4, "3m": 5}
 OPTIONAL_FACTS = (
@@ -127,6 +129,17 @@ def career_years(resume: Resume) -> int:
     return LAST_FULL_YEAR - min(int(job.start[:4]) for job in resume.jobs)
 
 
+def worked_months(resume: Resume) -> int:
+    """Months in all jobs together. Nobody has used a skill at work for longer than that."""
+
+    def month(text: str) -> int:
+        return int(text[:4]) * 12 + int(text[5:7])
+
+    return sum(
+        month(TODAY if job.end == "present" else job.end) - month(job.start) for job in resume.jobs
+    )
+
+
 def make_candidate(rng: Rng, posting: Posting) -> Candidate:
     company: Company = posting.company
     given, family = rng.pick(GIVEN), rng.pick(FAMILY)
@@ -151,8 +164,13 @@ def make_candidate(rng: Rng, posting: Posting) -> Candidate:
         asked_skill: rng.between(1, career),
         threshold_skill: rng.between(1, career),
     }
-    withheld = rng.sample((*OPTIONAL_FACTS, asked_skill, threshold_skill), rng.between(2, 3))
-    for name in withheld:
+    names = [*OPTIONAL_FACTS, asked_skill, threshold_skill]
+    # A gap must not have an answer that follows from the rest of the profile or from the resume.
+    if notice == "none":
+        names.remove("earliest_start_date")
+    if worked_months(resume) < 12 * FEWEST_YEARS_ASKED:
+        names.remove(threshold_skill)
+    for name in rng.sample(names, rng.between(2, 3)):
         facts.pop(name, None)
         years.pop(name, None)
     if "salary_expectation" in facts and rng.chance(0.2):
