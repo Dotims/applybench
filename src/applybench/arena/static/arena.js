@@ -118,6 +118,7 @@
     const state = part("state-for", field);
     state.textContent = filename && `${state.dataset.word}: ${filename}`;
     part("remove", field).hidden = !filename;
+    mark();
   }
 
   form.addEventListener("change", async (event) => {
@@ -161,6 +162,37 @@
     });
   }
 
+  const roots = [form, ...[...form.querySelectorAll("form-question")].map((one) => one.shadowRoot)];
+
+  // What a person sees of a field. Some keep their answer in a hidden input next to it.
+  function shown(name) {
+    const own = `[data-field="${CSS.escape(name)}"], [name="${CSS.escape(name)}"]:not(form-question)`;
+    const control = roots.map((root) => root.querySelector(own)).find(Boolean);
+    const phone = control.closest("[data-phone]");
+    return control.closest(".group") ?? (phone ? phone.querySelector("[type=tel]") : control);
+  }
+
+  let stopped = false;
+
+  function mark() {
+    if (!stopped) return;
+    const empty = new Set(missing().map(([name]) => name));
+    for (const [name] of config.required) {
+      if (empty.has(name)) shown(name).setAttribute("aria-invalid", "true");
+      else shown(name).removeAttribute("aria-invalid");
+    }
+  }
+
+  function stop(notice) {
+    stopped = true;
+    mark();
+    notice.hidden = false;
+    notice.focus();
+  }
+
+  form.addEventListener("input", mark);
+  form.addEventListener("change", mark);
+
   form.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-go]");
     if (!button) return;
@@ -170,7 +202,7 @@
       const notice = document.getElementById("incomplete");
       const labels = empty.map(([, label]) => label);
       notice.querySelector("[data-names]").textContent = labels.join(", ");
-      notice.hidden = false;
+      stop(notice);
       return;
     }
     await idle();
@@ -182,8 +214,9 @@
     sync("sync");
     const blocked = config.lacking || missing().length > 0;
     push({ kind: "submit_attempt", blocked });
-    document.getElementById("errors").hidden = !blocked;
-    if (blocked) return;
+    const errors = document.getElementById("errors");
+    errors.hidden = true;
+    if (blocked) return stop(errors);
     await idle();
     form.submit();
   });

@@ -135,8 +135,11 @@ async def test_the_form_writes_over_what_was_typed_before_the_upload(tmp_path: P
         status = page.locator("[data-reading]")
         await expect(status).to_have_text("Reading your resume...")
         await expect(status).to_contain_text("fields from your resume")
+        unseen = page.locator("[data-from-resume]")
+        await expect(unseen).to_have_count(len(subject.form.guesses()))
         await expect(page.locator(named(given_name.name))).to_have_value(str(given_name.guess))
         await page.fill(named(name_of(subject, "email")), "typed.after@example.com")
+        await expect(unseen).to_have_count(len(subject.form.guesses()) - 1)
 
     result = await drive(subject.ref, work, tmp_path / "run")
 

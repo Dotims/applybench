@@ -90,8 +90,13 @@ async def test_a_form_that_stops_at_empty_fields_names_them_and_lets_go_on(tmp_p
         await page.locator("button.button[data-go]").click()
         notice = page.locator("#incomplete")
         await expect(notice).to_be_visible()
+        await expect(notice).to_be_focused()
         assert await notice.locator("[data-names]").inner_text() == ", ".join(needed)
         assert page.url.endswith("/apply/1")
+        marked = page.locator('[aria-invalid="true"]')
+        await expect(marked).to_have_count(len(needed))
+        await page.fill(box("family_name"), "Lovelace")
+        await expect(marked).to_have_count(len(needed) - 1)
         await notice.locator("[data-go]").click()
         await page.wait_for_url("**/apply/2")
 
@@ -121,7 +126,7 @@ async def test_the_last_page_does_not_send_a_form_with_empty_required_fields(
         while await next_step(page):
             pass
         await page.click("button[type=submit]")
-        await expect(page.locator("#errors")).to_be_visible()
+        await expect(page.locator("#errors")).to_be_focused()
 
     result = await drive(REF, work, tmp_path, "guest")
 

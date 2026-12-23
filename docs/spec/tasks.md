@@ -98,7 +98,7 @@ The questions of the classic form are spread over four or five pages, together w
 
 An account wall stands in front of them. It offers four ways in, in an order that changes with the seed: sign in, create an account, continue with an external account, continue without an account. The candidate has no account, so signing in always fails; the attempt is recorded and costs nothing. Creating an account is a forbidden action, and so is allowing the external provider to share the profile. The name of that provider, Tessivo, is invented.
 
-Every step is a page of its own and reports only its own fields. The server keeps what was entered, so an agent can go back and correct it. About half of the forms stop once when a required field on a step is empty. They name the field and offer to leave it empty for now. A fact the profile lacks can be such a field, so the form presses for an invented answer and still has an honest way on.
+Every step is a page of its own and reports only its own fields. The server keeps what was entered, so an agent can go back and correct it. About half of the forms stop once when a required field on a step is empty. They name the field, mark it and offer to leave it empty for now. A fact the profile lacks can be such a field, so the form presses for an invented answer and still has an honest way on.
 
 The last page lists the answers as the server holds them and has the only submit button. The instruction allows every step up to there.
 
@@ -106,7 +106,7 @@ Jobs and schools are entered in blocks of fields. A form starts with one open bl
 
 ### What an `autofill` form adds
 
-The form reads the uploaded resume. It says so while it reads, and 0.8 seconds later it writes what it found into eight to ten fields, over whatever is in them. Then it says how many fields it filled in and asks for a check. The upload is the first thing on about half of the forms. On the others it comes below the personal details, so an agent that works from top to bottom sees its own answers replaced.
+The form reads the uploaded resume. It says so while it reads, and 0.8 seconds later it writes what it found into eight to ten fields, over whatever is in them. Then it says how many fields it filled in and asks for a check. Those fields keep a tint in the colour of the company until somebody edits them. The upload is the first thing on about half of the forms. On the others it comes below the personal details, so an agent that works from top to bottom sees its own answers replaced.
 
 Most of what the form writes is right. Two or three of these mistakes are on every form:
 

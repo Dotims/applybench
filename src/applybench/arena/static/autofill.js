@@ -2,8 +2,8 @@
 (() => {
   const form = document.getElementById("application");
   const status = document.querySelector("[data-reading]");
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const TINT = "color-mix(in srgb, var(--accent) 24%, var(--bg))";
+  // The colour says that nobody has looked at this answer yet.
+  const looked = (event) => delete event.target.dataset.fromResume;
 
   form.addEventListener("arena:uploaded", async (event) => {
     if (event.detail !== status.dataset.field) return;
@@ -16,7 +16,9 @@
     for (const [name, value] of read) {
       const control = form.elements[name];
       control.value = value;
-      if (!still) control.animate([{ backgroundColor: TINT }, {}], { duration: 1200, easing: "ease-out" });
+      control.dataset.fromResume = "";
+      // Leaving a field that was typed in before the upload fires a late "change".
+      control.addEventListener("input", looked, { once: true });
     }
     window.dispatchEvent(new Event("arena:filled"));
     status.textContent = status.dataset.done.replace("{n}", read.length);

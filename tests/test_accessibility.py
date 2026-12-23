@@ -271,6 +271,66 @@ async def test_a_pressed_button_stands_out_from_the_others(visit: Open, scheme: 
     assert contrast(pressed, other) >= 3
 
 
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize("family", ["classic", "combobox", "components"])
+async def test_a_refused_form_marks_every_empty_required_field(
+    visit: Open, family: str, scheme: str
+) -> None:
+    page = await visit(family, scheme, seed=WHOLE)
+    # The buttons were pressed when the page was opened, and some brought up a question.
+    fields = task(WHOLE, "en", family).form.fields()
+    pressed = {field.key for field in fields if field.kind == "buttons"}
+    needed = [
+        field.name
+        for field in fields
+        if field.required
+        and field.key not in pressed
+        and (not field.after or field.after[0] in pressed)
+    ]
+    await page.click("button[type=submit]")
+    marked = page.locator('[aria-invalid="true"]')
+    edge = await colour(page, 'input[aria-invalid="true"]', "borderTopColor")
+    inside = await fill(page, 'input[aria-invalid="true"]')
+
+    assert await marked.count() == len(needed)
+    assert contrast(edge, inside) >= 3
+    assert await problems(page) == []
+
+
+# The width that is left in the list next to each country and its code.
+SPARE = """(select) => {
+  const style = getComputedStyle(select);
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const inside = select.clientWidth - padding - 16;
+  return Math.min(...[...select.options].map((one) => inside - pen.measureText(one.text).width));
+}"""
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+async def test_a_country_code_is_shown_in_full(visit: Open, width: int) -> None:
+    page = await visit("components", "light", seed=WHOLE, width=width)
+    spare = await page.locator(".phone select").evaluate(SPARE)
+    await page.context.close()
+
+    assert spare >= 0
+
+
+async def test_an_uploaded_file_is_not_called_missing_as_well(visit: Open) -> None:
+    page = await visit("classic", "light")
+    upload = page.locator("input[type=file]").first
+    await upload.set_input_files(
+        {"name": "cv.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4"}
+    )
+    await page.locator(".file-state:not(:empty)").wait_for()
+    own_text = await colour(page, "input[type=file]", "fontSize")
+    button = await colour(page, "input[type=file]", "fontSize", "::file-selector-button")
+    await page.context.close()
+
+    assert (own_text, button) == ("0px", "15px")
+
+
 async def test_a_whole_option_row_can_be_tapped_on_a_phone(visit: Open) -> None:
     page = await visit("classic", "light", width=390)
     rows = page.locator("label.choice, .check label")

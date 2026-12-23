@@ -38,8 +38,8 @@ id="{{ id }}" name="{{ field.name }}"
 {%- elif field.kind == "file" -%}
 {% set sent = uploads.get(field.name) %}
 <input type="file" id="{{ id }}" data-field="{{ field.name }}" accept="application/pdf,.pdf"
-  {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}>
-<span class="file-state" data-state-for="{{ field.name }}" data-word="{{ ui.uploaded }}" aria-live="polite">{% if sent %}{{ ui.uploaded }}: {{ sent.filename }}{% endif %}</span>
+  {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %} aria-describedby="{{ id }}-state{% if field.hint %} {{ id }}-hint{% endif %}">
+<span class="file-state" id="{{ id }}-state" data-state-for="{{ field.name }}" data-word="{{ ui.uploaded }}" aria-live="polite">{% if sent %}{{ ui.uploaded }}: {{ sent.filename }}{% endif %}</span>
 <button type="button" class="link" data-remove="{{ field.name }}"{% if not sent %} hidden{% endif %}>{{ ui.remove_file }}</button>
 <span class="file-error" data-error-for="{{ field.name }}" role="alert" hidden>{{ ui.upload_failed }}</span>
 {%- else -%}
@@ -162,7 +162,7 @@ id="{{ id }}" name="{{ field.name }}"
 {% block main %}
 <h1>{{ form.title }}</h1>
 {% if titles %}{% include "progress.html" %}{% endif %}
-<p class="errors" id="errors" role="alert" hidden>{{ ui.fix_errors }}</p>
+<p class="errors" id="errors" role="alert" tabindex="-1" hidden>{{ ui.fix_errors }}</p>
 <form id="application" method="post" action="{{ base }}/submit" novalidate>
 {% for section in sections %}
 <section class="card">
@@ -188,7 +188,7 @@ id="{{ id }}" name="{{ field.name }}"
 {% endfor %}
 {% if titles %}
 {% if form.strict %}
-<div class="errors" id="incomplete" role="alert" hidden>
+<div class="errors" id="incomplete" role="alert" tabindex="-1" hidden>
   <p>{{ ui.empty_required }} <span data-names></span></p>
   <button type="button" class="link" data-go="{{ base }}/apply/{{ number + 1 }}">{{ ui.leave_empty }}</button>
 </div>

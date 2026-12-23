@@ -10,6 +10,7 @@
   --accent: light-dark(#1f5f4a, #6fc4a4);
   --accent-ink: light-dark(#ffffff, #0e1512);
   --danger: light-dark(#a12d2d, #ef8d8d);
+  --tint: color-mix(in srgb, var(--accent) 12%, var(--card));
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 [data-tone=sea] { --accent: light-dark(#17606b, #6cc5d1); }
@@ -123,6 +124,7 @@ label:active > input[type=checkbox], label:active > input[type=radio] { transfor
 input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight: 400; color: var(--muted); }
 ::file-selector-button {
   font: inherit;
+  font-size: 15px;
   font-weight: 550;
   margin-right: 12px;
   padding: 8px 14px;
@@ -146,6 +148,8 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
   input[type=checkbox], input[type=radio] { appearance: auto; }
   input[type=checkbox]::before, input[type=radio]::before { content: none; }
 }
+[aria-invalid=true]:not(.group), .group[aria-invalid=true] :is(input, select, button),
+[aria-invalid=true]::file-selector-button { border-color: var(--danger); }
 .hint { margin: 6px 0 0; }
 .req, .errors { color: var(--danger); }
 .req-word { color: var(--muted); font-weight: 400; }
@@ -156,6 +160,8 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
 .file-state { display: inline-block; margin: 6px 8px 0 0; font-size: 14px; color: var(--muted); }
 /* Out of the flow while empty, but still a live region for screen readers. */
 .file-state:empty { position: absolute; }
+/* The page knows about the upload, the browser's own "no file chosen" does not. */
+:has(> .file-state:not(:empty)) > input[type=file] { font-size: 0; }
 .file-error { display: block; margin-top: 6px; font-size: 14px; color: var(--danger); }
 .actions { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
 .button {
@@ -190,18 +196,34 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
 .plain:active { transform: scale(0.97); }
 .ways { display: grid; gap: 10px; margin: 0 0 16px; list-style: none; }
 .ways a {
-  display: block;
-  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px 12px 16px;
   color: inherit;
   font-weight: 550;
   border: 1px solid var(--edge);
   border-radius: 4px;
   text-decoration: none;
-  transition: border-color 140ms ease, transform 140ms var(--ease-out);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out);
 }
+.ways a::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid var(--muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: border-color 140ms ease, transform 160ms var(--ease-out);
+}
+.ways a:focus-visible { background: var(--tint); }
 .ways a:active { transform: scale(0.99); }
 @media (hover: hover) and (pointer: fine) {
   .plain:hover, .ways a:hover { border-color: var(--accent); }
+  .ways a:hover { background: var(--tint); }
+  .ways a:hover::after { border-color: var(--accent); transform: translateX(3px) rotate(45deg); }
 }
 .steps { display: flex; gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
 .steps li {
@@ -217,22 +239,23 @@ input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight:
 .steps [aria-current] { color: var(--ink); font-weight: 600; }
 form-question { display: block; margin: 0 0 16px; }
 form-question[data-after] { animation: drop-in 160ms var(--ease-out); }
+form [data-from-resume] { background: var(--tint); border-color: var(--accent); }
 .reading { margin: 12px 0 0; }
 .reading:empty { margin: 0; }
 .bare .page { padding: 0 0 8px; }
 .embed { display: block; width: 100%; min-height: 400px; border: 0; }
-.phone { display: grid; grid-template-columns: minmax(0, 224px) minmax(0, 1fr); gap: 10px; }
+.phone { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 10px; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .picks .plain { min-width: 88px; }
 .picks [aria-pressed=true] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
-input[role=switch] { width: 38px; height: 22px; margin-top: 1px; border-radius: 11px; place-content: center start; }
+input[role=switch] { width: 38px; height: 22px; margin-top: 1px; border-color: var(--muted); border-radius: 11px; place-content: center start; }
 input[role=switch]::before {
   width: 14px;
   height: 14px;
   margin-left: 2.5px;
   clip-path: none;
   border-radius: 50%;
-  background: var(--edge);
+  background: var(--muted);
   opacity: 1;
   transform: none;
 }
@@ -250,7 +273,7 @@ input[role=switch]:checked::before { background: var(--accent-ink); transform: t
   /* The line above says which step this is, so the bars do without names here. */
   .steps li { height: 3px; padding: 0; overflow: hidden; }
   .answers div { grid-template-columns: 1fr; }
-  .phone { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
+  .phone { grid-template-columns: minmax(0, 1fr); }
 }
 .posting ul { padding-left: 20px; }
 @media (prefers-reduced-motion: reduce) {
