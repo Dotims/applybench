@@ -29,13 +29,14 @@
     );
   };
   const typeOf = (el) => {
+    if (el.getAttribute("role") === "combobox") return "combobox";
     if (el.tagName === "SELECT") return "select";
     return el.tagName === "TEXTAREA" ? "textarea" : el.type;
   };
   const seen = new Map();
   for (const el of document.querySelectorAll("form input, form select, form textarea")) {
     const name = el.name || el.dataset.field;
-    if (!name) continue;
+    if (!name || el.type === "hidden") continue;
     const visible = isVisible(el);
     if (el.type === "radio") {
       if (!seen.has(name)) {

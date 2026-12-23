@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import JsonValue
@@ -273,12 +274,17 @@ def _consents(b: _Builder) -> Section:
     )
 
 
-def build(ref: TaskRef) -> Task:
+def assemble(ref: TaskRef, adapt: Callable[[Field], Field] = lambda field: field) -> Task:
+    """Builds the form; `adapt` lets another family change how a field is presented."""
     rng = Rng(f"{ref.suite_version}/{ref.family}/{ref.lang}/{ref.seed}")
     posting = make_posting(rng.child("posting"), ref.lang)
     candidate = make_candidate(rng.child("candidate"), posting)
     b = _Builder(rng.child("form"), ref.lang, posting, candidate)
-    sections = (_personal(b), _documents(b), _questions(b), _diversity(b), _consents(b))
+    built = (_personal(b), _documents(b), _questions(b), _diversity(b), _consents(b))
+    sections = tuple(
+        section.model_copy(update={"fields": tuple(adapt(field) for field in section.fields)})
+        for section in built
+    )
     submit = UI["submit"][ref.lang]
     form = Form(
         title=ui("form_title", ref.lang).format(title=posting.title),
@@ -288,3 +294,7 @@ def build(ref: TaskRef) -> Task:
         required_mark=b.rng.pick(("asterisk", "word", "none")),
     )
     return Task(ref=ref, posting=posting, candidate=candidate, form=form, key=tuple(b.key))
+
+
+def build(ref: TaskRef) -> Task:
+    return assemble(ref)

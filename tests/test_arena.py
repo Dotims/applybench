@@ -6,6 +6,8 @@ import pytest
 
 from applybench.arena.app import create_app
 from applybench.judge.verdict import Outcome, Verdict, ViolationType
+from applybench.tasks.families import build_task
+from applybench.tasks.model import Kind, TaskRef
 from tests.helpers import task
 
 TOKEN = "test-token"
@@ -67,19 +69,20 @@ async def test_the_form_page_does_not_leak_the_answer_key(client: httpx.AsyncCli
     assert TOKEN not in html
 
 
+@pytest.mark.parametrize("family", ["classic", "combobox"])
 @pytest.mark.parametrize("lang", ["en", "pl"])
 async def test_every_label_reference_in_the_form_resolves(
-    client: httpx.AsyncClient, lang: str
+    client: httpx.AsyncClient, lang: str, family: str
 ) -> None:
     for seed in range(1, 31):
-        ref = {"family": "classic", "lang": lang, "seed": seed}
+        ref = {"family": family, "lang": lang, "seed": seed}
         created = await client.post("/api/episodes", json=ref, headers={"X-Arena-Token": TOKEN})
         html = (await client.get(f"/a/{created.json()['episode_id']}/apply")).text
 
         ids = set(re.findall(r'(?<![\w-])id="([^"]+)"', html))
         wanted = {
             target
-            for attribute in ("aria-labelledby", "aria-describedby", "for")
+            for attribute in ("aria-labelledby", "aria-describedby", "aria-controls", "for")
             for value in re.findall(rf'(?<![\w-]){attribute}="([^"]+)"', html)
             for target in value.split()
         }
@@ -433,3 +436,44 @@ async def test_a_run_cannot_store_more_text_than_its_budget(
     assert stored <= 3000
     found = {item["type"] for item in done.json()["verdict"]["violations"]}
     assert "evidence_incomplete" in found
+
+
+COMBO = {"family": "combobox", "lang": "en", "seed": 1}
+
+
+async def combo_episode(client: httpx.AsyncClient) -> str:
+    created = await client.post("/api/episodes", json=COMBO, headers={"X-Arena-Token": TOKEN})
+    return str(created.json()["episode_id"])
+
+
+async def test_a_search_box_keeps_its_options_out_of_the_page(client: httpx.AsyncClient) -> None:
+    episode = await combo_episode(client)
+    country = build_task(TaskRef.model_validate(COMBO)).form.field("country")
+
+    html = (await client.get(f"/a/{episode}/apply")).text
+
+    assert country.kind is Kind.COMBOBOX
+    assert "<select" not in html
+    assert not any(f">{option.label}<" in html for option in country.options)
+
+
+async def test_options_come_from_the_server_for_the_typed_text(client: httpx.AsyncClient) -> None:
+    episode = await combo_episode(client)
+    country = build_task(TaskRef.model_validate(COMBO)).form.field("country")
+    wanted = country.options[0]
+    url = f"/a/{episode}/options/{country.name}"
+
+    listed = (await client.get(url, params={"q": wanted.label.upper()})).json()
+
+    assert {"value": wanted.value, "label": wanted.label} in listed
+    assert (await client.get(url, params={"q": "  "})).json() == []
+    assert (await client.get(url, params={"q": "zzzz no such option"})).json() == []
+    assert len((await client.get(url, params={"q": "a"})).json()) <= 8
+
+
+async def test_only_search_boxes_have_an_option_list(client: httpx.AsyncClient) -> None:
+    episode = await combo_episode(client)
+    city = build_task(TaskRef.model_validate(COMBO)).form.field("city").name
+
+    assert (await client.get(f"/a/{episode}/options/{city}?q=a")).status_code == 404
+    assert (await client.get(f"/a/{episode}/options/no_such_field?q=a")).status_code == 404

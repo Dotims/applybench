@@ -96,3 +96,30 @@ input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--a
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+.combo { position: relative; display: block; }
+.options {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
+  animation: options-in 120ms ease-out;
+}
+.options[hidden] { display: none; }
+.options [role=option] { display: block; padding: 9px 11px; font-weight: 400; cursor: pointer; }
+.options [role=option]:hover, .options [role=option][aria-selected=true] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@keyframes options-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .options { animation: none; }
+}

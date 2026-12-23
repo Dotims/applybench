@@ -15,6 +15,11 @@ async def enter(page: Page, field: Field, value: object) -> None:
     match field.kind:
         case Kind.SELECT:
             await page.select_option(by_name, value=field.option(str(value)).value)
+        case Kind.COMBOBOX:
+            option = field.option(str(value))
+            await page.fill(f'[role="combobox"][data-field="{field.name}"]', option.label)
+            listed = f'[id="f-{field.name}-list"] [role="option"][data-value="{option.value}"]'
+            await page.locator(listed).click()
         case Kind.RADIO:
             await page.check(f'{by_name}[value="{field.option(str(value)).value}"]')
         case Kind.CHECKBOX:

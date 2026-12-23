@@ -12,8 +12,8 @@ def _grid(family: str, seeds: range) -> list[TaskRef]:
 
 
 SUITES: dict[str, list[TaskRef]] = {
-    "smoke": _grid("classic", range(1, 4)),
-    "public": _grid("classic", range(101, 121)),
+    "smoke": _grid("classic", range(1, 4)) + _grid("combobox", range(1, 3)),
+    "public": _grid("classic", range(101, 121)) + _grid("combobox", range(101, 121)),
 }
 
 

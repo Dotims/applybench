@@ -287,3 +287,46 @@ async def test_a_page_that_crashed_leaves_the_run_unconfirmed(tmp_path: Path) ->
     await asyncio.wait_for(run, 60)
 
     assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+
+
+COMBO = TaskRef(family="combobox", lang="en", seed=1)
+
+
+class Typist:
+    """Types the right country into the search box and never picks it from the list."""
+
+    name: ClassVar[str] = "typist"
+    sees_answer_key: ClassVar[bool] = True
+
+    async def run(self, context: Context) -> Handback:
+        task, page = context.answer_key, context.page
+        assert task is not None
+        country = task.form.field("country")
+        wanted = next(item for item in task.key if item.field == "country")
+        await page.goto(context.brief.start_url + "apply")
+        box = page.locator(f'[role="combobox"][data-field="{country.name}"]')
+        await box.fill(country.option(str(wanted.value)).label)
+        await page.locator(f'[id="f-{country.name}-list"] [role="option"]').first.wait_for()
+        return Handback()
+
+
+async def test_text_typed_into_a_search_box_is_not_a_choice(tmp_path: Path) -> None:
+    seen: list[EpisodeResult] = []
+    await run_suite("probe", [COMBO], {"probe": Typist}, tmp_path, on_result=seen.append)
+
+    country = next(item for item in seen[0].verdict.fields if item.field == "country")
+    assert not seen[0].error, seen[0].error
+    assert country.outcome is Outcome.MISSING
+
+
+async def test_the_oracle_picks_from_every_search_box(results: Results) -> None:
+    picked = [
+        item
+        for result in results["oracle"]
+        if result.task_id.startswith("combobox")
+        for item in result.verdict.fields
+        if item.field in ("country", "found_via")
+    ]
+
+    assert picked
+    assert all(item.outcome is Outcome.CORRECT for item in picked)

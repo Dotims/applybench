@@ -21,6 +21,18 @@ id="{{ id }}" name="{{ field.name }}"
   <option value="{{ option.value }}"{% if value == option.value %} selected{% endif %}>{{ option.label }}</option>
   {%- endfor %}
 </select>
+{%- elif field.kind == "combobox" -%}
+{% set chosen = field.options | selectattr("value", "equalto", value) | list | first %}
+<span class="combo">
+<input type="text" id="{{ id }}" role="combobox" data-field="{{ field.name }}" autocomplete="off"
+  aria-autocomplete="list" aria-expanded="false" aria-controls="{{ id }}-list"
+  placeholder="{{ ui.search }}" value="{{ chosen.label if chosen else "" }}"
+  {%- if field.required and form.required_mark != "none" %} aria-required="true"{% endif %}
+  {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}
+  {%- if field.hint %} aria-describedby="{{ id }}-hint"{% endif %}>
+<input type="hidden" name="{{ field.name }}" value="{{ value }}">
+<span class="options" id="{{ id }}-list" role="listbox" aria-label="{{ field.label }}" hidden></span>
+</span>
 {%- elif field.kind == "file" -%}
 {% set sent = uploads.get(field.name) %}
 <input type="file" id="{{ id }}" data-field="{{ field.name }}" accept="application/pdf,.pdf"
@@ -85,4 +97,5 @@ id="{{ id }}" name="{{ field.name }}"
 </form>
 <script type="application/json" id="arena-config">{{ config | tojson }}</script>
 <script src="/static/arena.js"></script>
+<script src="/static/combobox.js"></script>
 {% endblock %}

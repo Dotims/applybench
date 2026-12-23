@@ -25,6 +25,7 @@ class Kind(StrEnum):
     DATE = "date"
     TEXTAREA = "textarea"
     SELECT = "select"
+    COMBOBOX = "combobox"
     RADIO = "radio"
     CHECKBOX = "checkbox"
     FILE = "file"

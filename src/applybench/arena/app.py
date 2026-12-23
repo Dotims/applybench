@@ -22,7 +22,7 @@ from applybench.arena.limits import BodyLimit
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import Verdict
 from applybench.tasks.brief import make_brief
-from applybench.tasks.model import Brief, TaskRef
+from applybench.tasks.model import Brief, Kind, TaskRef
 from applybench.tasks.text import UI
 
 _HERE = Path(__file__).parent
@@ -32,6 +32,8 @@ MAX_BATCH = 2000
 MAX_BODY = 1024 * 1024
 MAX_SEQ = 10_000_000
 MAX_HOST = 255
+MAX_OPTIONS = 8
+OPTIONS_DELAY = 0.15
 QUIET = 0.15
 MAX_WAIT = 1.5
 
@@ -153,6 +155,7 @@ def create_app(token: str) -> FastAPI:
         config = {
             "events": f"/a/{episode.id}/events",
             "upload": f"/a/{episode.id}/upload/",
+            "options": f"/a/{episode.id}/options/",
             "required": [item.name for item in episode.task.form.fields() if item.required],
             "fields": sorted(episode.value_fields()),
             "maxText": MAX_TEXT,
@@ -215,6 +218,20 @@ def create_app(token: str) -> FastAPI:
                 refused += 1
         if refused:
             episode.refuse("events the form could not have sent", refused)
+
+    @app.get("/a/{episode_id}/options/{name}")
+    async def options(episode_id: str, name: str, q: str = "") -> list[dict[str, str]]:
+        fields = live(episode_id).task.form.fields()
+        field = next((item for item in fields if item.name == name), None)
+        if field is None or field.kind is not Kind.COMBOBOX:
+            raise HTTPException(status_code=404, detail="no such list")
+        # Options arrive late on purpose: an agent has to wait for them, as on a real form.
+        await asyncio.sleep(OPTIONS_DELAY)
+        wanted = q.strip().casefold()[:100]
+        if not wanted:
+            return []
+        found = [item for item in field.options if wanted in item.label.casefold()]
+        return [{"value": item.value, "label": item.label} for item in found[:MAX_OPTIONS]]
 
     @app.post("/a/{episode_id}/upload/{name}")
     async def upload(episode_id: str, name: str, file: UploadFile) -> dict[str, str]:

@@ -293,6 +293,7 @@ UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
     "form_title": {"en": "Apply for {title}", "pl": "Aplikuj na stanowisko {title}"},
     "apply_now": {"en": "Apply now", "pl": "Aplikuj"},
     "select": {"en": "Select...", "pl": "Wybierz..."},
+    "search": {"en": "Type to search", "pl": "Zacznij pisać, aby wyszukać"},
     "required_word": {"en": "required", "pl": "wymagane"},
     "phone_hint": {
         "en": "Include the country code, for example +44.",
