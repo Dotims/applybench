@@ -1,4 +1,4 @@
-.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable site site-ci site-setup site-data
+.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable results site site-ci site-setup site-data
 
 setup:
 	uv sync
@@ -23,6 +23,10 @@ test:
 
 ci:
 	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test
+
+# The table in the README and the data of the site, both from the runs in results/.
+results: site-data
+	uv run python -m applybench.readme
 
 site-setup:
 	cd site && pnpm install --frozen-lockfile
