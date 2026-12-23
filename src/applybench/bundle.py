@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -43,6 +44,7 @@ class Bundle:
         if resume and self._plan.exists():
             self._compare(plan)
             return self._finished(jobs)
+        shutil.rmtree(self._out / "frames", ignore_errors=True)
         for folder in ("episodes", "traces"):
             (self._out / folder).mkdir(parents=True, exist_ok=True)
             # Files of another run in the same place would mix with the new ones.
@@ -83,6 +85,10 @@ class Bundle:
 
     def trace(self, job: Job) -> Path:
         return self._out / "traces" / f"{job.file_name}.jsonl"
+
+    def frames(self, job: Job) -> Path:
+        """The pictures that belong to a trace."""
+        return self._out / "frames" / job.file_name
 
     def keep(self, job: Job, result: EpisodeResult) -> None:
         """Writes the result in one step, so an interruption cannot leave half of it."""

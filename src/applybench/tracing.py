@@ -53,6 +53,10 @@ class RunTrace:
             },
         )
 
+    @property
+    def run(self) -> Span:
+        return self._run
+
     def running(self) -> AbstractContextManager[Span]:
         """Whatever is traced in here belongs to the run."""
         return use_span(self._run, record_exception=False, set_status_on_exception=False)
@@ -114,7 +118,11 @@ class RunTrace:
             about = {"applybench.field": labels.get(event.field, event.field)}
             self._run.add_event(
                 f"applybench.form.{event.kind}",
-                {**(about if event.field else {}), "applybench.value": _text(event.value)},
+                {
+                    **(about if event.field else {}),
+                    "applybench.value": _text(event.value),
+                    "applybench.via": str(event.detail.get("via", "")),
+                },
                 start + round(event.at * SECOND),
             )
         verdict = result.verdict

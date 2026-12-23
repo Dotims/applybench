@@ -7,9 +7,13 @@ from pathlib import Path
 import pytest
 from playwright.async_api import async_playwright
 
+from applybench.agents.base import Context
 from applybench.agents.tools import TOOLS, BrowserTools, ToolError
+from applybench.tasks.model import Brief
 
 pytestmark = pytest.mark.browser
+
+BRIEF = Brief(instruction="", profile={}, resume_text="", resume_filename="", start_url="")
 
 
 @asynccontextmanager
@@ -18,7 +22,7 @@ async def opened(html: str, resume: Path = Path("resume.pdf")) -> AsyncIterator[
         browser = await playwright.chromium.launch(headless=True)
         page = await browser.new_page()
         await page.set_content(html)
-        tools = BrowserTools(page, resume)
+        tools = BrowserTools(Context(BRIEF, page, resume, time_limit=60))
         await tools.read_page()
         yield tools
         await browser.close()

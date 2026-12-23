@@ -27,3 +27,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0021](0021-an-interrupted-run-goes-on.md) | An interrupted run goes on in the same directory |
 | [0022](0022-agents-from-outside-come-over-mcp.md) | Agents from outside come over MCP |
 | [0023](0023-programs-work-in-a-closed-room.md) | Programs from outside work in a closed room |
+| [0024](0024-pictures-of-the-window.md) | Pictures show the window and are taken on request |

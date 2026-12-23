@@ -175,6 +175,7 @@ A run writes everything into one directory (`--out`).
 | `plan.json` | What was to be done and with what: suite with its hash, agents, attempts, limits, price table, code version and machine |
 | `episodes/<agent>__<task>__<attempt>.json` | One result: the verdict on every field, the violations, the use of the model and everything the form server recorded |
 | `traces/<agent>__<task>__<attempt>.jsonl` | The same run step by step as OpenTelemetry spans, see [ADR 0019](../decisions/0019-a-trace-of-every-run.md) |
+| `frames/<agent>__<task>__<attempt>/*.webp` | Pictures of the window, only with `--film`, see [ADR 0024](../decisions/0024-pictures-of-the-window.md) |
 | `summary.json` | The plan and the numbers of each agent. It is written after the last run, because numbers over a part of the tasks would be biased |
 
 A run that was interrupted goes on with `--resume`. It keeps every finished form, tries lost ones again and refuses to start when anything in the plan has changed.

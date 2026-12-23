@@ -57,6 +57,7 @@ from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
 from applybench.agents.program import Program
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.bundle import Bundle, Job
+from applybench.camera import Camera
 from applybench.fingerprint import measure
 from applybench.gateway.access import Access, Models
 from applybench.gateway.prices import PriceTable, Usage, price_table
@@ -345,6 +346,7 @@ class Harness:
     models: Models
     time_limit: float
     bundle: Bundle
+    filmed: bool
 
     @asynccontextmanager
     async def browser(self, port: int | None) -> AsyncIterator[tuple[Browser, set[str]]]:
@@ -484,6 +486,9 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
             page = await context.new_page()
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
         traffic = Traffic(context)
+        camera = Camera(harness.bundle.frames(job), trace.run) if harness.filmed else None
+        if camera:
+            camera.watch(context)
         session = harness.models.session(
             job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
         )
@@ -497,13 +502,15 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
                 limit = harness.time_limit
                 given = Context(
                     episode.brief, page, resume_path, limit, answer_key=key, model=model,
-                    cdp_url=cdp_url, tracer=trace.tracer,
+                    cdp_url=cdp_url, tracer=trace.tracer, camera=camera,
                 )  # fmt: skip
                 with trace.running():
                     handback = _handed_back(await within(limit, agent.run(given), spent=clock))
             except Exception as failure:
                 error = _told(failure)
             seconds = clock()
+        if camera:
+            await camera.close()
         unconfirmed = await _flush(browser, traffic, look_again if port else None)
     if session and session.trouble:
         raise ModelTroubleError(session.trouble)
@@ -606,6 +613,7 @@ async def run_suite(
     resume: bool = False,
     pace: Callable[[int], Awaitable[None]] | None = None,
     channel: Literal["run", "mcp"] = "run",
+    filmed: bool = False,
 ) -> RunSummary:
     """Runs every agent on every task. With `resume` it goes on with what `out` already holds.
 
@@ -644,6 +652,7 @@ async def run_suite(
             open_network=any(
                 isinstance(agent, Program) and not agent.enclosed for agent in agents.values()
             ),
+            filmed=filmed,
             repeats=repeats,
             workers=crew_size,
             time_limit=time_limit,
@@ -678,7 +687,7 @@ async def run_suite(
 
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
             harness = Harness(
-                playwright, control, origin, Path(scratch), offered, time_limit, bundle
+                playwright, control, origin, Path(scratch), offered, time_limit, bundle, filmed
             )
             async with asyncio.TaskGroup() as crew:
                 for _ in range(crew_size):

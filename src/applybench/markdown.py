@@ -64,6 +64,7 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
         ("Time limit per form", f"{summary.time_limit:g} s"),
         ("Runs at the same time", str(summary.workers)),
         *([("Programs", "not cut off from the network and from files")] * summary.open_network),
+        *([("Pictures", "taken at every step, which adds to the times")] * summary.filmed),
     ]
 
 
@@ -159,6 +160,7 @@ def _command(summary: RunSummary) -> str:
             f"--agents {agents}" if agents else "",
             *(f"--program {shlex.quote(f'{name}={it}')}" for name, it in commands.items()),
             "--open-network" if summary.open_network else "",
+            "--film" if summary.filmed else "",
             f"--model {models}" if models else "",
             f"--repeats {summary.repeats} --workers {summary.workers}",
         ]

@@ -6,14 +6,14 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import date
-from pathlib import Path
 from typing import NamedTuple
 
-from opentelemetry.trace import NoOpTracer, Status, StatusCode, Tracer
+from opentelemetry.trace import Status, StatusCode
 from playwright.async_api import Error as BrowserError
-from playwright.async_api import Locator, Page
+from playwright.async_api import Locator
 from pydantic import JsonValue
 
+from applybench.agents.base import Context
 from applybench.agents.view import Control, Reader, View
 
 ACTION_TIMEOUT = 5000
@@ -119,11 +119,12 @@ def difference(before: View, after: View) -> str:
 class BrowserTools:
     """One page, driven by the numbers that its last reading gave to the elements."""
 
-    def __init__(self, page: Page, resume: Path, tracer: Tracer | None = None) -> None:
-        self.page = page
-        self._resume = resume
-        self._tracer = tracer or NoOpTracer()
-        self._reader = Reader(page)
+    def __init__(self, context: Context) -> None:
+        self.page = context.page
+        self._resume = context.resume_path
+        self._tracer = context.tracer
+        self._camera = context.camera
+        self._reader = Reader(context.page)
         self._view = View("", ())
 
     async def view(self) -> View:
@@ -204,12 +205,18 @@ class BrowserTools:
                     "applybench.why": why,
                 }
             )
+            if self._camera:
+                place = self._place(element) if element else None
+                span.set_attributes(await self._camera.aim(self.page, place))
             try:
                 answer = await self._call(name, arguments)
             except ToolError as failure:
                 span.set_attribute("error.type", "refused")
                 span.set_status(Status(StatusCode.ERROR, str(failure)))
                 raise
+            finally:
+                if self._camera:
+                    span.set_attributes(await self._camera.look(self.page))
             span.set_attribute("gen_ai.tool.call.result", answer)
             return answer
 
@@ -234,7 +241,10 @@ class BrowserTools:
             raise ToolError(f"there is no element {element} on this page. Read the page again.")
         if control.kind not in kinds:
             raise ToolError(f"element {element} is a {control.kind} and {otherwise}")
-        return control, self.page.locator(f"aria-ref={control.ref}")
+        return control, self._place(control)
+
+    def _place(self, control: Control) -> Locator:
+        return self.page.locator(f"aria-ref={control.ref}")
 
     async def _do(self, action: Callable[[], Awaitable[object]]) -> str:
         before = self._view

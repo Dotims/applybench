@@ -148,6 +148,8 @@ class Plan(BaseModel):
     programs: dict[str, str] = Field(default_factory=dict)
     # Whether they ran without a room of their own, so that they could leave unseen.
     open_network: bool = False
+    # Whether pictures were taken on the way. They add to the time of a run.
+    filmed: bool = False
     repeats: int
     workers: int
     # What an agent has for one form: seconds, calls to its model and dollars.

@@ -4,12 +4,34 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
+from applybench.camera import AFTER, BEFORE, BOX, CHANGED
+
 FORM = "applybench.form."
 OUTPUT = "applybench.output"
+# The page looks at all its fields every 250 ms, so a change can be reported this much later.
+LATE = 500_000_000
+# What a page reports in one go arrives within this time.
+TOGETHER = 100_000_000
+_NOTHING = frozenset({"", "false", "null"})
+# Recorded when the run is over, so no action is to blame for its time.
+_AT_THE_END = frozenset({"handoff", "offsite_request", "refused"})
+
+
+class Change(NamedTuple):
+    """Something the form server recorded."""
+
+    kind: str
+    field: str
+    value: str
+    # What made the page report it: an event, a look at all fields, its loading or the form itself.
+    via: str
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {f'{self.field} = ' if self.field else ''}{self.value}"
 
 
 @dataclass(frozen=True)
@@ -25,6 +47,12 @@ class Step:
     # What the run had cost by then.
     usd: float = 0.0
     tokens: int = 0
+    # What the form recorded because of this step.
+    changes: tuple[Change, ...] = ()
+    # Names of pictures: the window before and after the step, and where in it something was done.
+    before: str = ""
+    after: str = ""
+    box: tuple[float, ...] = ()
 
 
 class SpanEvent(NamedTuple):
@@ -110,8 +138,55 @@ def steps(spans: Sequence[Span]) -> list[Step]:
     chats = [span for span in spans if span.operation == "chat"]
     tools = [span for span in spans if span.operation == "execute_tool"]
     clock = Clock(run.start, chats)
-    found = [*_said(chats, clock), *_done(tools, clock), *_held(run, clock), *_wrote(run, clock)]
+    done, alone = _shared_out(tools, _changes(run))
+    found = [
+        *_said(chats, clock),
+        *(_did(span, changes, clock) for span, changes in done),
+        *_held(alone, run, clock),
+        *_wrote(run, clock),
+    ]
     return sorted(found, key=lambda step: step.at)
+
+
+type Timed = list[tuple[int, Change]]
+
+
+def _changes(run: Span) -> Timed:
+    """What the form recorded. A page that has just been loaded also reports its empty fields."""
+    found = [
+        (
+            event.at,
+            Change(
+                event.name.removeprefix(FORM),
+                event.attributes.get("applybench.field", ""),
+                event.attributes.get("applybench.value", ""),
+                event.attributes.get("applybench.via", ""),
+            ),
+        )
+        for event in run.events
+        if event.name.startswith(FORM)
+    ]
+    return [(at, it) for at, it in found if it.via != "load" or it.value not in _NOTHING]
+
+
+def _shared_out(
+    tools: Sequence[Span], changes: Timed
+) -> tuple[list[tuple[Span, tuple[Change, ...]]], Timed]:
+    """Gives each change to the action that was going on, and returns those without one."""
+    starts = [*(span.start for span in tools[1:]), 1 << 63]
+    windows = [
+        (span.start, min(span.end + LATE, then)) for span, then in zip(tools, starts, strict=False)
+    ]
+    shared: list[list[Change]] = [[] for _ in tools]
+    alone: Timed = []
+    for at, change in changes:
+        during = [n for n, (first, last) in enumerate(windows) if first <= at < last]
+        if during and change.kind not in _AT_THE_END:
+            shared[during[0]].append(change)
+        else:
+            alone.append((at, change))
+    done = [(span, tuple(its)) for span, its in zip(tools, shared, strict=True)]
+    return done, alone
 
 
 def _said(chats: Sequence[Span], clock: Clock) -> Iterator[Step]:
@@ -133,30 +208,39 @@ def _said(chats: Sequence[Span], clock: Clock) -> Iterator[Step]:
         )
 
 
-def _done(tools: Sequence[Span], clock: Clock) -> Iterator[Step]:
-    for span in tools:
-        used = span.attributes
-        given = used.get("gen_ai.tool.call.arguments", {})
-        told = [str(value) for name, value in given.items() if name != "element"]
-        said = [used["gen_ai.tool.name"], used["applybench.element.name"], *told]
-        yield Step(
-            clock.at(span.start),
-            "tool",
-            " ".join(filter(None, said)),
-            why=used["applybench.why"],
-            result=span.failure or used.get("gen_ai.tool.call.result", ""),
-            failed=bool(span.failure),
-        )
+def _did(span: Span, changes: tuple[Change, ...], clock: Clock) -> Step:
+    used = span.attributes
+    given = used.get("gen_ai.tool.call.arguments", {})
+    told = [str(value) for name, value in given.items() if name != "element"]
+    said = [used["gen_ai.tool.name"], used["applybench.element.name"], *told]
+    return Step(
+        clock.at(span.start),
+        "tool",
+        " ".join(filter(None, said)),
+        why=used["applybench.why"],
+        result=span.failure or used.get("gen_ai.tool.call.result", ""),
+        failed=bool(span.failure),
+        changes=changes,
+        before=used.get(BEFORE, ""),
+        after=used.get(AFTER, ""),
+        box=tuple(used.get(BOX, ())),
+    )
 
 
-def _held(run: Span, clock: Clock) -> Iterator[Step]:
-    for event in run.events:
-        if not event.name.startswith(FORM):
-            continue
-        field = event.attributes.get("applybench.field", "")
-        value = event.attributes.get("applybench.value", "")
-        title = f"{event.name.removeprefix(FORM)}: {f'{field} = ' if field else ''}{value}"
-        yield Step(clock.at(event.at), "form", title)
+def _held(alone: Timed, run: Span, clock: Clock) -> Iterator[Step]:
+    """Changes without an action that is known. What was reported in one go is one step."""
+    groups: list[Timed] = []
+    for at, change in alone:
+        if groups and at - groups[-1][-1][0] < TOGETHER:
+            groups[-1].append((at, change))
+        else:
+            groups.append([(at, change)])
+    pictures = [(event.at, event.attributes) for event in run.events if event.name == CHANGED]
+    for group in groups:
+        first, changes = group[0][0], tuple(change for _, change in group)
+        step = Step(clock.at(first), "form", "; ".join(map(str, changes)), changes=changes)
+        shown = next((picture for at, picture in pictures if at >= first), None)
+        yield replace(step, after=shown[AFTER], box=tuple(shown[BOX])) if shown else step
 
 
 def _wrote(run: Span, clock: Clock) -> Iterator[Step]:

@@ -119,6 +119,11 @@ SaltFile = Annotated[
 ]
 
 
+Film = Annotated[
+    bool, typer.Option("--film", help="Take a picture of the window at every step, for a replay.")
+]
+
+
 def _suite(name: str, salt_file: Path | None) -> Suite:
     if name != HIDDEN:
         return Suite(name, SUITES[name])
@@ -294,6 +299,7 @@ def run(
     resume: Annotated[
         bool, typer.Option("--resume", help="Keep the finished runs in --out and do the rest.")
     ] = False,
+    film: Film = False,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
     if agents is None:
@@ -329,6 +335,7 @@ def run(
                 suite.name, suite.refs, chosen, out, repeats, progress, workers,
                 suite.salt_sha256, access=access, time_limit=time_limit,
                 stop_after=math.inf if stop_after is None else stop_after, resume=resume,
+                filmed=film,
             )
         )  # fmt: skip
     except OtherRunError as failure:
@@ -365,6 +372,7 @@ def mcp(
     time_limit: Annotated[
         float, typer.Option(min=1, help="Seconds your agent has for one form.")
     ] = TIME_LIMIT,
+    film: Film = False,
 ) -> None:
     """Serve a suite to an MCP client, so that an agent of yours can take part."""
     suite = _suite(suite_name, salt_file)
@@ -373,7 +381,7 @@ def mcp(
         await run_suite(
             suite.name, suite.refs, {name: lambda: desk}, out, on_result=desk.note,
             salt_sha256=suite.salt_sha256, time_limit=time_limit, resume=True, pace=desk.pace,
-            channel="mcp",
+            channel="mcp", filmed=film,
         )  # fmt: skip
 
     asyncio.run(serve(begin))
@@ -510,6 +518,8 @@ def _step_lines(step: Step, width: int) -> list[Text]:
     head.append(f"  {step.title}", style="red" if step.failed else "")
     below = step.result if step.failed else step.why
     lines = [head, *(Text(f"{'':19}{line}", style="dim") for line in below.splitlines())]
+    if step.kind == "tool":
+        lines += [Text(f"{'':19}{change}", style="green") for change in step.changes]
     for line in lines:
         line.truncate(width, overflow="ellipsis")
     return lines

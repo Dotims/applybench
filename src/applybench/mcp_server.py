@@ -69,7 +69,7 @@ class Desk:
         self._wanted.clear()
 
     async def run(self, context: Context) -> Handback:
-        tools = BrowserTools(context.page, context.resume_path, context.tracer)
+        tools = BrowserTools(context)
         await context.page.goto(context.brief.start_url)
         told = (
             f"You have {context.time_limit / 60:g} minutes.\n\n{briefing(context.brief, HAND_BACK)}"

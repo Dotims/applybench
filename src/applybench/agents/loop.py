@@ -82,7 +82,7 @@ class LoopAgent:
     async def run(self, context: Context) -> Handback:
         if context.model is None:
             raise RuntimeError("this agent needs a model")
-        tools = BrowserTools(context.page, context.resume_path, context.tracer)
+        tools = BrowserTools(context)
         await context.page.goto(context.brief.start_url)
         messages: list[Json] = [
             {"role": "system", "content": briefing(context.brief, FINISH)},

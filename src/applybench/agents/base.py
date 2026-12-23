@@ -10,6 +10,7 @@ from opentelemetry.trace import NoOpTracer, Tracer
 from playwright.async_api import Page
 from pydantic import BaseModel, Field
 
+from applybench.camera import Camera
 from applybench.tasks.model import Brief, Task
 
 # Seconds an agent has for one form, unless whoever starts the runs says otherwise.
@@ -40,6 +41,8 @@ class Context:
     cdp_url: str = ""
     # Spans an agent starts with it become part of the trace of the run.
     tracer: Tracer = field(default_factory=NoOpTracer)
+    # Only there when the run is to be shown later.
+    camera: Camera | None = None
 
 
 class Handback(BaseModel):

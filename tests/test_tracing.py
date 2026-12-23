@@ -109,19 +109,18 @@ async def test_a_run_can_be_followed_step_by_step(
     outcome, _ = await follow(served_provider, script, tmp_path)
     (path,) = (tmp_path / "traces").iterdir()
     spans = read_trace(path)
-    seen = [(step.kind, step.title, step.failed) for step in steps(spans)]
-    done = [title for kind, title, _ in seen if kind == "tool"]
+    seen = steps(spans)
+    done = [step for step in seen if step.kind == "tool"]
 
     assert outcome.notes == "Bye."
-    assert done == [
-        "click Apply now",
-        "fill First name Kasia",
-        "fill Earliest start date tomorrow",
+    assert [(step.title, step.failed) for step in done] == [
+        ("click Apply now", False),
+        ("fill First name Kasia", False),
+        ("fill Earliest start date tomorrow", True),
     ]
-    assert seen.index(("tool", done[1], False)) < seen.index(
-        ("form", "set: First name = Kasia", False)
-    )
-    assert ("tool", done[2], True) in seen
+    assert [str(change) for change in done[1].changes] == ["set: First name = Kasia"]
+    assert not done[2].changes
+    assert "opened: posting" in [step.title for step in seen]
     assert sum(span.operation == "chat" for span in spans) == 4
     run = next(span for span in spans if span.operation == "invoke_agent")
     assert all(run.start <= span.start <= span.end <= run.end for span in spans)
@@ -129,4 +128,5 @@ async def test_a_run_can_be_followed_step_by_step(
     shown = CliRunner().invoke(app, ["show", str(path)])
     assert shown.exit_code == 0, shown.exception
     assert "fill First name Kasia" in shown.output
+    assert "set: First name = Kasia" in shown.output
     assert "Write it as YYYY-MM-DD" in shown.output

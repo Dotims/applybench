@@ -58,7 +58,7 @@ class _Application:
         self._context = context
         self._chat = chat
         self._brain = brain
-        self._tools = BrowserTools(context.page, context.resume_path, context.tracer)
+        self._tools = BrowserTools(context)
         self._hands = Hands(self._tools)
         self._plan = Planner(brain, facts_of(context.brief.profile))
         # A question has been on a page, so the agent is inside the form.
