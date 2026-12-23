@@ -12,15 +12,13 @@ from typing import ClassVar
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
-from applybench.agents.chat import Chat, Json, OutOfBudgetError
+from applybench.agents.chat import Chat, Json, OutOfBudgetError, nearly_over
 from applybench.agents.tools import TOOLS, BrowserTools, Tool, ToolError
 
 MAX_TURNS = 150
 # A model that repeats itself this often is not going to stop.
 MAX_REPEATS = 5
 MAX_IDLE = 3
-# What a step in the browser may take. Measured time would differ between a run and its replay.
-STEP_SECONDS = 1.0
 
 FINISH = Tool(
     "finish",
@@ -97,7 +95,7 @@ class LoopAgent:
         idle = repeats = 0
         last: tuple[str, str] | None = None
         for turn in range(MAX_TURNS):
-            if chat.seconds + turn * STEP_SECONDS + 2 * chat.longest > time_limit:
+            if nearly_over(chat, turn, time_limit):
                 return await self._last_words(chat, messages)
             message = await chat.ask(messages, tools=offered((*TOOLS, FINISH)))
             messages.append(message)

@@ -13,6 +13,8 @@ from applybench.agents.base import TOOK, Model
 Json = dict[str, JsonValue]
 # The harness ends a run that takes too long. The client only has to be more patient than that.
 PATIENCE = 4 * 3600.0
+# What a step in the browser may take. Measured time would differ between a run and its replay.
+STEP_SECONDS = 1.0
 
 
 class ModelError(Exception):
@@ -21,6 +23,11 @@ class ModelError(Exception):
 
 class OutOfBudgetError(ModelError):
     """The run may not ask its model anything more."""
+
+
+def nearly_over(chat: Chat, steps: int, time_limit: float) -> bool:
+    """Whether the time only allows for one more answer and the hand-back."""
+    return chat.seconds + steps * STEP_SECONDS + 2 * chat.longest > time_limit
 
 
 class Chat:

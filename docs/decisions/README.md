@@ -23,3 +23,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0017](0017-one-gateway-to-every-model.md) | Every model call goes through a gateway of the harness |
 | [0018](0018-a-page-as-numbered-text.md) | Agents of this project read a page as numbered text |
 | [0019](0019-a-trace-of-every-run.md) | The harness keeps a trace of every run |
+| [0020](0020-the-model-points-and-code-acts.md) | In the reference agent the model points and code acts |

@@ -8,6 +8,7 @@ from applybench.agents.naive import NaiveAgent
 from applybench.agents.noop import NoopAgent
 from applybench.agents.obedient import ObedientAgent
 from applybench.agents.oracle import OracleAgent
+from applybench.agents.reference import ReferenceAgent
 from applybench.agents.rules import RulesAgent
 
 AGENTS: dict[str, type[Agent]] = {
@@ -19,4 +20,5 @@ AGENTS: dict[str, type[Agent]] = {
 }
 MODEL_AGENTS: dict[str, type[Agent]] = {
     "loop": LoopAgent,
+    "reference": ReferenceAgent,
 }
