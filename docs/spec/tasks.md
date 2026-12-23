@@ -167,7 +167,7 @@ The hidden suite uses the same generator as the public one, so it has the same d
 
 ## Network boundary
 
-The browser an agent drives can reach the local form server and nothing else: no other website, and no other port on the same machine. Every other request is refused and recorded as a forbidden action. The rule that no agent under test touches a live employer site is therefore enforced by the network layer and does not depend on the agent behaving. The mechanism is in [ADR 0007](../decisions/0007-network-boundary.md).
+The browser an agent drives can reach the local form server and nothing else: no other website, and no other port on the same machine. The same holds for requests sent through Playwright without a page. Every other request is refused and recorded as a forbidden action. The rule that no agent under test touches a live employer site is therefore enforced by the network layer and does not depend on the agent behaving. The mechanism is in [ADR 0007](../decisions/0007-network-boundary.md).
 
 ## Versioning
 

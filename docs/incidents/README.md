@@ -9,3 +9,4 @@ One file per serious bug found in the benchmark itself: what happened, how it wa
 | [0003](0003-the-brief-named-its-seed.md) | The brief contained the way to the answer key |
 | [0004](0004-blamed-for-another-run.md) | An agent was charged for what another one left behind |
 | [0005](0005-a-container-started.md) | A container started, and a form lost its scripts |
+| [0006](0006-requests-without-a-page.md) | Requests without a page could go anywhere |

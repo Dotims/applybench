@@ -48,7 +48,7 @@ from applybench.gateway.proxy import Session, create_gateway_app
 from applybench.gateway.recording import Names
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
-from applybench.netguard import LOCAL_FILE, Sinkhole, browser_args, inside, site
+from applybench.netguard import BROWSER_ARGS, LOCAL_FILE, Sinkhole, inside, site
 from applybench.report import Environment, EpisodeResult, ModelUse, RunSummary, summarise
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
@@ -289,9 +289,10 @@ class Harness:
         Whatever an agent leaves open or breaks ends with its run.
         """
         left: set[str] = set()
-        async with Sinkhole(listen()) as sinkhole:
-            launch_args = browser_args(self.origin, sinkhole.port)
-            browser = await self.playwright.chromium.launch(headless=True, args=launch_args)
+        async with Sinkhole(listen(), self.origin) as sinkhole:
+            browser = await self.playwright.chromium.launch(
+                headless=True, proxy=sinkhole.settings(), args=BROWSER_ARGS
+            )
             try:
                 await _note_local_files(browser, left)
                 yield browser, left

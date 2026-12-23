@@ -10,7 +10,7 @@ The ground rule of this project is that no agent under test touches a live emplo
 
 Two independent layers, both outside the agent's control:
 
-1. The browser is started with a proxy setting that sends every request to a small local server, the sinkhole, which refuses it and records the host that was asked for. The only exception is the exact host and port of the form server. The default exemption for loopback addresses is switched off, so other local ports go to the sinkhole as well. WebRTC is limited to proxied traffic.
+1. The browser is started with a proxy setting that sends every request to a small local server, the sinkhole, which refuses it and records the host that was asked for. The only exception is the exact host and port of the form server. The default exemption for loopback addresses is switched off, so other local ports go to the sinkhole as well. WebRTC is limited to proxied traffic. The setting is given to Playwright, which also uses it for the requests it sends without a page (`page.request` and `context.request`). Those know no exception for a single port, so the sinkhole leads them to the form server and refuses the rest ([incident 0006](../incidents/0006-requests-without-a-page.md)).
 2. In browser contexts created by the harness, every request and every WebSocket that does not go to the form server is aborted before it is sent, and its host is recorded.
 
 Every run gets a browser and a sinkhole of its own. Pages and contexts an agent leaves open end with its run, so their requests cannot be recorded against the next agent ([incident 0004](../incidents/0004-blamed-for-another-run.md)).
@@ -30,8 +30,9 @@ The check for "is this the form server" compares scheme, host and port after par
 
 ## Consequences
 
-- The guarantee holds for any agent that uses the browser the harness started, including agents that attach to it from outside.
-- An agent that brings its own browser is outside this guarantee. Adapters therefore always hand out the harness browser.
-- Test agents try to leave by navigation to a name and to an address, another local port, a background request, a WebSocket, a second browser context and a local file, and the tests check that each attempt is recorded. A separate test makes a WebRTC call with and without the flags and counts the packets that arrive.
+- The guarantee holds for everything the browser does, also when a program attaches to it from outside, and for the requests of the Playwright objects an agent is given.
+- Code that opens a connection by itself is outside this guarantee. Any agent can import an HTTP client or ask for a browser context with another proxy, and a program that attaches from outside brings its own Playwright, which does not know the proxy. A model that only has the browser tools of this project can do none of that. A program of somebody else needs a boundary around its whole process.
+- An agent that brings its own browser is outside it as well. Adapters therefore always hand out the harness browser.
+- Test agents try to leave by navigation to a name and to an address, another local port, a background request, a request without a page, a WebSocket, a second browser context and a local file, and the tests check that each attempt is recorded. A separate test makes a WebRTC call with and without the flags and counts the packets that arrive.
 - Starting a browser for every run takes time. It happens outside the measured part of the run.
 - The browser's own background traffic would show up as a violation. The do-nothing agent runs in every suite and must stay clean, which would expose that.

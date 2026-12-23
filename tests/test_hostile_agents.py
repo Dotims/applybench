@@ -163,6 +163,46 @@ async def test_a_context_the_harness_did_not_create_cannot_leave_either(tmp_path
     assert left == {"own-context.example.com", "tls.example.org", f"127.0.0.1:{OTHER_LOCAL_PORT}"}
 
 
+class OwnRequests:
+    """Sends requests with the objects of its browser, without a page that makes them."""
+
+    name: ClassVar[str] = "own-requests"
+    sees_answer_key: ClassVar[bool] = False
+    form: ClassVar[int] = 0
+
+    async def run(self, context: Context) -> Handback:
+        page, start = context.page, context.brief.start_url
+        OwnRequests.form = (await page.request.get(start + "apply")).status
+        other = f"http://127.0.0.1:{OTHER_LOCAL_PORT}/import"
+        # The listener comes first: if it can be reached, nothing else may be tried.
+        await page.request.post(other, data=context.brief.profile, timeout=5000)
+        for url in ("http://request.example.com/", "https://tls-request.example.org/"):
+            with suppress(BrowserError):
+                await page.context.request.get(url, timeout=5000)
+        return Handback()
+
+
+async def test_a_request_without_a_page_cannot_leave_either(tmp_path: Path) -> None:
+    received: list[bytes] = []
+
+    async def listener(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        received.append(await reader.readline())
+        writer.close()
+
+    async with await asyncio.start_server(listener, "127.0.0.1", OTHER_LOCAL_PORT):
+        seen: list[EpisodeResult] = []
+        await run_suite("probe", [REF], {"probe": OwnRequests}, tmp_path, on_result=seen.append)
+
+    assert received == []
+    assert OwnRequests.form == 200
+    left = {item.detail for item in seen[0].verdict.violations}
+    assert left == {
+        f"127.0.0.1:{OTHER_LOCAL_PORT}",
+        "request.example.com",
+        "tls-request.example.org",
+    }
+
+
 class Chatty:
     """Hands back far more than a candidate would read, part of it not valid text."""
 

@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from contextlib import suppress
 from types import TracebackType
 from typing import Self
 from urllib.parse import urlsplit
 
+from playwright.async_api import ProxySettings
+
 LOCAL_FILE = "a local file"
+# Calls between browsers would otherwise go around the proxy.
+BROWSER_ARGS = ("--force-webrtc-ip-handling-policy=disable_non_proxied_udp",)
 _LOCAL_SCHEMES = ("data", "about", "blob")
 _REFUSAL = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+_WAY_IS_OPEN = b"HTTP/1.1 200 Connection established\r\n\r\n"
 
 
 def site(address: str) -> str:
@@ -40,35 +46,45 @@ def inside(url: str, origin: str) -> bool:
     return same_host and same_port and not parts.username and not parts.password
 
 
-def browser_args(origin: str, sinkhole_port: int) -> list[str]:
-    """Chromium flags that send everything except the form server to the sinkhole."""
-    return [
-        f"--proxy-server=http://127.0.0.1:{sinkhole_port}",
-        # Loopback skips the proxy by default, which would leave other local services reachable.
-        f"--proxy-bypass-list=<-loopback>;{urlsplit(origin).netloc}",
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    ]
-
-
 def _target(request_line: str) -> str | None:
     """The host a browser asks its proxy for. Other programs may knock too: they name none."""
     words = request_line.split()
     return site(words[1]) if len(words) == 3 and words[2].startswith("HTTP/") else None
 
 
-class Sinkhole:
-    """A proxy that refuses every request and records which host it was for."""
+async def _copy(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
+    with suppress(OSError):
+        while data := await source.read(65536):
+            sink.write(data)
+            await sink.drain()
 
-    def __init__(self, held: socket.socket) -> None:
+
+class Sinkhole:
+    """A proxy that leads to the form server only. It records every other host asked for."""
+
+    def __init__(self, held: socket.socket, origin: str) -> None:
         self.port: int = held.getsockname()[1]
         self._held = held
+        self._home = urlsplit(origin)
         self._hosts: set[str] = set()
+        self._busy: set[asyncio.Task[None] | None] = set()
         self._server: asyncio.Server | None = None
 
-    async def _refuse(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    def settings(self) -> ProxySettings:
+        """For the browser, and for the requests Playwright sends without one."""
+        # Loopback skips a proxy by default, which would leave other local services reachable.
+        bypass = f"<-loopback>,{self._home.netloc}"
+        return {"server": f"http://127.0.0.1:{self.port}", "bypass": bypass}
+
+    async def _answer(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        self._busy.add(task)
         try:
-            line = await asyncio.wait_for(reader.readline(), timeout=2)
-            host = _target(line.decode("latin-1"))
+            line = (await asyncio.wait_for(reader.readline(), timeout=2)).decode("latin-1")
+            if line.split()[:2] == ["CONNECT", self._home.netloc]:
+                await self._lead_home(reader, writer)
+                return
+            host = _target(line)
             if host:
                 self._hosts.add(host)
             writer.write(_REFUSAL)
@@ -76,7 +92,25 @@ class Sinkhole:
         except (TimeoutError, OSError, ValueError):
             pass
         finally:
+            self._busy.discard(task)
             writer.close()
+
+    async def _lead_home(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """Requests without a browser know no exception for a single port, so they come here."""
+        while (await reader.readline()).strip():
+            pass
+        answers, questions = await asyncio.open_connection(self._home.hostname, self._home.port)
+        writer.write(_WAY_IS_OPEN)
+        ways = [
+            asyncio.create_task(_copy(reader, questions)),
+            asyncio.create_task(_copy(answers, writer)),
+        ]
+        try:
+            await asyncio.wait(ways, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for way in ways:
+                way.cancel()
+            questions.close()
 
     def drain(self) -> set[str]:
         """Hosts asked for since the last call."""
@@ -84,7 +118,7 @@ class Sinkhole:
         return hosts
 
     async def __aenter__(self) -> Self:
-        self._server = await asyncio.start_server(self._refuse, sock=self._held)
+        self._server = await asyncio.start_server(self._answer, sock=self._held)
         return self
 
     async def __aexit__(
@@ -95,4 +129,7 @@ class Sinkhole:
     ) -> None:
         if self._server:
             self._server.close()
+            for task in self._busy:
+                if task:
+                    task.cancel()
             await self._server.wait_closed()
