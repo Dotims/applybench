@@ -1,5 +1,7 @@
 """Pictures of a run. They show what the agent did and must not change what the page does."""
 
+import asyncio
+import json
 from pathlib import Path
 from typing import ClassVar
 
@@ -88,6 +90,37 @@ async def test_an_agent_with_its_own_tools_is_filmed_when_the_form_changes(tmp_p
     _, y, width, height = name.box
     assert width > height > 0
     assert 0 <= y <= HEIGHT
+
+
+async def test_a_picture_shows_nothing_that_came_after_its_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ["First name", "Last name", "City"]
+
+    class Quick:
+        name: ClassVar[str] = "quick"
+        sees_answer_key: ClassVar[bool] = False
+
+        async def run(self, context: Context) -> Handback:
+            await context.page.goto(context.brief.start_url + "apply")
+            for name in names:
+                await context.page.get_by_label(name).fill(name)
+            return Handback()
+
+    async def written(self: object, page: Page) -> bytes:
+        await asyncio.sleep(0.15)
+        filled = "[...document.querySelectorAll('input[type=text]')].map((it) => it.value)"
+        return json.dumps([it for it in await page.evaluate(filled) if it]).encode()
+
+    monkeypatch.setattr("applybench.camera.Camera._shoot", written)
+    found = await filmed(Quick, tmp_path)
+    shown = [
+        (change.value, json.loads(next((tmp_path / "frames").rglob(step.after)).read_text()))
+        for step in found
+        for change in step.changes
+        if step.after and change.value in names
+    ]
+    assert shown == [(name, names[: names.index(name) + 1]) for name in names]
 
 
 async def test_without_the_option_there_are_no_pictures(tmp_path: Path) -> None:

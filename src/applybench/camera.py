@@ -46,8 +46,8 @@ class Camera:
         self._watched: BrowserContext | None = None
         # The page of the newest picture.
         self._address = ""
-        # Where something happened, to which field, and when.
-        self._reported: tuple[Frame, str, int] | None = None
+        # Where something happened and to which field.
+        self._reported: tuple[Frame, str] | None = None
         self._following: asyncio.Task[None] | None = None
         folder.mkdir(parents=True, exist_ok=True)
 
@@ -85,20 +85,23 @@ class Camera:
     def _happened(self, frame: Frame, field: str) -> None:
         if self._acting:
             return
-        self._reported = (frame, field, time.time_ns())
+        self._reported = (frame, field)
         if self._following is None or self._following.done():
             self._following = asyncio.create_task(self._follow())
 
     async def _follow(self) -> None:
         while self._reported:
-            (frame, field, at), self._reported = self._reported, None
             await asyncio.sleep(PAINT)
+            (frame, field), self._reported = self._reported, None
+            at = time.time_ns()
             with suppress(BrowserError):
                 shown: Seen = {
                     AFTER: await self._picture(frame.page),
                     BOX: await _row(frame, field),
                 }
-                self._run.add_event(CHANGED, shown, at)
+                # After a change in the meantime nobody knows which moment the picture shows.
+                if self._reported is None:
+                    self._run.add_event(CHANGED, shown, at)
 
     async def close(self) -> None:
         """Takes the last page as well: a form that was sent does not report any more."""

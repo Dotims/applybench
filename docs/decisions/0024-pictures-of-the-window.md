@@ -14,6 +14,7 @@ A picture must not change the run. Chromium can also capture the part of a page 
 
 - An action through the tools of the harness gets a picture from before and one from after, and the place of the element it was aimed at. The element is scrolled into view first, which the action would do a moment later anyway.
 - Agents with tools of their own, programs among them, get a picture whenever the form reports a change, with the place of that field when the window shows it.
+- A picture that was being taken while the form changed again is thrown away, because it may show either state. The harness's own agents without a model fill in a field in a few milliseconds, so they wait 400 ms before every action while they are filmed.
 - The names of the pictures and the places are attributes in the trace. A picture is stored under the hash of its content, so a view that did not change is stored once.
 - A run goes on without a picture when one takes longer than three seconds.
 

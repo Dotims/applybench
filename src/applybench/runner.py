@@ -96,6 +96,8 @@ DROPPED = "net::ERR_NETWORK_CHANGED"
 MAX_RESTARTS = 2
 CLOCK_CHECK = 1.0
 CLOSE_TIMEOUT = 15.0
+# An agent without a model is faster than the camera.
+SLOW_MOTION = 400
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
 MAX_NOTES = 10_000
@@ -349,8 +351,12 @@ class Harness:
     bundle: Bundle
     filmed: bool
 
+    def pace(self, agent: str) -> int:
+        """Milliseconds to wait before every action."""
+        return SLOW_MOTION if self.filmed and agent not in self.models.access.models else 0
+
     @asynccontextmanager
-    async def browser(self, port: int | None) -> AsyncIterator[tuple[Browser, set[str]]]:
+    async def browser(self, port: int | None, pace: int) -> AsyncIterator[tuple[Browser, set[str]]]:
         """A browser for one run, and the places outside the form server it tried to reach.
 
         Whatever an agent leaves open or breaks ends with its run.
@@ -359,7 +365,7 @@ class Harness:
         args = [*BROWSER_ARGS, *([f"--remote-debugging-port={port}"] if port else [])]
         async with Sinkhole(listen(), self.origin) as sinkhole:
             browser = await self.playwright.chromium.launch(
-                headless=True, proxy=sinkhole.settings(), args=args
+                headless=True, proxy=sinkhole.settings(), args=args, slow_mo=pace
             )
             try:
                 await _note_local_files(browser, left)
@@ -482,7 +488,8 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         look_again = partial(harness.playwright.chromium.connect_over_cdp, cdp_url)
         with _before_the_agent():
             episode, resume_path = await harness.begin(job.ref)
-            browser, left = await stage.enter_async_context(harness.browser(port))
+            opened = harness.browser(port, harness.pace(job.agent))
+            browser, left = await stage.enter_async_context(opened)
             context = await _guarded(browser, harness, job.ref.lang, left)
             page = await context.new_page()
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
