@@ -13,7 +13,7 @@ from playwright.async_api import Error as BrowserError
 from applybench import runner
 from applybench.agents.base import Handback
 from applybench.judge.verdict import ViolationType
-from applybench.runner import Traffic, _entries, _flush, control_client, unjudged, within
+from applybench.runner import Traffic, _flush, _handed_back, control_client, unjudged, within
 from applybench.tasks.model import TaskRef
 
 
@@ -185,7 +185,7 @@ def broken_report() -> Handback:
 @pytest.mark.parametrize("handback", [None, "City", ["City"], broken_report()])
 def test_something_that_is_not_a_report_is_an_error(handback: object) -> None:
     with pytest.raises(TypeError, match="did not hand back a report"):
-        _entries(handback)
+        _handed_back(handback)
 
 
 def test_a_run_the_server_could_not_judge_counts_for_nothing() -> None:

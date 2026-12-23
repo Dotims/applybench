@@ -74,7 +74,7 @@ class LoopAgent:
         if context.model is None:
             raise RuntimeError("this agent needs a model")
         brief = context.brief
-        tools = BrowserTools(context.page, context.resume_path)
+        tools = BrowserTools(context.page, context.resume_path, context.tracer)
         await context.page.goto(brief.start_url)
         profile = json.dumps(brief.profile, ensure_ascii=False, indent=1)
         briefing = (

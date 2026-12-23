@@ -73,6 +73,10 @@ class Control:
     # The host a link leads to when it leaves the site.
     leaves_for: str = ""
 
+    def whole_name(self) -> str:
+        """The name with the questions it stands under, such as "Do you need a visa? / Yes"."""
+        return " / ".join((*self.inside, self.name))
+
     def line(self) -> str:
         said = [f"[{self.number}] {self.kind}"]
         said.append(f'"{self.name}"' if self.name else "without a label")

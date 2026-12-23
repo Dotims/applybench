@@ -89,6 +89,7 @@ class Call(BaseModel):
 class Turn(NamedTuple):
     """A request and its answer, for whoever keeps the trace of a run."""
 
+    provider: str
     call: Call
     request: Json
     answer: Json
@@ -244,7 +245,7 @@ class Gateway:
             usd = self._cost(session.model, recorded.usage)
             call = Call(started=time.time(), seconds=recorded.seconds, usage=recorded.usage,
                         usd=usd, replayed=True)  # fmt: skip
-            return Turn(call, request, answer)
+            return Turn(session.model.provider, call, request, answer)
         if self._mode is Mode.REPLAY:
             session.trouble = "the recording does not hold what this run asked"
             raise NotRecordedError(session.trouble)
@@ -257,7 +258,7 @@ class Gateway:
                 self._keep(place, None, Usage(), time.monotonic() - started)
             raise
         self._keep(place, session.names.hide(answer), call.usage, call.seconds)
-        return Turn(call, request, answer)
+        return Turn(session.model.provider, call, request, answer)
 
     def _place(self, session: Session, known: Json) -> Path | None:
         before = session.asked.before(known)
@@ -384,7 +385,7 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
         if not isinstance(body, dict):
             return _refused(400, "invalid_request", "the request is not a JSON object")
         try:
-            call, _, answer = await gateway.chat(session, body)
+            turn = await gateway.chat(session, body)
         except BudgetError as refusal:
             return _refused(402, "budget_exceeded", str(refusal))
         except NotRecordedError as refusal:
@@ -394,12 +395,12 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
         except ProviderError as failure:
             return _refused(failure.status, "provider_error", str(failure))
         # The same in a replay, so an agent that watches its time takes the same turns again.
-        took = {TOOK: str(call.seconds)}
+        took = {TOOK: str(turn.call.seconds)}
         if not body.get("stream"):
-            return JSONResponse(answer, headers=took)
+            return JSONResponse(turn.answer, headers=took)
         options = body.get("stream_options")
         with_usage = isinstance(options, dict) and options.get("include_usage") is True
-        pieces = _pieces(answer, with_usage)
+        pieces = _pieces(turn.answer, with_usage)
         return StreamingResponse(pieces, media_type="text/event-stream", headers=took)
 
     return app

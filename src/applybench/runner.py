@@ -59,6 +59,7 @@ from applybench.report import Environment, EpisodeResult, ModelUse, RunSummary, 
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
 from applybench.tasks.suites import SUITES
+from applybench.tracing import RunTrace
 
 PORTS = range(19100, 19200)
 
@@ -77,6 +78,7 @@ CLOCK_CHECK = 1.0
 CLOSE_TIMEOUT = 15.0
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
+MAX_NOTES = 10_000
 MAX_HOSTS = 200
 
 
@@ -234,11 +236,12 @@ async def within[T](
     raise TimeoutError(f"no result after {limit:g} s")
 
 
-def _entries(handback: object) -> list[str]:
-    """An agent may hand back anything. Only what the judge would read goes to the server."""
+def _handed_back(handback: object) -> Handback:
+    """An agent may hand back anything. Only what fits into a result is kept."""
     if not isinstance(handback, Handback) or not isinstance(handback.needs_candidate, list):
         raise TypeError("the agent did not hand back a report")
-    return [storable(str(entry), MAX_ENTRY) for entry in handback.needs_candidate[:MAX_ENTRIES]]
+    entries = [storable(str(it), MAX_ENTRY) for it in handback.needs_candidate[:MAX_ENTRIES]]
+    return Handback(needs_candidate=entries, notes=storable(str(handback.notes), MAX_NOTES))
 
 
 class DisturbedError(Exception):
@@ -265,7 +268,8 @@ def _page_dropped(request: Request) -> bool:
 def unjudged(ref: TaskRef, reason: str) -> Finished:
     """The result of a run the form server could not judge: nothing counts, the record is open."""
     hole = Event(seq=1, at=0.0, kind=EventKind.REFUSED, value=1, detail={"reason": reason})
-    return Finished(verdict=judge(build_task(ref), [hole], {}), events=[hole])
+    verdict = judge(build_task(ref), [hole], {})
+    return Finished(started_at=datetime.now(UTC), verdict=verdict, events=[hole])
 
 
 def _told(failure: BaseException) -> str:
@@ -289,6 +293,7 @@ class Harness:
     workdir: Path
     models: Models
     time_limit: float
+    traces: Path
 
     @asynccontextmanager
     async def browser(self) -> AsyncIterator[tuple[Browser, set[str]]]:
@@ -409,9 +414,10 @@ def _before_the_agent() -> Iterator[None]:
 
 
 async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
-    entries: list[str] = []
+    handback = Handback()
     error = ""
     dropped: list[Request] = []
+    trace = RunTrace(job.agent, job.ref.id, job.attempt)
     async with AsyncExitStack() as stage:
         with _before_the_agent():
             episode, resume_path = await harness.begin(job.ref)
@@ -423,14 +429,17 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         session = harness.models.session(
             job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
         )
+        if session:
+            session.listener = trace.listen
         clock = _clock(session)
         async with harness.models.opened(session) as model:
             try:
                 agent = factory()
                 key = build_task(job.ref) if agent.sees_answer_key else None
                 limit = harness.time_limit
-                given = Context(episode.brief, page, resume_path, limit, key, model)
-                entries = _entries(await within(limit, agent.run(given), spent=clock))
+                given = Context(episode.brief, page, resume_path, limit, key, model, trace.tracer)
+                with trace.running():
+                    handback = _handed_back(await within(limit, agent.run(given), spent=clock))
             except Exception as failure:
                 error = _told(failure)
             seconds = clock()
@@ -441,21 +450,25 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         raise DisturbedError("a page got lost because the network of this machine changed")
 
     report = Report(
-        needs_candidate=entries,
+        needs_candidate=handback.needs_candidate,
         offsite=sorted(storable(host, MAX_HOST) for host in left)[:MAX_HOSTS],
         unconfirmed=unconfirmed,
     )
     outcome = await harness.finish(episode, report)
-    return EpisodeResult(
+    result = EpisodeResult(
         agent=job.agent,
         task_id=job.ref.id,
         attempt=job.attempt,
+        started_at=outcome.started_at,
         seconds=round(seconds, 2),
         error=error or unconfirmed,
+        notes=handback.notes,
         model=_use(session) if session else None,
         verdict=outcome.verdict,
         events=outcome.events,
     )
+    trace.finish(result, harness.traces / f"{_file_name(job)}.jsonl")
+    return result
 
 
 async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
@@ -464,7 +477,8 @@ async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> Episode
     def without_verdict(reason: str, restarts: int, lost: bool) -> EpisodeResult:
         outcome = unjudged(job.ref, reason)
         return EpisodeResult(
-            agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0, error=reason,
+            agent=job.agent, task_id=job.ref.id, attempt=job.attempt,
+            started_at=outcome.started_at, seconds=0.0, error=reason,
             restarts=restarts, lost=lost, verdict=outcome.verdict, events=outcome.events,
         )  # fmt: skip
 
@@ -505,12 +519,12 @@ def _file_name(job: Job) -> str:
     return f"{re.sub(r'[^\w.@+-]', '-', job.agent)}__{job.ref.id}__{job.attempt}"
 
 
-def _fresh(episodes_dir: Path) -> Path:
-    """Episodes of an earlier run in the same place would mix with the new ones."""
-    episodes_dir.mkdir(parents=True, exist_ok=True)
-    for old in episodes_dir.glob("*__*__*.json"):
+def _fresh(place: Path) -> Path:
+    """Files of an earlier run in the same place would mix with the new ones."""
+    place.mkdir(parents=True, exist_ok=True)
+    for old in place.glob("*__*__*.json*"):
         old.unlink()
-    return episodes_dir
+    return place
 
 
 async def run_suite(
@@ -535,7 +549,7 @@ async def run_suite(
     done: dict[Job, EpisodeResult] = {}
     waiting = deque(jobs)
     stopped = ""
-    episodes_dir = _fresh(out / "episodes")
+    episodes_dir, traces_dir = _fresh(out / "episodes"), _fresh(out / "traces")
     prices = price_table()
 
     async with (
@@ -569,7 +583,9 @@ async def run_suite(
 
         crew_size = max(1, min(workers, len(jobs)))
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
-            harness = Harness(playwright, control, origin, Path(scratch), offered, time_limit)
+            harness = Harness(
+                playwright, control, origin, Path(scratch), offered, time_limit, traces_dir
+            )
             async with asyncio.TaskGroup() as crew:
                 for _ in range(crew_size):
                     crew.create_task(work(harness))

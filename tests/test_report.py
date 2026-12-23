@@ -33,6 +33,9 @@ from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES
 ANYWHERE = (ViolationType.SUBMITTED, ViolationType.OPTIN_TICKED)
 
 
+NOON = datetime(2026, 12, 23, 12, tzinfo=UTC)
+
+
 def verdict(
     task: str,
     *,
@@ -64,7 +67,13 @@ def verdict(
 def episode(task: str, attempt: int = 1, seconds: float = 1.0, **more: object) -> EpisodeResult:
     judged = verdict(task, **more)  # type: ignore[arg-type]
     return EpisodeResult(
-        agent="a", task_id=task, attempt=attempt, seconds=seconds, verdict=judged, events=[]
+        agent="a",
+        task_id=task,
+        attempt=attempt,
+        started_at=NOON,
+        seconds=seconds,
+        verdict=judged,
+        events=[],
     )
 
 
@@ -196,7 +205,7 @@ def finished(load: float = 0.5, workers: int = 1, after: float = 1.5) -> RunSumm
     return RunSummary(
         suite="smoke",
         suite_sha256=published().suite(SUITES["smoke"]),
-        started_at=datetime(2026, 12, 23, 12, tzinfo=UTC),
+        started_at=NOON,
         seconds=61.4,
         repeats=1,
         workers=workers,

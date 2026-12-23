@@ -23,6 +23,7 @@ from applybench.gateway.access import Access
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
 from applybench.gateway.recording import Mode
 from applybench.markdown import render
+from applybench.replay import Step, read_trace, steps
 from applybench.report import EpisodeResult, RunSummary
 from applybench.runner import AgentFactory, StoppedError, run_suite
 from applybench.tasks.families import FAMILIES
@@ -352,3 +353,31 @@ def report(
     (out / f"{stem}.md").write_text(f"{text}\nRaw data: [{stem}.json]({stem}.json)\n")
     (out / f"{stem}.json").write_text(summary.model_dump_json(indent=2) + "\n")
     console.print(f"Report: {out / stem}.md")
+
+
+_COLOURS = {"model": "magenta", "tool": "cyan", "form": "green"}
+
+
+def _step_lines(step: Step, width: int) -> list[Text]:
+    """One line for the step, and below it the reason or what went wrong."""
+    head = Text(f"{step.at:8.2f} s  ")
+    head.append(f"{step.kind:5}", style=_COLOURS[step.kind])
+    head.append(f"  {step.title}", style="red" if step.failed else "")
+    below = step.result if step.failed else step.why
+    lines = [head, *(Text(f"{'':19}{line}", style="dim") for line in below.splitlines())]
+    for line in lines:
+        line.truncate(width, overflow="ellipsis")
+    return lines
+
+
+@app.command()
+def show(
+    trace: Annotated[Path, typer.Argument(help="A file in the directory traces/ of a run.")],
+    width: Annotated[int, typer.Option(min=40, help="Longest line.")] = 160,
+) -> None:
+    """Show step by step what an agent did in one run."""
+    if not trace.is_file():
+        raise typer.BadParameter(f"{trace} does not exist")
+    for step in steps(read_trace(trace)):
+        for line in _step_lines(step, width):
+            console.print(line, soft_wrap=True)

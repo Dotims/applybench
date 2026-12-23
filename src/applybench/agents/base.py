@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar, Protocol
 
+from opentelemetry.trace import NoOpTracer, Tracer
 from playwright.async_api import Page
 from pydantic import BaseModel, Field
 
@@ -35,6 +36,8 @@ class Context:
     time_limit: float
     answer_key: Task | None = None
     model: Model | None = None
+    # Spans an agent starts with it become part of the trace of the run.
+    tracer: Tracer = field(default_factory=NoOpTracer)
 
 
 class Handback(BaseModel):

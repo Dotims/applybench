@@ -22,3 +22,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0016](0016-what-is-shown-of-the-hidden-suite.md) | The hidden suite is shown as a summary and a hash |
 | [0017](0017-one-gateway-to-every-model.md) | Every model call goes through a gateway of the harness |
 | [0018](0018-a-page-as-numbered-text.md) | Agents of this project read a page as numbered text |
+| [0019](0019-a-trace-of-every-run.md) | The harness keeps a trace of every run |

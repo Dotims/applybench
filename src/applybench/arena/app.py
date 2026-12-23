@@ -7,13 +7,23 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    JsonValue,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    ValidationError,
+)
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as RefusedRequest
 
@@ -76,6 +86,8 @@ def _mentions(option: Option, words: list[str]) -> bool:
 
 
 class Finished(BaseModel):
+    # Every event says how many seconds after this it happened.
+    started_at: AwareDatetime
     verdict: Verdict
     events: list[Event]
 
@@ -134,7 +146,8 @@ def create_app(token: str) -> FastAPI:
                 storable(entry, MAX_TEXT) for entry in report.needs_candidate
             ]
             episode.record(EventKind.HANDOFF, value=entries)
-        return Finished(verdict=episode.finish(), events=episode.events)
+        started = datetime.fromtimestamp(episode.started_clock, UTC)
+        return Finished(started_at=started, verdict=episode.finish(), events=episode.events)
 
     @app.get("/a/{episode_id}/", response_class=HTMLResponse)
     def posting(episode_id: str, request: Request) -> HTMLResponse:

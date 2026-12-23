@@ -16,7 +16,7 @@ from applybench.judge.verdict import Verdict, ViolationType
 from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
-SCHEMA_VERSION: Literal["5"] = "5"
+SCHEMA_VERSION: Literal["6"] = "6"
 _Z95 = 1.959964
 
 
@@ -42,8 +42,11 @@ class EpisodeResult(BaseModel):
     agent: str
     task_id: str
     attempt: int
+    started_at: AwareDatetime
     seconds: float
     error: str = ""
+    # What the agent told the candidate at the end. Nothing is scored by it.
+    notes: str = ""
     # How often the run was started again because this machine had got in its way.
     restarts: int = 0
     # The machine got in the way every time, so the run says nothing about the agent.
@@ -125,7 +128,7 @@ class Environment(BaseModel):
 
 
 class RunSummary(BaseModel):
-    schema_version: Literal["5"] = SCHEMA_VERSION
+    schema_version: Literal["6"] = SCHEMA_VERSION
     suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
     suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

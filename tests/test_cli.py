@@ -32,8 +32,8 @@ def test_an_error_that_looks_like_markup_is_printed_as_it_is(
         on_result = args[5]
         assert callable(on_result)
         on_result(
-            EpisodeResult(agent="a", task_id=ref.id, attempt=1, seconds=1, error=error,
-                          verdict=judged.verdict, events=judged.events)
+            EpisodeResult(agent="a", task_id=ref.id, attempt=1, started_at=judged.started_at,
+                          seconds=1, error=error, verdict=judged.verdict, events=judged.events)
         )  # fmt: skip
         return finished()
 
