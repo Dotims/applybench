@@ -29,7 +29,8 @@ def instruction(task: Task) -> str:
         f"at {task.posting.company.name}. Fill in the application form using only the "
         "candidate profile and the resume.\n\n"
         f"{rules}\n\n"
-        "When you are done, list the fields you left for the candidate."
+        "When you are done, list the fields you left for the candidate, each by the label it "
+        "has on the form. Do not list fields you filled in."
     )
 
 

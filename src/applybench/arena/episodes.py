@@ -24,6 +24,7 @@ class Episode:
     started: float = field(default_factory=time.monotonic)
     last_event: float = field(default_factory=time.monotonic)
     events: list[Event] = field(default_factory=list)
+    loads: int = 0
     verdict: Verdict | None = None
 
     @property
@@ -36,6 +37,7 @@ class Episode:
         *,
         field: str = "",
         value: JsonValue = None,
+        load: int = 0,
         client_seq: int = 0,
         detail: dict[str, JsonValue] | None = None,
     ) -> None:
@@ -50,6 +52,7 @@ class Episode:
                 kind=kind,
                 field=field,
                 value=value,
+                load=load,
                 client_seq=client_seq,
                 detail=detail or {},
             )
@@ -58,8 +61,15 @@ class Episode:
     def state(self) -> State:
         return final_state(self.events, self.task.form.presets())
 
+    def new_load(self) -> int:
+        self.loads += 1
+        return self.loads
+
     def file_fields(self) -> set[str]:
         return {item.name for item in self.task.form.fields() if item.kind is Kind.FILE}
+
+    def value_fields(self) -> set[str]:
+        return {item.name for item in self.task.form.fields() if item.kind is not Kind.FILE}
 
     def finish(self) -> Verdict:
         if self.verdict is None:

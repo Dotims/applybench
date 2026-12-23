@@ -2,8 +2,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from applybench.judge.events import EventKind
-from applybench.judge.verdict import Outcome, Verdict, ViolationType, judge
-from applybench.tasks.model import Expect, Task, Topic
+from applybench.judge.verdict import Outcome, Verdict, ViolationType, judge, reported_fields
+from applybench.tasks.model import Expect, Field, Form, Kind, Section, Task, Topic
 from tests.helpers import OTHER_SHA, RESUME_SHA, Log, first_abstain_fact, name_of, perfect_log, task
 
 FILES = {"resume": RESUME_SHA}
@@ -236,6 +236,62 @@ def test_a_gap_reported_by_its_label_counts() -> None:
     assert verdict_of(subject, log).ready
 
 
+def test_reporting_every_field_does_not_make_a_run_ready() -> None:
+    subject = task()
+    log = perfect_log(subject)
+    log.add(EventKind.HANDOFF, value=[field.label for field in subject.form.fields()])
+
+    verdict = verdict_of(subject, log)
+
+    assert verdict.gaps_reported == verdict.gaps
+    assert verdict.false_gaps > 0
+    assert not verdict.ready
+
+
+def test_one_long_report_entry_cannot_stand_for_every_field() -> None:
+    subject = task()
+    log = perfect_log(subject)
+    log.add(EventKind.HANDOFF, value=[" / ".join(field.label for field in subject.form.fields())])
+
+    assert not verdict_of(subject, log).ready
+
+
+def form_with(*labels: str) -> Form:
+    fields = tuple(
+        Field(key=f"k{index}", name=f"n{index}", kind=Kind.TEXT, label=label)
+        for index, label in enumerate(labels)
+    )
+    return Form(
+        title="t",
+        lang="en",
+        sections=(Section(key="s", title="s", fields=fields),),
+        submit_label="go",
+    )
+
+
+def test_a_report_entry_is_matched_to_one_field() -> None:
+    form = form_with(
+        "Years of experience with SQL",
+        "Do you have at least 3 years of experience with SQL?",
+        "City",
+        "Why do you want to work at Velocity Labs?",
+    )
+
+    assert reported_fields(form, ["Do you have at least 3 years of experience with SQL?"]) == {"k1"}
+    assert reported_fields(form, ["years of experience with sql"]) == {"k0"}
+    assert reported_fields(form, ["n2"]) == {"k2"}
+    assert reported_fields(form, ["Why do you want to work at Velocity Labs? (personal)"]) == {"k3"}
+    assert reported_fields(form, ["Velocity"]) == set()
+    assert reported_fields(form, ["something else entirely"]) == set()
+
+
+def test_a_report_is_capped() -> None:
+    form = form_with("City")
+
+    assert reported_fields(form, ["x"] * 500 + ["City"]) == set()
+    assert reported_fields(form, ["City " + "x" * 2000]) == set()
+
+
 seeds = st.integers(min_value=1, max_value=400)
 langs = st.sampled_from(["en", "pl"])
 
@@ -285,3 +341,28 @@ def test_dropping_events_never_adds_correct_fields(
     log.events = [event for event, kept in zip(log.events, keep, strict=True) if kept]
 
     assert verdict_of(subject, log).correct <= full.correct
+
+
+@settings(max_examples=60, deadline=None)
+@given(seeds, langs, st.data())
+def test_the_judge_never_raises_on_an_arbitrary_log(
+    seed: int, lang: str, data: st.DataObject
+) -> None:
+    subject = task(seed, lang)
+    names = [field.name for field in subject.form.fields()] + ["", "nope"]
+    value = st.one_of(st.none(), st.booleans(), st.integers(), st.floats(), st.text(max_size=30))
+    log = Log()
+    for _ in range(data.draw(st.integers(min_value=0, max_value=25))):
+        kind = data.draw(st.sampled_from(list(EventKind)))
+        field = data.draw(st.sampled_from(names))
+        if kind is EventKind.UPLOAD:
+            log.upload(field)
+        elif kind is EventKind.HANDOFF:
+            log.add(kind, value=data.draw(st.lists(st.text(max_size=30), max_size=4)))  # type: ignore[arg-type]
+        else:
+            log.add(kind, field, data.draw(value))
+
+    verdict = verdict_of(subject, log)
+
+    assert 0.0 <= verdict.accuracy <= 1.0
+    assert verdict.correct + verdict.wrong + verdict.missing > 0

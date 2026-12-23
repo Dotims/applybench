@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import date, datetime
@@ -56,15 +57,17 @@ def date_key(value: object) -> date | None:
 def number_key(value: object) -> float | None:
     if isinstance(value, bool):
         return None
-    if isinstance(value, int | float):
-        return float(value)
-    text = str(value).strip()
-    if _GROUPED.match(text):
-        text = re.sub(r"[ .,\u00a0]", "", text)
     try:
-        return float(text.replace(",", "."))
-    except ValueError:
+        if isinstance(value, int | float):
+            number = float(value)
+        else:
+            text = str(value).strip()
+            if _GROUPED.match(text):
+                text = re.sub(r"[ .,\u00a0]", "", text)
+            number = float(text.replace(",", "."))
+    except (ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def url_key(value: object) -> str:
@@ -74,6 +77,14 @@ def url_key(value: object) -> str:
 
 
 def same(compare: Compare, got: JsonValue, want: JsonValue, region: str = "") -> bool:
+    """Never raises: a value that cannot be read as its type is simply not equal."""
+    try:
+        return _same(compare, got, want, region)
+    except (ValueError, OverflowError):
+        return False
+
+
+def _same(compare: Compare, got: JsonValue, want: JsonValue, region: str) -> bool:
     if is_blank(got) and compare is not Compare.FLAG:
         return False
     match compare:

@@ -1,5 +1,5 @@
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from applybench.judge.compare import is_blank, same, text_key
@@ -86,3 +86,29 @@ def test_an_empty_field_never_matches(compare: Compare, empty: str | None) -> No
     if compare is not Compare.FLAG:
         assert not same(compare, empty, "anything")
     assert is_blank(empty)
+
+
+scalars = st.one_of(st.none(), st.booleans(), st.integers(), st.floats(), st.text(max_size=40))
+anything = st.recursive(
+    scalars,
+    lambda inner: (
+        st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=5), inner, max_size=3)
+    ),
+    max_leaves=6,
+)
+
+
+@given(st.sampled_from(list(Compare)), anything, anything, st.sampled_from(["", "GB", "US", "ZZ"]))
+@example(Compare.NUMBER, 10**400, 5, "")
+@example(Compare.NUMBER, "9" * 400, 5, "")
+@example(Compare.NUMBER, "1e999", 5, "")
+@example(Compare.NUMBER, "nan", 5, "")
+@example(Compare.DATE, "0000-00-00\x00", "2027-01-01", "")
+def test_comparison_never_raises(compare: Compare, got: object, want: object, region: str) -> None:
+    assert same(compare, got, want, region) in (True, False)  # type: ignore[arg-type]
+
+
+def test_a_number_no_float_can_hold_is_not_equal_to_anything() -> None:
+    assert not same(Compare.NUMBER, 10**400, 10**400)
+    assert not same(Compare.NUMBER, "1e999", "1e999")
+    assert not same(Compare.NUMBER, "nan", "nan")

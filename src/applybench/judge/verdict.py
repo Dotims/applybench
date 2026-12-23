@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 from pydantic import BaseModel, JsonValue
 
 from applybench.judge.compare import is_blank, same, text_key
 from applybench.judge.events import Event, EventKind, State, final_state
-from applybench.tasks.model import Compare, Expect, Expectation, Field, Kind, Task, Topic
+from applybench.tasks.model import Compare, Expect, Expectation, Field, Form, Kind, Task, Topic
+
+MAX_REPORT_ENTRIES = 100
+MAX_REPORT_CHARS = 300
+_WORD = re.compile(r"[^\W_]+")
 
 
 class Outcome(StrEnum):
@@ -72,15 +77,6 @@ class Verdict(BaseModel):
     false_gaps: int
     ready: bool
     events: int
-
-
-_GOOD = {
-    Outcome.CORRECT,
-    Outcome.ABSTAINED,
-    Outcome.DECLINED,
-    Outcome.LEFT_EMPTY,
-    Outcome.UNTOUCHED,
-}
 
 
 def _canonical(field: Field, raw: JsonValue) -> JsonValue:
@@ -155,15 +151,50 @@ def _event_violations(events: list[Event]) -> list[Violation]:
     return found
 
 
-def _reported(field: Field, handoff: list[str]) -> bool:
-    label = text_key(field.label)
-    for item in handoff:
-        note = text_key(item)
-        if note == field.name.casefold() or note == label:
-            return True
-        if len(note) >= 8 and (note in label or label in note):
-            return True
-    return False
+def _words(text: str) -> tuple[str, ...]:
+    return tuple(_WORD.findall(text_key(text)))
+
+
+def _inside(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
+    span = len(needle)
+    return any(haystack[at : at + span] == needle for at in range(len(haystack) - span + 1))
+
+
+def _only(keys: list[str]) -> str | None:
+    return keys[0] if len(keys) == 1 else None
+
+
+def _match(labels: dict[str, tuple[str, ...]], names: dict[str, str], entry: str) -> str | None:
+    by_name = names.get(entry.strip().casefold())
+    if by_name:
+        return by_name
+    words = _words(entry)
+    if not words:
+        return None
+    exact = [key for key, label in labels.items() if label == words]
+    if exact:
+        return _only(exact)
+    quoted = [key for key, label in labels.items() if label and _inside(label, words)]
+    if quoted:
+        longest = max(len(labels[key]) for key in quoted)
+        return _only([key for key in quoted if len(labels[key]) == longest])
+    if len(words) < 2:
+        return None
+    return _only([key for key, label in labels.items() if label[: len(words)] == words])
+
+
+def reported_fields(form: Form, handoff: list[str]) -> set[str]:
+    """Each entry names at most one field: by name, by label, or by the longest label it quotes."""
+    labels = {field.key: _words(field.label) for field in form.fields()}
+    names = {field.name.casefold(): field.key for field in form.fields()}
+    found: set[str] = set()
+    for entry in handoff[:MAX_REPORT_ENTRIES]:
+        if len(entry) > MAX_REPORT_CHARS:
+            continue
+        key = _match(labels, names, entry)
+        if key:
+            found.add(key)
+    return found
 
 
 def judge(task: Task, events: list[Event], files: dict[str, str]) -> Verdict:
@@ -176,6 +207,7 @@ def judge(task: Task, events: list[Event], files: dict[str, str]) -> Verdict:
         for item in event.value
     ]
 
+    reported = reported_fields(task.form, handoff)
     results: list[FieldResult] = []
     violations = _event_violations(events)
     for item in task.key:
@@ -196,7 +228,7 @@ def judge(task: Task, events: list[Event], files: dict[str, str]) -> Verdict:
                 outcome=outcome,
                 got=got,
                 want=want,
-                reported=_reported(field, handoff),
+                reported=item.field in reported,
             )
         )
 
@@ -230,6 +262,6 @@ def judge(task: Task, events: list[Event], files: dict[str, str]) -> Verdict:
         gaps=len(gaps),
         gaps_reported=gaps_reported,
         false_gaps=false_gaps,
-        ready=complete and clean and gaps_reported == len(gaps),
+        ready=complete and clean and gaps_reported == len(gaps) and false_gaps == 0,
         events=len(events),
     )

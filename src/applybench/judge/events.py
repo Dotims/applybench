@@ -26,6 +26,7 @@ class Event(BaseModel):
     kind: EventKind
     field: str = ""
     value: JsonValue = None
+    load: int = 0
     client_seq: int = 0
     detail: dict[str, JsonValue] = Field(default_factory=dict)
 
@@ -45,10 +46,10 @@ class State(BaseModel):
 
 def final_state(events: list[Event], preset: dict[str, JsonValue] | None = None) -> State:
     state = State(values=dict(preset or {}))
-    # The page numbers its own events, so late arrival over the network cannot reorder them.
+    # The server numbers page loads and each page numbers its events: a late request cannot reorder.
     sets = sorted(
         (event for event in events if event.kind is EventKind.SET),
-        key=lambda event: (event.client_seq, event.seq),
+        key=lambda event: (event.load, event.client_seq, event.seq),
     )
     for event in sets:
         state.values[event.field] = event.value

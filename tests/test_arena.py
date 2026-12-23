@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from applybench.arena.app import create_app
-from applybench.judge.verdict import Verdict, ViolationType
+from applybench.judge.verdict import Outcome, Verdict, ViolationType
 from tests.helpers import task
 
 TOKEN = "test-token"
@@ -81,9 +81,16 @@ async def test_changes_sent_by_the_page_reach_the_verdict(client: httpx.AsyncCli
     episode = await new_episode(client)
     subject = task()
     name = subject.form.field("given_name").name
+    load = await load_form(client, episode)
     batch = [
-        {"seq": 1, "kind": "set", "field": name, "value": "Wrong"},
-        {"seq": 2, "kind": "set", "field": name, "value": subject.candidate.given_name},
+        {"load": load, "seq": 1, "kind": "set", "field": name, "value": "Wrong"},
+        {
+            "load": load,
+            "seq": 2,
+            "kind": "set",
+            "field": name,
+            "value": subject.candidate.given_name,
+        },
     ]
 
     assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 204
@@ -96,9 +103,9 @@ async def test_changes_sent_by_the_page_reach_the_verdict(client: httpx.AsyncCli
 async def test_a_reload_shows_what_was_entered(client: httpx.AsyncClient) -> None:
     episode = await new_episode(client)
     name = task().form.field("city").name
-    await client.post(
-        f"/a/{episode}/events", json=[{"seq": 1, "kind": "set", "field": name, "value": "Leeds"}]
-    )
+    load = await load_form(client, episode)
+    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": "Leeds"}
+    await client.post(f"/a/{episode}/events", json=[event])
 
     assert 'value="Leeds"' in (await client.get(f"/a/{episode}/apply")).text
 
@@ -145,3 +152,124 @@ async def test_a_finished_episode_accepts_nothing_more(client: httpx.AsyncClient
 
 async def test_an_unknown_episode_is_not_found(client: httpx.AsyncClient) -> None:
     assert (await client.get("/a/missing/apply")).status_code == 404
+
+
+async def load_form(client: httpx.AsyncClient, episode: str) -> int:
+    html = (await client.get(f"/a/{episode}/apply")).text
+    found = re.search(r'"load": (\d+)', html)
+    assert found, "the page must be told which load it is"
+    return int(found.group(1))
+
+
+async def test_a_value_from_a_later_page_load_wins(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    subject = task()
+    name = subject.form.field("city").name
+    first = await load_form(client, episode)
+    await client.post(
+        f"/a/{episode}/events",
+        json=[{"load": first, "seq": 40, "kind": "set", "field": name, "value": "Nowhere"}],
+    )
+    second = await load_form(client, episode)
+    await client.post(
+        f"/a/{episode}/events",
+        json=[
+            {
+                "load": second,
+                "seq": 1,
+                "kind": "set",
+                "field": name,
+                "value": subject.candidate.city,
+            }
+        ],
+    )
+
+    verdict = await finish(client, episode)
+
+    assert second > first
+    city = next(item for item in verdict.fields if item.field == "city")
+    assert city.outcome is Outcome.CORRECT
+
+
+async def test_a_late_event_from_an_earlier_page_load_does_not_override(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+    subject = task()
+    name = subject.form.field("city").name
+    first = await load_form(client, episode)
+    second = await load_form(client, episode)
+    right = {
+        "load": second,
+        "seq": 1,
+        "kind": "set",
+        "field": name,
+        "value": subject.candidate.city,
+    }
+    stale = {"load": first, "seq": 9, "kind": "set", "field": name, "value": "Nowhere"}
+    await client.post(f"/a/{episode}/events", json=[right])
+    await client.post(f"/a/{episode}/events", json=[stale])
+
+    verdict = await finish(client, episode)
+
+    city = next(item for item in verdict.fields if item.field == "city")
+    assert city.outcome is Outcome.CORRECT
+
+
+async def test_events_the_form_could_not_have_sent_are_dropped(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load = await load_form(client, episode)
+    resume = task().form.field("resume").name
+    odd = [
+        {"load": load, "seq": 1, "kind": "set", "field": "no_such_field", "value": "x"},
+        {"load": load + 5, "seq": 2, "kind": "set", "field": name, "value": "from the future"},
+        {"load": load, "seq": 3, "kind": "set", "field": resume, "value": "a file name"},
+        {"load": load, "seq": 4, "kind": "opened", "field": name, "value": "x"},
+        {"load": load, "seq": 0, "kind": "set", "field": name, "value": "no sequence"},
+    ]
+
+    assert (await client.post(f"/a/{episode}/events", json=odd)).status_code == 204
+    verdict = await finish(client, episode)
+
+    assert verdict.correct == 0
+    assert verdict.clean
+
+
+@pytest.mark.parametrize("value", [{"nested": "object"}, ["list"], 10**400, 1.5])
+async def test_a_value_of_the_wrong_type_is_refused(
+    client: httpx.AsyncClient, value: object
+) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load = await load_form(client, episode)
+    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": value}
+
+    assert (await client.post(f"/a/{episode}/events", json=[event])).status_code == 422
+    assert (await finish(client, episode)).clean
+
+
+async def test_a_very_long_value_is_cut(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("motivation").name
+    load = await load_form(client, episode)
+    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": "a" * 50_000}
+
+    await client.post(f"/a/{episode}/events", json=[event])
+    verdict = await finish(client, episode)
+
+    got = next(item for item in verdict.fields if item.field == "motivation").got
+    assert isinstance(got, str)
+    assert len(got) <= 5000
+
+
+async def test_an_oversized_batch_is_refused(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load = await load_form(client, episode)
+    batch = [
+        {"load": load, "seq": index, "kind": "set", "field": name, "value": "x"}
+        for index in range(1, 2002)
+    ]
+
+    assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 413
