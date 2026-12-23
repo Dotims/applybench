@@ -28,5 +28,5 @@
 </p>
 </form>
 <script type="application/json" id="arena-config">{{ config | tojson }}</script>
-<script src="/static/arena.js"></script>
+<script src="/static/arena.js" onerror="again(this)"></script>
 {% endblock %}

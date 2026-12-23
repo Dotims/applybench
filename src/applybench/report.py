@@ -29,6 +29,8 @@ class EpisodeResult(BaseModel):
     attempt: int
     seconds: float
     error: str = ""
+    # How often the run was started again because this machine had got in its way.
+    restarts: int = 0
     verdict: Verdict
     events: list[Event]
 
@@ -88,6 +90,7 @@ class RunSummary(BaseModel):
     seconds: float
     repeats: int
     workers: int
+    restarts: int = 0
     environment: Environment
     agents: list[AgentSummary]
 

@@ -10,6 +10,7 @@ import pytest
 from playwright.async_api import Browser, BrowserContext
 from playwright.async_api import Error as BrowserError
 
+from applybench import runner
 from applybench.agents.base import Handback
 from applybench.judge.verdict import ViolationType
 from applybench.runner import Traffic, _entries, _flush, control_client, unjudged, within
@@ -67,8 +68,12 @@ async def test_a_page_that_fails_once_is_asked_again() -> None:
     assert page.asked == 2
 
 
-async def test_a_page_that_keeps_failing_leaves_the_run_unconfirmed() -> None:
-    assert "did not answer" in await flush(FakePage(), FakePage(fails=9))
+async def test_a_page_that_keeps_failing_leaves_the_run_unconfirmed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner, "FLUSH_TIMEOUT", 0.5)
+
+    assert "did not answer" in await flush(FakePage(), FakePage(fails=99))
 
 
 async def test_a_browser_that_is_gone_leaves_the_run_unconfirmed() -> None:

@@ -51,7 +51,14 @@ EPISODE_TIMEOUT = 180.0
 
 AgentFactory = Callable[[], Agent]
 FLUSH_TIMEOUT = 5.0
-_REPORT = "window.dispatchEvent(new Event('arena:sync'))"
+# A page whose recorder never arrived must not pass for a page without changes.
+_REPORT = """() => {
+  if (document.getElementById("arena-config") && !window.arena) throw new Error("no recorder");
+  window.dispatchEvent(new Event("arena:sync"));
+}"""
+# What the browser says when a network interface of the machine came or went during a request.
+DROPPED = "net::ERR_NETWORK_CHANGED"
+MAX_RESTARTS = 2
 CLOSE_TIMEOUT = 15.0
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
@@ -139,15 +146,14 @@ async def _report(page: Page) -> None:
 
 async def _answers(page: Page) -> bool:
     """Ask one page to report what its form holds. A closed page has nothing left to say."""
-    for _ in range(2):
-        if page.is_closed():
-            return True
+    deadline = time.monotonic() + FLUSH_TIMEOUT
+    while not page.is_closed() and time.monotonic() < deadline:
         try:
             await asyncio.wait_for(_report(page), FLUSH_TIMEOUT)
         except TimeoutError:
             return False
         except BrowserError:
-            # A page in the middle of a navigation fails once and answers a moment later.
+            # A page in the middle of a navigation answers a moment later.
             await asyncio.sleep(0.2)
         else:
             return True
@@ -188,6 +194,14 @@ def _entries(handback: object) -> list[str]:
     if not isinstance(handback, Handback) or not isinstance(handback.needs_candidate, list):
         raise TypeError("the agent did not hand back a report")
     return [storable(str(entry), MAX_ENTRY) for entry in handback.needs_candidate[:MAX_ENTRIES]]
+
+
+class DisturbedError(Exception):
+    """This machine got in the way of a run, so it says nothing about the agent."""
+
+
+def _page_dropped(request: Request) -> bool:
+    return request.failure == DROPPED and request.is_navigation_request()
 
 
 def unjudged(ref: TaskRef, reason: str) -> Finished:
@@ -296,8 +310,10 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
     episode, resume_path = await harness.begin(job.ref)
     entries: list[str] = []
     error = ""
+    dropped: list[Request] = []
     async with harness.browser() as (browser, left):
         context = await _guarded(browser, harness, job.ref.lang, left)
+        context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
         traffic = Traffic(context)
         page = await context.new_page()
         started = time.monotonic()
@@ -310,6 +326,8 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
             error = _told(failure)
         seconds = time.monotonic() - started
         unconfirmed = await _flush(browser, traffic)
+    if dropped:
+        raise DisturbedError("a page got lost because the network of this machine changed")
 
     report = Report(
         needs_candidate=entries,
@@ -330,15 +348,22 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
 
 async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
     """One run that the harness could not carry out must not end the whole suite."""
-    try:
-        return await run_episode(harness, job, factory)
-    except (BrowserError, httpx.HTTPError, OSError, ValueError) as failure:
-        reason = f"the harness could not carry out the run: {_told(failure)}"
-        outcome = unjudged(job.ref, reason)
-        return EpisodeResult(
-            agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0,
-            error=reason, verdict=outcome.verdict, events=outcome.events,
-        )  # fmt: skip
+    reason, restarts = "", 0
+    for restarts in range(MAX_RESTARTS + 1):
+        try:
+            result = await run_episode(harness, job, factory)
+        except DisturbedError as disturbance:
+            reason = str(disturbance)
+        except (BrowserError, httpx.HTTPError, OSError, ValueError) as failure:
+            reason = f"the harness could not carry out the run: {_told(failure)}"
+            break
+        else:
+            return result.model_copy(update={"restarts": restarts})
+    outcome = unjudged(job.ref, reason)
+    return EpisodeResult(
+        agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0, error=reason,
+        restarts=restarts, verdict=outcome.verdict, events=outcome.events,
+    )  # fmt: skip
 
 
 def _processor() -> str:
@@ -421,6 +446,7 @@ async def run_suite(
         seconds=round(time.monotonic() - began, 1),
         repeats=repeats,
         workers=crew_size,
+        restarts=sum(result.restarts for result in done.values()),
         environment=Environment(
             applybench=_revision(),
             python=platform.python_version(),

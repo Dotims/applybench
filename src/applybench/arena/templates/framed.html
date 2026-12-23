@@ -3,5 +3,5 @@
 {% block main %}
 <p class="team">{{ posting.team }}</p>
 <iframe class="embed" src="{{ base }}/form" title="{{ form.title }}"></iframe>
-<script src="/static/framed.js"></script>
+<script src="/static/framed.js" onerror="again(this)"></script>
 {% endblock %}

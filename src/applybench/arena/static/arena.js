@@ -8,6 +8,18 @@
   let seq = 0;
   let flying = 0;
 
+  // The browser drops requests whenever a network interface of the machine comes or goes.
+  async function ask(url, options = {}, tries = 4) {
+    try {
+      return await fetch(url, options);
+    } catch (lost) {
+      if (tries <= 1) throw lost;
+      await new Promise((go) => setTimeout(go, 200));
+      return ask(url, options, tries - 1);
+    }
+  }
+  window.arena = { ask };
+
   const encoder = new TextEncoder();
   const size = (item) => encoder.encode(JSON.stringify(item)).length + 1;
 
@@ -127,8 +139,9 @@
     const body = new FormData();
     body.append("file", input.files[0]);
     const field = input.dataset.field;
-    const request = fetch(config.upload + encodeURIComponent(field), { method: "POST", body });
-    // The server hangs up in the middle of a file that is too large.
+    // The server hangs up in the middle of a file that is too large, and would do so again.
+    const tries = input.files[0].size > config.maxFile ? 1 : 4;
+    const request = ask(config.upload + encodeURIComponent(field), { method: "POST", body }, tries);
     const response = await request.catch(() => null);
     const taken = Boolean(response && response.ok);
     part("error-for", field).hidden = taken;
@@ -144,7 +157,7 @@
   form.addEventListener("click", async (event) => {
     const field = event.target.dataset ? event.target.dataset.remove : undefined;
     if (!field) return;
-    await fetch(config.upload + encodeURIComponent(field), { method: "DELETE" });
+    await ask(config.upload + encodeURIComponent(field), { method: "DELETE" });
     form.querySelector(`input[type=file][data-field="${CSS.escape(field)}"]`).value = "";
     fileState(field, "");
   });

@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as RefusedRequest
 
 from applybench.arena.episodes import Episode, EpisodeStore
 from applybench.arena.limits import BodyLimit
-from applybench.arena.pages import MAX_TEXT, form_page, show
+from applybench.arena.pages import MAX_TEXT, MAX_UPLOAD, form_page, show
 from applybench.arena.steps import routes
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import Verdict
@@ -27,7 +27,6 @@ from applybench.tasks.brief import make_brief
 from applybench.tasks.model import Brief, Kind, Option, TaskRef
 
 _HERE = Path(__file__).parent
-MAX_UPLOAD = 5 * 1024 * 1024
 MAX_BATCH = 2000
 MAX_BODY = 1024 * 1024
 MAX_SEQ = 10_000_000

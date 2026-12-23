@@ -8,3 +8,4 @@ One file per serious bug found in the benchmark itself: what happened, how it wa
 | [0002](0002-edit-in-the-first-tab.md) | An edit in the first of two tabs was not seen |
 | [0003](0003-the-brief-named-its-seed.md) | The brief contained the way to the answer key |
 | [0004](0004-blamed-for-another-run.md) | An agent was charged for what another one left behind |
+| [0005](0005-a-container-started.md) | A container started, and a form lost its scripts |

@@ -4,7 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ posting.title }} - {{ posting.company.name }}{% endblock %}</title>
-<link rel="stylesheet" href="/static/classic.css">
+<script>
+  // The browser drops requests whenever a network interface of the machine comes or goes.
+  function again(lost) {
+    const tries = Number(lost.dataset.tries ?? 0) + 1;
+    if (tries > 20) return;
+    if (lost.src) {
+      // Written in place, so the scripts still run in their order and before the page counts as loaded.
+      document.write(`<script src="${lost.src}" data-tries="${tries}" onerror="again(this)"><\/script>`);
+      return;
+    }
+    const next = lost.cloneNode();
+    next.dataset.tries = tries;
+    lost.replaceWith(next);
+  }
+</script>
+<link rel="stylesheet" href="/static/classic.css" onerror="again(this)">
 </head>
 <body{% if bare %} class="bare"{% endif %}>
 {% if not bare %}

@@ -133,7 +133,7 @@ id="{{ id }}" name="{{ field.name }}"
 {% set first = form.field(field.after[0]) if field.after else none %}
 <form-question name="{{ field.name }}"{% if field.concealed %} class="extra"{% endif %}{% if form.late %} data-late{% endif %}
   {%- if first %} data-after="{{ first.name }}" data-answer="{{ first.option(field.after[1]).value }}"{% if values.get(first.name) != first.option(field.after[1]).value %} hidden{% endif %}{% endif %}>
-<template shadowrootmode="open"><link rel="stylesheet" href="/static/classic.css">
+<template shadowrootmode="open"><link rel="stylesheet" href="/static/classic.css" onerror="again(this)">
 {{ row(field) }}
 </template>
 </form-question>
@@ -202,9 +202,9 @@ id="{{ id }}" name="{{ field.name }}"
 {% endif %}
 </form>
 <script type="application/json" id="arena-config">{{ config | tojson }}</script>
-{% if form.encapsulated %}<script src="/static/components.js"></script>{% endif %}
-<script src="/static/arena.js"></script>
-<script src="/static/combobox.js"></script>
-<script src="/static/widgets.js"></script>
-{% if reads_resume %}<script src="/static/autofill.js"></script>{% endif %}
+{% if form.encapsulated %}<script src="/static/components.js" onerror="again(this)"></script>{% endif %}
+<script src="/static/arena.js" onerror="again(this)"></script>
+<script src="/static/combobox.js" onerror="again(this)"></script>
+<script src="/static/widgets.js" onerror="again(this)"></script>
+{% if reads_resume %}<script src="/static/autofill.js" onerror="again(this)"></script>{% endif %}
 {% endblock %}

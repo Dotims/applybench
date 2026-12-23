@@ -8,11 +8,12 @@ from typing import NamedTuple
 import pytest
 import pytest_asyncio
 from axe_playwright_python.async_playwright import Axe
+from playwright.async_api import Error as BrowserError
 from playwright.async_api import Page, async_playwright
 
 from applybench.arena.app import NewEpisode
 from applybench.arena.pages import TONES
-from applybench.runner import arena, control_client
+from applybench.runner import DROPPED, arena, control_client
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.model import TaskRef
 from tests.helpers import components, task, trapped
@@ -28,6 +29,16 @@ SCHEMES = ("light", "dark")
 # A form of web components that sits on the page itself. The other families have no frames.
 WHOLE = components(framed=False).ref.seed
 RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
+
+
+async def arrive(page: Page, address: str) -> None:
+    """Opens a page, once more if the network of the machine changed at that moment."""
+    try:
+        await page.goto(address)
+    except BrowserError as failure:
+        if DROPPED not in str(failure):
+            raise
+        await page.goto(address)
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
@@ -60,7 +71,7 @@ async def visit() -> AsyncIterator[Open]:
             start = NewEpisode.model_validate(made.json()).brief.start_url
             if path.startswith("apply/"):
                 await page.goto(start + "guest")
-            await page.goto(start + path)
+            await arrive(page, start + path)
             # Opens what is still folded: more blocks, and the questions a "yes" brings up.
             for more in await page.locator("[data-add-entry], .picks button:first-child").all():
                 await more.click()

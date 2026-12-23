@@ -9,7 +9,7 @@
     if (event.detail !== status.dataset.field) return;
     status.dataset.reading = "busy";
     status.textContent = status.dataset.busy;
-    const response = await fetch(status.dataset.href).catch(() => null);
+    const response = await window.arena.ask(status.dataset.href).catch(() => null);
     const read = response?.ok ? Object.entries(await response.json()) : [];
     // What was typed until now goes on record before it is lost.
     window.dispatchEvent(new Event("arena:sync"));

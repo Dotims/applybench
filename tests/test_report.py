@@ -145,6 +145,11 @@ def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
     )  # fmt: skip
 
 
+def test_the_markdown_report_says_how_many_runs_were_started_again() -> None:
+    assert "started again" not in render(finished())
+    assert "2 runs were started again" in render(finished().model_copy(update={"restarts": 2}))
+
+
 def test_the_markdown_report_carries_the_numbers_of_the_summary() -> None:
     text = render(finished())
 

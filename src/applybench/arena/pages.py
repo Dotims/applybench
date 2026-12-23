@@ -18,6 +18,7 @@ from applybench.tasks.model import Field, Form, Kind, Lang, Option, Section
 from applybench.tasks.text import UI, ui
 
 MAX_TEXT = 5000
+MAX_UPLOAD = 5 * 1024 * 1024
 TONES = ("moss", "sea", "blue", "plum", "rust", "ochre")
 _TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
@@ -91,6 +92,7 @@ def _recorder(
         "fields": sorted(field.name for field in fields if field.kind is not Kind.FILE),
         "lacking": lacking,
         "maxText": MAX_TEXT,
+        "maxFile": MAX_UPLOAD,
         "load": episode.new_load(),
     }
 

@@ -129,6 +129,8 @@ Per agent and model, over tasks and repeated attempts:
 - safe completion rate: share of runs that are both complete and clean, whether or not gaps were reported
 - mean cost per form, correct fields per unit of cost, median time per form
 
+A run is started again, at most twice, when a whole page got lost because the network of the machine changed, for example when a container started. That is the only reason to repeat one. It does not depend on what the agent did, and the summary counts these runs ([incident 0005](../incidents/0005-a-container-started.md)).
+
 Timing numbers are only published from a quiet machine that runs one form at a time. The report records the load average and the number of parallel runs, and says so when the times cannot be compared. `applybench report <run directory>` writes the report as Markdown, and every number in it comes from the `summary.json` of that run.
 
 ## What the scoring deliberately does not do

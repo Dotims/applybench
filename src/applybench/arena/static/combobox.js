@@ -48,7 +48,7 @@
       const query = input.value.trim();
       if (!query) return close();
       const url = config.options + encodeURIComponent(field) + "?q=" + encodeURIComponent(query);
-      const response = await fetch(url);
+      const response = await window.arena.ask(url);
       if (ticket !== asked || !response.ok) return;
       const options = (await response.json()).map((item, index) => {
         const node = document.createElement("span");

@@ -67,6 +67,13 @@ def _timing_note(summary: RunSummary) -> str:
     return "The machine was quiet and ran one form at a time."
 
 
+def _restarts(summary: RunSummary) -> list[str]:
+    if not summary.restarts:
+        return []
+    runs = "1 run was" if summary.restarts == 1 else f"{summary.restarts} runs were"
+    return [f"{runs} started again because the network of the machine had changed.", ""]
+
+
 def _violations(agents: list[AgentSummary]) -> list[tuple[str, ...]]:
     return [
         (row.agent, f"`{name}`", str(kind.count), _between(kind.rate, kind.ci))
@@ -107,6 +114,7 @@ def render(summary: RunSummary) -> str:
         ),
         _timing_note(summary),
         "",
+        *_restarts(summary),
         "## By form family",
         "",
         *_table(
