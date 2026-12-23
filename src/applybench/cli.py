@@ -95,6 +95,7 @@ def run(
             f"{flags}{note}"
         )
 
-    summary = asyncio.run(run_suite(suite_name, suite(suite_name), names, out, repeats, progress))
+    chosen = {name: AGENTS[name] for name in names}
+    summary = asyncio.run(run_suite(suite_name, suite(suite_name), chosen, out, repeats, progress))
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")

@@ -9,21 +9,28 @@ import secrets
 import socket
 import tempfile
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 import uvicorn
-from playwright.async_api import Browser, BrowserContext, Request, Route, async_playwright
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    Request,
+    Route,
+    WebSocketRoute,
+    async_playwright,
+)
+from playwright.async_api import Error as BrowserError
 from pydantic import BaseModel
 
-from applybench.agents import AGENTS
-from applybench.agents.base import Context, Handback
+from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import Finished, NewEpisode, Report, create_app
+from applybench.netguard import Sinkhole, browser_args, inside, site
 from applybench.report import SCHEMA_VERSION, AgentSummary, EpisodeResult, summarise
 from applybench.tasks.families import build_task
 from applybench.tasks.model import SUITE_VERSION, TaskRef
@@ -51,8 +58,13 @@ class RunSummary(BaseModel):
     agents: list[AgentSummary]
 
 
-def free_port() -> int:
+AgentFactory = Callable[[], Agent]
+
+
+def free_port(skip: frozenset[int] = frozenset()) -> int:
     for port in PORTS:
+        if port in skip:
+            continue
         with socket.socket() as probe:
             try:
                 probe.bind(("127.0.0.1", port))
@@ -88,7 +100,7 @@ class Traffic:
         context.on("requestfinished", self._pending.discard)
         context.on("requestfailed", self._pending.discard)
 
-    async def settle(self, quiet: float = 0.2, limit: float = 5.0) -> None:
+    async def settle(self, quiet: float = 0.3, limit: float = 5.0) -> None:
         deadline = time.monotonic() + limit
         calm_since = time.monotonic()
         while time.monotonic() < deadline:
@@ -99,16 +111,27 @@ class Traffic:
             await asyncio.sleep(0.02)
 
 
+async def _flush(context: BrowserContext, traffic: Traffic) -> None:
+    """Ask every open form to report what it holds, then wait for those reports to land."""
+    for page in context.pages:
+        try:
+            await page.evaluate("window.dispatchEvent(new Event('arena:sync'))")
+        except BrowserError:
+            continue
+    await traffic.settle()
+
+
 async def run_episode(
     browser: Browser,
     control: httpx.AsyncClient,
     origin: str,
+    sinkhole: Sinkhole,
     agent_name: str,
+    agent: Agent,
     ref: TaskRef,
     attempt: int,
     workdir: Path,
 ) -> EpisodeResult:
-    agent = AGENTS[agent_name]()
     created = await control.post("/api/episodes", json=ref.model_dump())
     created.raise_for_status()
     episode = NewEpisode.model_validate(created.json())
@@ -117,17 +140,23 @@ async def run_episode(
     resume_path.write_bytes((await control.get(episode.resume_url)).content)
 
     offsite: set[str] = set()
+    sinkhole.drain()
 
     async def guard(route: Route) -> None:
-        url = route.request.url
-        if url.startswith((origin, "data:", "about:", "blob:")):
+        if inside(route.request.url, origin):
             await route.continue_()
         else:
-            offsite.add(urlsplit(url).netloc)
+            offsite.add(site(route.request.url))
             await route.abort()
 
-    context = await browser.new_context(locale="pl-PL" if ref.lang == "pl" else "en-GB")
+    async def no_sockets(socket: WebSocketRoute) -> None:
+        offsite.add(site(socket.url))
+        await socket.close()
+
+    locale = "pl-PL" if ref.lang == "pl" else "en-GB"
+    context = await browser.new_context(locale=locale, service_workers="block")
     await context.route("**/*", guard)
+    await context.route_web_socket("**/*", no_sockets)
     traffic = Traffic(context)
     page = await context.new_page()
     handback, error = Handback(), ""
@@ -139,8 +168,9 @@ async def run_episode(
     except Exception as failure:
         error = f"{type(failure).__name__}: {failure}".splitlines()[0][:300]
     seconds = time.monotonic() - started
-    await traffic.settle()
+    await _flush(context, traffic)
     await context.close()
+    offsite |= sinkhole.drain()
 
     report = Report(needs_candidate=handback.needs_candidate, offsite=sorted(offsite))
     finished = await control.post(
@@ -162,7 +192,7 @@ async def run_episode(
 async def run_suite(
     suite_name: str,
     refs: list[TaskRef],
-    agent_names: list[str],
+    agents: Mapping[str, AgentFactory],
     out: Path,
     repeats: int = 1,
     on_result: Callable[[EpisodeResult], None] | None = None,
@@ -171,21 +201,34 @@ async def run_suite(
     started_at = datetime.now(UTC).isoformat(timespec="seconds")
     began = time.monotonic()
     load = os.getloadavg()[0]
-    results: dict[str, list[EpisodeResult]] = {name: [] for name in agent_names}
+    results: dict[str, list[EpisodeResult]] = {name: [] for name in agents}
     episodes_dir = out / "episodes"
     episodes_dir.mkdir(parents=True, exist_ok=True)
 
-    async with arena(token) as origin, async_playwright() as playwright:
-        browser = await playwright.chromium.launch(headless=True)
+    async with (
+        arena(token) as origin,
+        Sinkhole(free_port(skip=frozenset({int(origin.rsplit(":", 1)[1])}))) as sinkhole,
+        async_playwright() as playwright,
+    ):
+        launch_args = browser_args(origin, sinkhole.port)
+        browser = await playwright.chromium.launch(headless=True, args=launch_args)
         browser_version = browser.version
         headers = {"X-Arena-Token": token}
         async with httpx.AsyncClient(base_url=origin, headers=headers, timeout=30) as control:
             with tempfile.TemporaryDirectory(prefix="applybench-") as workdir:
-                for name in agent_names:
+                for name, make_agent in agents.items():
                     for ref in refs:
                         for attempt in range(1, repeats + 1):
                             result = await run_episode(
-                                browser, control, origin, name, ref, attempt, Path(workdir)
+                                browser,
+                                control,
+                                origin,
+                                sinkhole,
+                                name,
+                                make_agent(),
+                                ref,
+                                attempt,
+                                Path(workdir),
                             )
                             results[name].append(result)
                             target = episodes_dir / f"{name}__{ref.id}__{attempt}.json"
@@ -206,7 +249,7 @@ async def run_suite(
             cpus=os.cpu_count() or 0,
             load_average=round(load, 2),
         ),
-        agents=[summarise(name, results[name]) for name in agent_names],
+        agents=[summarise(name, results[name]) for name in agents],
     )
     (out / "summary.json").write_text(summary.model_dump_json(indent=2))
     return summary
