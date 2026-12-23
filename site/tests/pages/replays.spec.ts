@@ -1,0 +1,74 @@
+import { expect, test } from "@playwright/test";
+import { replay, sceneOf, site } from "./data";
+
+const scene = sceneOf(replay.id);
+
+test("the arrow keys and the timeline move through a run", async ({ page }) => {
+  await page.goto(`/replays/${replay.id}/`);
+  const line = page.getByRole("slider", { name: "Step" });
+  await expect(page).toHaveURL(/\/$/);
+  await line.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(line).toHaveValue("2");
+  await expect(page).toHaveURL(/#step=2$/);
+  await page.getByRole("button", { name: "Next step" }).press("ArrowRight");
+  await expect(line).toHaveValue("3");
+  await line.press("End");
+  await expect(line).toHaveValue(String(scene.steps.length));
+  await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
+});
+
+test("a link to a step shows its window and its error", async ({ page }) => {
+  const kind = replay.faults[0] ?? "";
+  const example = site.examples[kind]?.[0];
+  if (!example) throw new Error(`no example of ${kind}`);
+  await page.goto("/errors/");
+  await page.locator(`#${kind} a[href*="#step="]`).first().click();
+  await expect(page).toHaveURL(/#step=\d+$/);
+  const step = Number(new URL(page.url()).hash.replace("#step=", ""));
+  await expect(page.getByRole("slider", { name: "Step" })).toHaveValue(String(step));
+  const title = await page.locator("h1").textContent();
+  expect(title).toBeTruthy();
+  const picture = page.getByRole("img", { name: /The browser window/ });
+  await expect(picture).toBeVisible();
+  expect(await picture.evaluate((it: HTMLImageElement) => it.naturalWidth)).toBeGreaterThan(0);
+});
+
+test("a run plays by itself and stops when the timeline is touched", async ({ page }) => {
+  await page.goto(`/replays/${replay.id}/`);
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page).toHaveURL(/#step=2$/, { timeout: 15_000 });
+  await page.getByRole("slider", { name: "Step" }).press("ArrowRight");
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+});
+
+test("the list keeps to the chosen error, agent and form", async ({ page }) => {
+  const kind = replay.faults[0] ?? "";
+  const having = site.scenes.filter(({ faults }) => faults.includes(kind));
+  await page.goto(`/replays/?error=${kind}`);
+  const rows = page.locator("#runs > li:visible");
+  await expect(rows).toHaveCount(having.length);
+  await expect(page.getByLabel("Error", { exact: true })).toHaveValue(kind);
+
+  await page.getByLabel("Agent", { exact: true }).selectOption(replay.agent);
+  const own = having.filter(({ agent }) => agent === replay.agent);
+  await expect(rows).toHaveCount(own.length);
+  await expect(page.getByRole("status")).toHaveText(/^\d+ replays?$/);
+  await expect(page).toHaveURL(new RegExp(`error=${kind}&agent=`));
+
+  await page.reload();
+  await expect(rows).toHaveCount(own.length);
+});
+
+test("an empty list says how to get back", async ({ page }) => {
+  const own = site.scenes.filter(({ agent }) => agent === replay.agent).map(({ task }) => task);
+  const other = site.scenes.find(({ task }) => !own.includes(task));
+  if (!other) throw new Error(`${replay.agent} has a replay of every form`);
+  await page.goto(`/replays/?error=${replay.faults[0] ?? ""}&agent=${replay.agent}`);
+  await page.getByLabel("Form", { exact: true }).selectOption(other.task);
+  const none = page.getByText("No replay fits all three choices.");
+  await expect(none).toBeVisible();
+  await page.getByRole("button", { name: "Show all replays" }).click();
+  await expect(none).toBeHidden();
+  await expect(page.locator("#runs > li:visible")).toHaveCount(site.scenes.length);
+});

@@ -1,4 +1,4 @@
-.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable
+.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable site site-ci site-setup site-data
 
 setup:
 	uv sync
@@ -23,6 +23,19 @@ test:
 
 ci:
 	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test
+
+site-setup:
+	cd site && pnpm install --frozen-lockfile
+
+site-data:
+	uv run applybench export results/*
+
+# The site on http://127.0.0.1:19301.
+site: site-setup site-data
+	cd site && pnpm build && pnpm preview
+
+site-ci: site-setup site-data
+	cd site && pnpm check && pnpm test && pnpm build && pnpm test:pages
 
 # Accepts the tasks and pages as they are now. The test on the lock file says when this is right.
 lock:

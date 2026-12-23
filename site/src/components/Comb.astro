@@ -1,0 +1,51 @@
+---
+import type { Cell } from "../lib/data";
+import { replayPath } from "../lib/format";
+import { groups, perLine, stateOf, told } from "../lib/ranking";
+
+interface Props {
+  cells: Cell[];
+}
+
+const { cells } = Astro.props;
+---
+
+<div class="comb">
+  {groups(cells).map(({ cells: own }) => (
+    <div class="group" style={`--line: ${perLine(own.length)}`}>
+      {own.map((cell) =>
+        cell.scene ? (
+          <a
+            class="cell"
+            href={replayPath(cell.scene)}
+            data-state={stateOf(cell)}
+            data-tip={told(cell)}
+            aria-label={`Replay. ${told(cell)}`}
+            style={`--part: ${cell.accuracy}`}
+          />
+        ) : (
+          <span
+            class="cell"
+            aria-hidden="true"
+            data-state={stateOf(cell)}
+            data-tip={told(cell)}
+            style={`--part: ${cell.accuracy}`}
+          />
+        ),
+      )}
+    </div>
+  ))}
+</div>
+
+<style>
+  .comb {
+    display: flex;
+    gap: 0.7rem;
+  }
+
+  .group {
+    display: grid;
+    grid-template-columns: repeat(var(--line), var(--cell));
+    gap: 2px;
+  }
+</style>

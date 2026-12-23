@@ -1,0 +1,153 @@
+---
+/** Answers of one real run on a printed form, marked the way an examiner would. */
+import type { Answer } from "../lib/specimen";
+import { replayPath } from "../lib/format";
+
+interface Props {
+  title: string;
+  who: string;
+  scene: string;
+  answers: Answer[];
+}
+
+const { title, who, scene, answers } = Astro.props;
+---
+
+<figure>
+  <div class="boxes">
+    <p class="box head">
+      <span class="box-label">Application form</span>
+      {title}
+    </p>
+    {answers.map(({ label, text, fault, step }, index) => (
+      <a
+        class="box answer"
+        href={replayPath(scene, step)}
+        data-fault={fault || undefined}
+        style={`--turn: ${index}; --letters: ${Math.min(text.length, 48)}`}
+      >
+        <span class="box-label">{label}</span>
+        <span class="line">
+          <span class="typed">{text}</span>
+          {fault && (
+            <span class="mark">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <path d="M4 4l12 12M16 4L4 16" pathLength="1" />
+              </svg>
+              {fault}
+            </span>
+          )}
+        </span>
+      </a>
+    ))}
+  </div>
+  <figcaption>{who}. Press an answer to watch the moment it was given.</figcaption>
+</figure>
+
+<style>
+  figure {
+    --step: 420ms;
+  }
+
+  .boxes {
+    box-shadow: 0.55rem 0.55rem 0 var(--band);
+  }
+
+  .head {
+    max-inline-size: none;
+    font-weight: 620;
+  }
+
+  .answer {
+    display: block;
+    padding-block-end: 0.65rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.2rem 1rem;
+    min-block-size: 1.6em;
+  }
+
+  .typed {
+    animation: type calc(var(--letters) * 16ms + 120ms) steps(var(--letters)) both;
+    animation-delay: calc(300ms + var(--turn) * var(--step));
+  }
+
+  .mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--pen-ink);
+    font-weight: 600;
+    animation: appear 160ms ease both;
+    animation-delay: calc(760ms + var(--turn) * var(--step));
+  }
+
+  .mark svg {
+    flex: none;
+  }
+
+  .mark path {
+    fill: none;
+    stroke: var(--pen);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    animation: draw 260ms var(--ease-out) both;
+    animation-delay: calc(760ms + var(--turn) * var(--step));
+  }
+
+  .answer[data-fault] {
+    background: linear-gradient(var(--pen), var(--pen)) 0 0 / 3px 100% no-repeat var(--field);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .answer:hover {
+      background-color: var(--page);
+    }
+  }
+
+  figcaption {
+    margin-block-start: 1.3rem;
+    color: var(--soft);
+    font-size: 0.9rem;
+  }
+
+  @keyframes type {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .typed,
+    .mark,
+    .mark path {
+      animation: none;
+    }
+  }
+</style>

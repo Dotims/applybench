@@ -1,0 +1,126 @@
+.paper {
+  grid-area: paper;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  contain: size;
+  background: var(--field);
+  border: 1px solid var(--edge);
+}
+
+.paper h2 {
+  padding: 0.6rem 0.9rem 0.55rem;
+  background: var(--band);
+  border-block-end: 1px solid var(--rule);
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.list {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list:focus-visible {
+  outline-offset: -3px;
+}
+
+.paper h3 {
+  padding: 1rem 0.9rem 0.3rem;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+
+.field {
+  position: relative;
+  padding: 0.4rem 0.9rem 0.55rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+}
+
+.field dt {
+  padding-inline-end: 2rem;
+  color: var(--print);
+  font-size: 0.8125rem;
+  font-stretch: 86%;
+  line-height: 1.3;
+}
+
+.field dd {
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.empty {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.origin {
+  display: block;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.7rem;
+  color: var(--done);
+}
+
+.field[data-mark="broken"] .mark {
+  color: var(--pen);
+}
+
+.field[data-mark="wrong"] .mark,
+.field[data-mark="gap"] .mark {
+  color: var(--ink);
+}
+
+.wanted {
+  display: block;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.field[data-mark="broken"] {
+  background: var(--pen-wash);
+}
+
+.field[data-now] {
+  box-shadow: inset 4px 0 0 var(--typed);
+}
+
+.field[data-now][data-mark="broken"] {
+  box-shadow: inset 4px 0 0 var(--pen);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .field[data-now] :global(.typed) {
+    animation: written 260ms var(--ease-out);
+  }
+}
+
+@keyframes written {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (max-width: 62rem) {
+  .paper {
+    contain: none;
+    margin-block-start: 2rem;
+  }
+
+  .list {
+    overflow: visible;
+  }
+}

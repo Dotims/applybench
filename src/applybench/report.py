@@ -19,6 +19,8 @@ from applybench.tasks.rng import Rng
 SCHEMA_VERSION: Literal["6"] = "6"
 AGENT_NAME = r"^[A-Za-z0-9][\w .:/+=@-]{0,119}$"
 _Z95 = 1.959964
+# Above this share of the processor threads other work competes with the browser.
+QUIET_LOAD = 0.25
 
 
 class Interval(BaseModel):
@@ -175,6 +177,11 @@ class RunSummary(Plan):
     # Runs of each agent that are in no number below.
     lost: dict[str, int] = Field(default_factory=dict)
     agents: list[AgentSummary]
+
+    @property
+    def quiet(self) -> bool:
+        """Whether its times can be compared with those of another quiet run."""
+        return self.workers == 1 and self.load_average.high <= QUIET_LOAD * self.environment.cpus
 
 
 def wilson(share: float, total: float) -> Interval:

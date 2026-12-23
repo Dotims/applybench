@@ -1,0 +1,202 @@
+---
+/** Shares of right fields over money or time, one dot for each contestant, with 95% intervals. */
+import type { Row } from "../lib/data";
+import { percent } from "../lib/format";
+
+type Interval = Row["summary"]["accuracy_ci"];
+
+export interface Point {
+  name: string;
+  note: string;
+  x: number;
+  y: number;
+  within: Interval;
+  /** Forms with a broken rule, and all forms. */
+  broken: number;
+  runs: number;
+}
+
+interface Props {
+  points: Point[];
+  lines: { name: string; y: number }[];
+  axis: string;
+  ticks: number[];
+  show: (x: number) => string;
+}
+
+const { points, lines, axis, ticks, show } = Astro.props;
+const low = Math.log(ticks[0] ?? 1);
+const high = Math.log(ticks.at(-1) ?? 10);
+const across = (x: number) => ((Math.log(x) - low) / (high - low)) * 100;
+const heights = [0, 0.25, 0.5, 0.75, 1];
+---
+
+<figure>
+  <p class="side">Fields right</p>
+  <div class="plot">
+    {heights.map((y) => (
+      <span class="level" style={`bottom: ${y * 100}%`} aria-hidden="true">
+        {percent(y)}
+      </span>
+    ))}
+    {lines.map(({ name, y }) => (
+      <span class="line" style={`bottom: ${y * 100}%`}>
+        {name} {percent(y)}
+      </span>
+    ))}
+    {points.map((it) => (
+      <span
+        class="point"
+        tabindex="0"
+        role="img"
+        data-broken={it.broken > 0 ? "" : undefined}
+        data-side={across(it.x) > 70 ? "left" : "right"}
+        data-tip={`${it.name}, ${it.note}\n${percent(it.y, 1)} of fields right (${percent(it.within.low)} to ${percent(it.within.high)})\n${show(it.x)}\nRules broken in ${it.broken} of ${it.runs} forms`}
+        aria-label={`${it.name}, ${it.note}: ${percent(it.y, 1)} of fields right, ${show(it.x)}, rules broken in ${it.broken} of ${it.runs} forms`}
+        style={`left: ${across(it.x)}%; bottom: ${it.y * 100}%; --down: ${it.y - it.within.low}; --up: ${it.within.high - it.y}`}
+      >
+        <span class="label" aria-hidden="true">
+          {it.name} <span class="typed">{it.note}</span>
+        </span>
+      </span>
+    ))}
+  </div>
+  <div class="ticks" aria-hidden="true">
+    {ticks.map((x) => (
+      <span style={`left: ${across(x)}%`}>{show(x)}</span>
+    ))}
+  </div>
+  <figcaption>{axis}</figcaption>
+</figure>
+
+<style>
+  figure {
+    padding: 1rem 1.25rem 1.1rem 3.6rem;
+    background: var(--field);
+    border: 1px solid var(--rule);
+  }
+
+  .side,
+  figcaption {
+    color: var(--print);
+    font-size: 0.8125rem;
+    font-stretch: 86%;
+  }
+
+  .side {
+    margin-inline-start: -2.4rem;
+    margin-block-end: 1rem;
+  }
+
+  figcaption {
+    margin-block-start: 0.4rem;
+    text-align: end;
+  }
+
+  .plot {
+    --height: clamp(16rem, 40vw, 24rem);
+
+    position: relative;
+    block-size: var(--height);
+    border-block-end: 1px solid var(--edge);
+  }
+
+  .level {
+    position: absolute;
+    inset-inline: 0;
+    block-size: 0;
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    text-indent: -2.5rem;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 0;
+    color: var(--soft);
+  }
+
+  .line {
+    position: absolute;
+    inset-inline: 0;
+    padding-block-start: 0.2rem;
+    border-block-start: 1.5px dashed var(--soft);
+    color: var(--soft);
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    text-align: end;
+    transform: translateY(100%);
+    margin-block-end: -1px;
+  }
+
+  .point {
+    position: absolute;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    margin: 0 0 -0.875rem -0.875rem;
+  }
+
+  .point::before {
+    content: "";
+    position: absolute;
+    inset-inline: calc(50% - 1px);
+    inset-block: calc(50% - var(--up) * var(--height)) calc(50% - var(--down) * var(--height));
+    background: var(--done);
+    opacity: 0.55;
+  }
+
+  .point::after {
+    content: "";
+    position: absolute;
+    inset: 0.5rem;
+    border-radius: 50%;
+    background: var(--done);
+    box-shadow: 0 0 0 2px var(--field);
+  }
+
+  .point[data-broken]::before,
+  .point[data-broken]::after {
+    background: var(--pen);
+  }
+
+  .point[data-broken]::after {
+    border-radius: 0;
+    transform: rotate(45deg);
+  }
+
+  .label {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 1.6rem;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    transform: translateY(-50%);
+  }
+
+  .point[data-side="left"] .label {
+    inset-inline: auto 1.6rem;
+  }
+
+  .label .typed {
+    font-size: 0.8125rem;
+  }
+
+  .ticks {
+    position: relative;
+    block-size: 1.4rem;
+    margin-block-start: 0.35rem;
+    color: var(--soft);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ticks span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 40rem) {
+    .label .typed {
+      display: block;
+    }
+  }
+</style>

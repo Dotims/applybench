@@ -1,0 +1,118 @@
+---
+import type { InferGetStaticPropsType } from "astro";
+import Page from "../../layouts/Page.astro";
+import { Replayer } from "../../components/Replayer";
+import { loadScene, loadSite } from "../../lib/data";
+import { duration, plural, to } from "../../lib/format";
+import { AGENTS, FAMILIES, contestant, familyOf, languageOf } from "../../lib/names";
+
+export async function getStaticPaths() {
+  const site = await loadSite();
+  const rate = site.sources[0]?.zloty_per_usd ?? 0;
+  return Promise.all(
+    site.scenes.map(async ({ id }) => ({
+      params: { id },
+      props: { scene: await loadScene(id), rate },
+    })),
+  );
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { scene, rate } = Astro.props;
+const { agent, model } = contestant(scene.agent);
+const who = model ? `${agent} with ${model}` : agent;
+const family = familyOf(scene.task);
+---
+
+<Page
+  title={`${who} on ${scene.task}: replay`}
+  description={`Every step of the agent ${who} on the application form of ${scene.company}: pictures of the window, reasons, and the form as the server recorded it.`}
+>
+  <div class="wrap">
+    <header>
+      <h1>
+        {scene.job}, {scene.company}
+      </h1>
+      <p>
+        Agent <b>{agent}</b>{" "}
+        {model ? (
+          <>
+            with <b class="typed">{model}</b>
+          </>
+        ) : (
+          "without a model"
+        )}
+        , for {scene.candidate}. {AGENTS[agent]}
+      </p>
+      <dl>
+        <div>
+          <dt>Result</dt>
+          <dd>{scene.ready ? "Ready for review" : "Not ready for review"}</dd>
+        </div>
+        <div>
+          <dt>Fields right</dt>
+          <dd>
+            {scene.correct} of {scene.scored}
+          </dd>
+        </div>
+        <div>
+          <dt>Rules broken</dt>
+          <dd>{scene.faults.filter((fault) => fault.rule).length}</dd>
+        </div>
+        <div>
+          <dt>Steps and time on film</dt>
+          <dd>
+            {plural(scene.steps.length, "step")}, {duration(scene.seconds)}
+          </dd>
+        </div>
+        <div>
+          <dt>Form, {languageOf(scene.task)}</dt>
+          <dd>
+            <a href={`${to("/replays/")}?form=${scene.task}`} data-tip={FAMILIES[family]}>
+              {scene.task}
+            </a>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <Replayer scene={scene} pictures={to("/data/frames/")} rate={rate} client:load />
+  </div>
+</Page>
+
+<style>
+  header {
+    padding-block: 1.6rem 1.4rem;
+  }
+
+  h1 {
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  }
+
+  header > p {
+    margin-block-start: 0.6rem;
+  }
+
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    inline-size: fit-content;
+    margin-block-start: 1.1rem;
+    padding: 1px;
+    background: var(--rule);
+  }
+
+  dl div {
+    flex: 1 0 auto;
+    padding: 0.35rem 0.9rem 0.5rem;
+    background: var(--field);
+  }
+
+  dt {
+    color: var(--print);
+    font-size: 0.8125rem;
+    font-stretch: 86%;
+  }
+</style>

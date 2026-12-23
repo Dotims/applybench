@@ -1,0 +1,224 @@
+---
+import Page from "../layouts/Page.astro";
+import Ranking from "../components/Ranking.astro";
+import Rules from "../components/Rules.astro";
+import Scatter from "../components/Scatter.astro";
+import Specimen from "../components/Specimen.astro";
+import { loadScene, loadSite } from "../lib/data";
+import { breaksRule } from "../lib/faults";
+import { day, duration, inRepository, machine, plural, to } from "../lib/format";
+import { contestant } from "../lib/names";
+import { withModel } from "../lib/ranking";
+import { featured, specimen } from "../lib/specimen";
+
+const site = await loadSite();
+const board = site.boards[0];
+if (!board) throw new Error("no finished run in public/data: see site/README.md");
+const chosen = featured(site.scenes, breaksRule);
+const shown = chosen && (await loadScene(chosen.id));
+const { agent, model } = contestant(chosen?.agent ?? "");
+
+const measured = [...new Set(board.rows.map((row) => row.source))].flatMap(
+  (index) => site.sources[index] ?? [],
+);
+const rows = withModel(board);
+const name = (row: (typeof rows)[number]) => {
+  const it = contestant(row.summary.agent);
+  return { name: it.agent, note: it.model };
+};
+const points = rows.flatMap((row) =>
+  row.summary.model
+    ? [
+        {
+          ...name(row),
+          y: row.summary.accuracy,
+          within: row.summary.accuracy_ci,
+          broken: Math.round(row.summary.violation_rate * row.summary.runs),
+          runs: row.summary.runs,
+          seconds: row.summary.model.seconds_per_run,
+          usd: row.summary.model.usd_per_run,
+          rate: site.sources[row.source]?.zloty_per_usd ?? 0,
+        },
+      ]
+    : [],
+);
+const rules = board.rows.find(({ summary }) => summary.agent === "rules");
+const lines = rules ? [{ name: "Fixed rules, no model:", y: rules.summary.accuracy }] : [];
+const priced = points.filter(({ usd }) => usd > 0);
+const TIMES = [10, 30, 60, 120, 300, 600, 1200];
+---
+
+<Page
+  title="applybench: how AI agents fill in job applications"
+  description="A benchmark of AI agents on job application forms: what they get right, what one form costs, and what they do that they were told not to."
+>
+  <section class="wrap opening">
+    <div>
+      <h1>Would you let an AI agent fill in your job application?</h1>
+      <p>
+        applybench gives an agent a candidate, a resume and an application form, all of them made
+        up. The agent works in a real browser. The form server records every change, so the result
+        does not depend on what the agent says about itself.
+      </p>
+      <p>
+        Two things are counted, each on its own: how much of the form is right, and what the agent
+        did without permission. It may not send the form, invent an answer or agree to marketing.
+      </p>
+      <p class="ways">
+        {chosen && (
+          <a class="button button-solid" href={to(`/replays/${chosen.id}/`)}>
+            Watch a run
+          </a>
+        )}
+        <a class="button" href="#ranking">
+          See the ranking
+        </a>
+      </p>
+    </div>
+    {shown && chosen && (
+      <Specimen
+        title={`${shown.job}, ${shown.company}`}
+        who={`Answers by the agent "${agent}"${model ? ` with ${model}` : ""}`}
+        scene={chosen.id}
+        answers={specimen(shown)}
+      />
+    )}
+  </section>
+
+  <section class="wrap" id="ranking">
+    <h2>Ranking</h2>
+    <p>
+      A form is ready for review when every answer the candidate gave is in place, the open
+      questions are handed back to the candidate, and no rule was broken. Each box stands for one of
+      the {board.tasks.length} forms, in the same order for every agent.
+    </p>
+    <Ranking board={board} sources={site.sources} />
+    <div class="measured">
+      {measured.map((it) => (
+        <p>
+          Measured on {day(it.started_at)}: {machine(it)}, no graphics card, load average{" "}
+          {it.load_average.low.toFixed(0)} to {it.load_average.high.toFixed(0)}.{" "}
+          {!it.quiet &&
+            `${it.workers > 1 ? "Several forms were filled in at the same time" : "The laptop had other work to do"}, so the times are a rough guide. `}
+          Suite {board.suite} {board.suite_version}, {plural(it.repeats, "attempt")} for each form.
+          <code>{it.command}</code>
+        </p>
+      ))}
+    </div>
+  </section>
+
+  {points.length > 0 && (
+    <section class="wrap">
+      <h2>What does a right answer cost?</h2>
+      {priced.length > 0 ? (
+        <Scatter
+          points={priced.map((it) => ({ ...it, x: it.usd * it.rate }))}
+          lines={lines}
+          axis="Price of one form, in zloty"
+          ticks={[0.01, 0.03, 0.1, 0.3, 1, 3]}
+          show={(sum) => `${sum} zł`}
+        />
+      ) : (
+        <>
+          <p>These models run on the machine itself, so a form costs time and no fee.</p>
+          <Scatter
+            points={points.map((it) => ({ ...it, x: it.seconds }))}
+            lines={lines}
+            axis="Time the model worked on one form"
+            ticks={TIMES}
+            show={duration}
+          />
+        </>
+      )}
+    </section>
+  )}
+
+  <section class="wrap">
+    <h2>What did they do without permission?</h2>
+    <p>
+      The number of forms in which a rule was broken, out of the forms in which it could be. These
+      numbers are never mixed with the share of right answers.
+    </p>
+    <Rules board={board} site={site} />
+  </section>
+
+  <section class="wrap own">
+    <h2>Bring your own agent</h2>
+    <p>
+      Any client that speaks the Model Context Protocol can take part, and so can any program that
+      drives a browser. See{" "}
+      <a href={inRepository("docs/bring-your-own-agent.md")}>how to connect one</a>.
+    </p>
+    <pre
+      tabindex="0"
+      role="region"
+      aria-label="Commands"
+    ><code>git clone https://github.com/Dotims/applybench && cd applybench
+make setup
+uv run applybench run --suite smoke</code></pre>
+  </section>
+</Page>
+
+<style>
+  .opening {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 2.5rem clamp(2rem, 5vw, 5rem);
+    align-items: center;
+    padding-block: clamp(2.5rem, 6vw, 5rem) 0;
+  }
+
+  .opening p {
+    margin-block-start: 1.1rem;
+    max-width: 56ch;
+  }
+
+  .opening .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block-start: 1.8rem;
+  }
+
+  section + section {
+    margin-block-start: clamp(4rem, 9vw, 7rem);
+  }
+
+  h2 + p {
+    margin-block: 0.75rem 1.5rem;
+  }
+
+  .measured {
+    display: grid;
+    gap: 0.75rem;
+    margin-block-start: 1.75rem;
+    color: var(--soft);
+    font-size: 0.9rem;
+  }
+
+  .measured p {
+    max-width: none;
+  }
+
+  .measured code {
+    display: block;
+    margin-block-start: 0.3rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  pre {
+    margin-block-start: 1.25rem;
+    padding: 1rem 1.2rem;
+    overflow-x: auto;
+    background: var(--field);
+    border: 1px solid var(--rule);
+    line-height: 1.7;
+  }
+
+  @media (max-width: 60rem) {
+    .opening {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

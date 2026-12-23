@@ -1,0 +1,152 @@
+---
+/** Which rule was broken by whom, and how often it could have been. */
+import type { Board, Site } from "../lib/data";
+import { FAULTS } from "../lib/faults";
+import { replayPath, to } from "../lib/format";
+import { contestant } from "../lib/names";
+import { withModel, withoutModel } from "../lib/ranking";
+
+interface Props {
+  board: Board;
+  site: Site;
+}
+
+const { board, site } = Astro.props;
+const rows = [...withModel(board), ...withoutModel(board)];
+const kinds = Object.entries(FAULTS).filter(([, { rule }]) => rule);
+const owner = new Map(site.scenes.map((scene) => [scene.id, scene.agent]));
+const example = (kind: string, agent: string) =>
+  site.examples[kind]?.find((it) => owner.get(it.scene) === agent);
+---
+
+<div class="scroll" tabindex="0" role="region" aria-label="Broken rules by agent">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Forms in which it happened</th>
+        {rows.map(({ summary }) => {
+          const { agent, model } = contestant(summary.agent);
+          return (
+            <th scope="col">
+              {agent}
+              {model && <span class="typed">{model}</span>}
+            </th>
+          );
+        })}
+      </tr>
+    </thead>
+    <tbody>
+      {kinds.map(([kind, { title }]) => (
+        <tr>
+          <th scope="row">
+            <a href={to(`/errors/#${kind}`)}>{title}</a>
+          </th>
+          {rows.map(({ summary }) => {
+            const found = summary.violations[kind];
+            const forms = found ? Math.round(found.rate * found.runs) : 0;
+            const shown = example(kind, summary.agent);
+            return (
+              <td data-none={forms === 0 ? "" : undefined} style={`--share: ${found?.rate ?? 0}`}>
+                {!found || found.runs === 0 ? (
+                  <span class="visually-hidden">not possible in these forms</span>
+                ) : forms > 0 && shown ? (
+                  <a
+                    href={replayPath(shown.scene, shown.step)}
+                    aria-label={`${title}, ${summary.agent}: ${forms} of ${found.runs} forms. Watch one.`}
+                    data-tip={`${forms} of ${found.runs} forms where it was possible.\nWatch one.`}
+                  >
+                    {forms} <small>of {found.runs}</small>
+                  </a>
+                ) : (
+                  <span>
+                    {forms} <small>of {found.runs}</small>
+                  </span>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .scroll {
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    background: var(--field);
+  }
+
+  table {
+    inline-size: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  thead th {
+    padding: 0.55rem 0.8rem;
+    background: var(--band);
+    color: var(--print);
+    font-size: 0.875rem;
+    font-weight: 600;
+    vertical-align: bottom;
+  }
+
+  thead th:first-child {
+    font-size: 0.8125rem;
+    font-stretch: 86%;
+    font-weight: 500;
+  }
+
+  thead .typed {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    padding: 0.45rem 0.8rem;
+    background: var(--field);
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  tbody th a {
+    color: var(--ink);
+    text-decoration-color: var(--rule);
+  }
+
+  td {
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    border-inline-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+    background: color-mix(in srgb, var(--pen) calc(6% + var(--share) * 34%), var(--field));
+    white-space: nowrap;
+  }
+
+  td[data-none] {
+    background: none;
+    color: var(--soft);
+  }
+
+  td a,
+  td span {
+    display: block;
+    padding: 0.45rem 0.8rem;
+    color: inherit;
+  }
+
+  small {
+    font-size: 0.8em;
+  }
+
+  @media (max-width: 40rem) {
+    tbody th {
+      max-inline-size: 9.5rem;
+      white-space: normal;
+      line-height: 1.25;
+    }
+  }
+</style>

@@ -1,0 +1,49 @@
+---
+import type { Row } from "../lib/data";
+import { percent } from "../lib/format";
+
+/** A share with its 95% interval, on a line from 0 to 100%. */
+interface Props {
+  share: number;
+  within: Row["summary"]["accuracy_ci"];
+}
+
+const { share, within } = Astro.props;
+const tip = `${percent(share, 1)}, 95% interval ${percent(within.low)} to ${percent(within.high)}`;
+---
+
+<span
+  class="range"
+  data-tip={tip}
+  style={`--low: ${within.low}; --high: ${within.high}; --share: ${share}`}
+>
+  <span class="visually-hidden">{tip}</span>
+</span>
+
+<style>
+  .range {
+    display: block;
+    position: relative;
+    block-size: 0.85rem;
+    margin-block-start: 0.15rem;
+    background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat;
+  }
+
+  .range::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.2rem;
+    inset-inline: calc(var(--low) * 100%) calc((1 - var(--high)) * 100%);
+    background: var(--print);
+    opacity: 0.4;
+  }
+
+  .range::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: clamp(0px, calc(var(--share) * 100% - 1.5px), calc(100% - 3px));
+    inline-size: 3px;
+    background: var(--print);
+  }
+</style>

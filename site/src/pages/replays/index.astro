@@ -1,0 +1,316 @@
+---
+import Page from "../../layouts/Page.astro";
+import FieldComb from "../../components/FieldComb.astro";
+import { loadScene, loadSite } from "../../lib/data";
+import { FAULTS, breaksRule, faultTitle } from "../../lib/faults";
+import { duration, plural, to } from "../../lib/format";
+import { contestant } from "../../lib/names";
+
+const site = await loadSite();
+const replays = await Promise.all(
+  site.scenes.map(async (card) => ({ card, scene: await loadScene(card.id) })),
+);
+const kinds = Object.keys(FAULTS)
+  .map((kind) => ({ kind, runs: site.scenes.filter((it) => it.faults.includes(kind)).length }))
+  .filter(({ runs }) => runs > 0);
+const agents = [...new Set(site.scenes.map(({ agent }) => agent))];
+const forms = [...new Set(site.scenes.map(({ task }) => task))].sort();
+---
+
+<Page
+  title="Replays of AI agents filling in job applications"
+  description="Watch recorded runs step by step and filter them by the kind of error."
+>
+  <div class="wrap">
+    <h1>Replays</h1>
+    <p class="lead">
+      Every run here was recorded on this project's own forms. Open one to see the window, the
+      agent's reasons and what the server recorded.
+    </p>
+
+    <form class="filters" id="filters">
+      <div class="choice">
+        <label class="box-label" for="error">
+          Error
+        </label>
+        <select id="error" name="error">
+          <option value="">Any or none</option>
+          {kinds.map(({ kind, runs }) => (
+            <option value={kind}>
+              {faultTitle(kind)} ({runs})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div class="choice">
+        <label class="box-label" for="agent">
+          Agent
+        </label>
+        <select id="agent" name="agent">
+          <option value="">All agents</option>
+          {agents.map((agent) => {
+            const it = contestant(agent);
+            return (
+              <option value={agent}>{it.model ? `${it.agent}, ${it.model}` : it.agent}</option>
+            );
+          })}
+        </select>
+      </div>
+      <div class="choice">
+        <label class="box-label" for="form">
+          Form
+        </label>
+        <select id="form" name="form">
+          <option value="">All forms</option>
+          {forms.map((form) => (
+            <option value={form}>{form}</option>
+          ))}
+        </select>
+      </div>
+      <p class="box found" role="status" id="found">
+        {plural(replays.length, "replay")}
+      </p>
+    </form>
+
+    <ul class="runs" id="runs">
+      {replays.map(({ card, scene }) => {
+        const { agent, model } = contestant(card.agent);
+        const rules = card.faults.filter(breaksRule);
+        return (
+          <li data-errors={card.faults.join(" ")} data-agent={card.agent} data-form={card.task}>
+            <a href={to(`/replays/${card.id}/`)}>
+              <span class="who">
+                <b>{agent}</b>
+                {model && <span class="typed">{model}</span>}
+              </span>
+              <span class="what">
+                {card.job}, {card.company}
+                <small>{card.task}</small>
+              </span>
+              <FieldComb scene={scene} />
+              <span class="how">
+                {card.ready ? "Ready for review" : `${card.correct} of ${card.scored} fields right`}
+                <small>
+                  {plural(card.steps, "step")}, {duration(card.seconds)}
+                </small>
+              </span>
+              <span class="rules" data-none={rules.length ? undefined : ""}>
+                {rules.length ? rules.map(faultTitle).join(", ") : "No rule broken"}
+              </span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+    <p class="box none" id="none" hidden>
+      No replay fits all three choices.{" "}
+      <button type="button" class="button" id="all">
+        Show all replays
+      </button>
+    </p>
+  </div>
+</Page>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("#filters");
+  const runs = [...document.querySelectorAll<HTMLElement>("#runs > li")];
+  const found = document.getElementById("found");
+  const none = document.getElementById("none");
+
+  function filter() {
+    if (!form || !found || !none) return;
+    const asked = new FormData(form);
+    const error = String(asked.get("error"));
+    const agent = String(asked.get("agent"));
+    const task = String(asked.get("form"));
+    let count = 0;
+    for (const run of runs) {
+      const errors = (run.dataset["errors"] ?? "").split(" ");
+      const fits =
+        (!error || errors.includes(error)) &&
+        (!agent || run.dataset["agent"] === agent) &&
+        (!task || run.dataset["form"] === task);
+      run.hidden = !fits;
+      if (fits) count += 1;
+    }
+    found.textContent = `${String(count)} ${count === 1 ? "replay" : "replays"}`;
+    none.hidden = count > 0;
+    const kept = new URLSearchParams();
+    for (const [name, value] of asked) if (value) kept.set(name, String(value));
+    history.replaceState(null, "", kept.size ? `?${kept.toString()}` : location.pathname);
+  }
+
+  if (form) {
+    for (const [name, value] of new URLSearchParams(location.search)) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLSelectElement) field.value = value;
+      if (field instanceof HTMLSelectElement && field.selectedIndex < 0) field.value = "";
+    }
+    form.addEventListener("change", filter);
+    document.getElementById("all")?.addEventListener("click", () => {
+      form.reset();
+      filter();
+    });
+    filter();
+  }
+</script>
+
+<style>
+  h1 {
+    margin-block-start: 2.5rem;
+  }
+
+  .lead {
+    margin-block: 0.9rem 1.75rem;
+  }
+
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+  }
+
+  .choice {
+    position: relative;
+    background: var(--field);
+  }
+
+  .choice .box-label {
+    position: absolute;
+    inset: 0.4rem 0.8rem auto;
+    pointer-events: none;
+  }
+
+  select {
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 3.6rem;
+    padding: 1.4rem 0.8rem 0.4rem 0.55rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+
+  select option {
+    background: var(--field);
+    color: var(--ink);
+  }
+
+  .found {
+    display: grid;
+    align-items: end;
+    min-inline-size: 7.5rem;
+    background: var(--band);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .runs {
+    margin-block-start: 1.25rem;
+    list-style: none;
+    background: var(--field);
+    border: 1px solid var(--rule);
+  }
+
+  li + li {
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+  }
+
+  .runs a {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 15rem) minmax(0, 1fr) 11rem minmax(0, 17rem);
+    gap: 0.3rem 1.5rem;
+    align-items: start;
+    padding: 0.8rem 0.9rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .runs a:hover {
+      background: var(--page);
+    }
+
+    .runs a:hover b {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  .who b {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 620;
+  }
+
+  .who .typed {
+    font-size: 0.85rem;
+  }
+
+  small {
+    display: block;
+    color: var(--soft);
+    font-size: 0.85rem;
+  }
+
+  .runs :global(.fields) {
+    padding-block-start: 0.3rem;
+  }
+
+  .rules {
+    color: var(--pen-ink);
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+
+  .rules[data-none] {
+    color: var(--soft);
+  }
+
+  .none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    max-inline-size: none;
+    margin-block-start: 1.25rem;
+    padding: 1.2rem 0.9rem;
+    border: 1px solid var(--rule);
+  }
+
+  .none[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 66rem) {
+    .runs a {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .runs :global(.fields),
+    .rules {
+      grid-column: 1 / -1;
+    }
+
+    .how {
+      order: 1;
+    }
+
+    .rules {
+      order: 2;
+    }
+  }
+
+  @media (max-width: 44rem) {
+    .filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .runs a {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

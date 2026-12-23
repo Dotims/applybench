@@ -1,0 +1,38 @@
+---
+/** One box for every field of a form, the way it stood at the end of a run. */
+import type { Scene } from "../lib/data";
+import { type Mark, markAt } from "../lib/replay";
+
+interface Props {
+  scene: Scene;
+}
+
+const { scene } = Astro.props;
+const WORDS: Record<Mark, string> = {
+  right: "right",
+  wrong: "wrong or missing",
+  broken: "breaks a rule",
+  gap: "not handed back as it should be",
+  later: "",
+};
+const fields = scene.fields.map((field) => ({
+  label: field.label,
+  mark: markAt(scene, field, scene.steps.length - 1),
+}));
+---
+
+<div class="fields" aria-hidden="true">
+  {fields.map(({ label, mark }) => (
+    <span class="cell" data-state={mark} data-tip={`${label}\n${WORDS[mark]}`} />
+  ))}
+</div>
+
+<style>
+  .fields {
+    --cell: 0.72rem;
+
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+</style>

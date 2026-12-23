@@ -1,0 +1,4 @@
+# Written by the benchmark, not by people.
+results/** linguist-generated
+src/applybench/suites.lock.json linguist-generated
+*.webp binary

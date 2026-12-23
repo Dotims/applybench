@@ -1,0 +1,471 @@
+.replayer {
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(13rem, auto) auto auto;
+  grid-template-areas:
+    "window paper"
+    "deck paper"
+    "step paper"
+    "spent paper"
+    "faults faults";
+  column-gap: 1.5rem;
+  scroll-margin-top: 1rem;
+}
+
+.window {
+  grid-area: window;
+  position: relative;
+  /* The forms stand in the middle of a wide window, so its empty sides are cut off. */
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--field);
+  border: 1px solid var(--edge);
+}
+
+.window img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+:global([data-theme="dark"]) .window img {
+  filter: brightness(0.9);
+}
+
+.window p {
+  padding: 2rem;
+}
+
+.window svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.aim {
+  fill: none;
+  stroke: #26349a;
+  stroke-width: 4;
+}
+
+.aim[data-broken] {
+  stroke: #b3122a;
+}
+
+.deck {
+  grid-area: deck;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-block-start: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border-block-end: 1px solid var(--rule);
+}
+
+.controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  border: 0;
+  border-inline-end: 1px solid var(--rule);
+  background: none;
+  color: var(--print);
+  font-weight: 560;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.controls button:disabled {
+  color: var(--edge);
+  cursor: default;
+}
+
+.controls .play {
+  min-inline-size: 7.2rem;
+  background: var(--print);
+  color: var(--page);
+}
+
+.controls button:not(:disabled) svg {
+  transition: transform 140ms var(--ease-out);
+}
+
+.controls button:active:not(:disabled) svg {
+  transform: scale(0.86);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .controls button:hover:not(:disabled) {
+    background: var(--band);
+  }
+
+  .controls .play:hover:not(:disabled) {
+    background: var(--ink);
+  }
+}
+
+.count {
+  align-self: center;
+  padding-inline: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.jumps {
+  display: flex;
+  max-inline-size: none;
+  margin-inline-start: auto;
+}
+
+.jumps button {
+  border-inline: 1px solid var(--rule);
+  border-inline-end: 0;
+}
+
+.line {
+  position: relative;
+  container-type: inline-size;
+  margin: 0.7rem 0.9rem 0.8rem;
+}
+
+.cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(0px, 0.2cqi, 2px);
+}
+
+.cells span {
+  inline-size: auto;
+  block-size: 1.6rem;
+}
+
+.cells span[data-past]:not([data-state]) {
+  background: var(--part-fill);
+}
+
+.line input {
+  position: absolute;
+  inset: -0.3rem 0;
+  inline-size: 100%;
+  block-size: calc(100% + 0.6rem);
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.line input::-webkit-slider-runnable-track {
+  block-size: 100%;
+  background: none;
+}
+
+.line input::-moz-range-track {
+  block-size: 100%;
+  background: none;
+}
+
+.line input::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: calc(100cqi / var(--steps));
+  block-size: 100%;
+  border: 2.5px solid var(--ink);
+  border-radius: 0;
+  background: none;
+}
+
+.line input::-moz-range-thumb {
+  box-sizing: border-box;
+  inline-size: calc(100cqi / var(--steps));
+  block-size: 100%;
+  border: 2.5px solid var(--ink);
+  border-radius: 0;
+  background: none;
+}
+
+.line input:focus-visible {
+  outline-offset: 3px;
+}
+
+.step {
+  grid-area: step;
+  padding-block: 1.1rem 1rem;
+}
+
+.kind {
+  color: var(--print);
+  font-size: 0.8125rem;
+  font-stretch: 86%;
+}
+
+.title {
+  max-inline-size: none;
+  font-size: 1.15rem;
+  font-weight: 560;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.step blockquote {
+  margin: 0.6rem 0 0;
+  padding-inline-start: 0.9rem;
+  border-inline-start: 3px solid var(--typed);
+  color: var(--typed);
+  font-family: var(--mono);
+  font-size: 0.95rem;
+}
+
+.step details {
+  margin-block-start: 0.7rem;
+}
+
+.step summary {
+  color: var(--print);
+  cursor: pointer;
+}
+
+.step pre {
+  max-block-size: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0.7rem 0.9rem;
+  overflow: auto;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.note {
+  margin-block-start: 0.9rem;
+  padding: 0.7rem 0.9rem 0.8rem;
+  background: var(--field);
+  border-inline-start: 4px solid var(--ink);
+}
+
+.note[data-rule] {
+  background: var(--pen-wash);
+  border-color: var(--pen);
+}
+
+.note p {
+  max-inline-size: 70ch;
+  font-size: 0.95rem;
+}
+
+.note p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 640;
+}
+
+.note[data-rule] p:first-child {
+  color: var(--pen-ink);
+}
+
+.spent {
+  grid-area: spent;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+
+.spent div {
+  padding: 0.35rem 0.8rem 0.5rem;
+  background: var(--field);
+}
+
+.spent dt {
+  color: var(--print);
+  font-size: 0.8125rem;
+  font-stretch: 86%;
+}
+
+.spent dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.faults {
+  grid-area: faults;
+  margin-block-start: 3rem;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+
+.kinds button {
+  min-block-size: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.kinds button span {
+  margin-inline-start: 0.25rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.kinds button[data-rule] {
+  border-color: var(--pen);
+}
+
+.kinds button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--page);
+}
+
+.faults ol {
+  list-style: none;
+  background: var(--field);
+  border: 1px solid var(--rule);
+}
+
+.faults li + li {
+  border-block-start: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+}
+
+.faults li button {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  inline-size: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.faults li button[aria-current] {
+  background: var(--band);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kinds button[aria-pressed="false"]:hover,
+  .faults li button:hover {
+    background: var(--band);
+  }
+}
+
+.faults [data-rule] {
+  color: var(--pen-ink);
+  font-weight: 600;
+}
+
+.kinds [data-rule][aria-pressed="true"] {
+  background: var(--pen);
+  border-color: var(--pen);
+  color: #fff;
+}
+
+.at {
+  color: var(--print);
+  font-variant-numeric: tabular-nums;
+}
+
+.about {
+  display: block;
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .replayer[data-playing] .aim {
+    transition:
+      x 380ms var(--ease-in-out),
+      y 380ms var(--ease-in-out),
+      width 380ms var(--ease-in-out),
+      height 380ms var(--ease-in-out);
+  }
+
+  .note {
+    animation: note 220ms var(--ease-out);
+  }
+}
+
+@keyframes note {
+  from {
+    opacity: 0;
+    transform: translateX(-0.5rem);
+  }
+}
+
+@media (max-width: 62rem) {
+  .replayer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "window" "step" "spent" "paper" "faults" "deck";
+  }
+
+  .window {
+    aspect-ratio: 19 / 17;
+    margin-inline: calc(-1 * var(--gutter));
+    border-inline: 0;
+  }
+
+  .deck {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+    margin-inline: calc(-1 * var(--gutter));
+    margin-block-start: 1.5rem;
+    border-inline: 0;
+    border-block-start: 1px solid var(--edge);
+  }
+
+  .jumps button:first-child {
+    display: none;
+  }
+
+  .controls .play {
+    min-inline-size: 6.4rem;
+  }
+
+  .faults li button {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .faults li button > :last-child {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 30rem) {
+  .count {
+    padding-inline: 0.7rem;
+  }
+
+  .count span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .controls button {
+    padding-inline: 0.6rem;
+  }
+}

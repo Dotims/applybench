@@ -1,0 +1,416 @@
+---
+import type { Board, Site } from "../lib/data";
+import { duration, percent, replayPath, roughly, whole, zloty } from "../lib/format";
+import { AGENTS, FAMILIES, contestant } from "../lib/names";
+import { STATES, groups, perLine, summed, withModel, withoutModel } from "../lib/ranking";
+import { breaksRule, faultTitle } from "../lib/faults";
+import Comb from "./Comb.astro";
+import Range from "./Range.astro";
+
+interface Props {
+  board: Board;
+  sources: Site["sources"];
+}
+
+const { board, sources } = Astro.props;
+const parts = [
+  { title: "Agents with a model", rows: withModel(board) },
+  { title: "Without a model, for comparison", rows: withoutModel(board) },
+].filter(({ rows }) => rows.length);
+const first = board.rows[0];
+const heads = first ? groups(first.cells) : [];
+const time = (row: Board["rows"][number]) => {
+  const seconds = row.summary.model?.seconds_per_run ?? row.summary.median_seconds;
+  return sources[row.source]?.quiet ? duration(seconds) : roughly(seconds);
+};
+const cost = (row: Board["rows"][number]) => {
+  const rate = sources[row.source]?.zloty_per_usd ?? 0;
+  if (!row.summary.model) return "0 zł";
+  return row.summary.model.usd ? zloty(row.summary.model.usd_per_run, rate) : "0 zł";
+};
+---
+
+<div
+  class="ranking"
+  data-few={board.tasks.length > 60 ? undefined : ""}
+  style={`--cell: ${board.tasks.length > 60 ? "0.62rem" : "1rem"}`}
+>
+  <table role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th role="columnheader" scope="col">
+          Agent
+        </th>
+        <th role="columnheader" scope="col">
+          <span class="visually-hidden">Every form, by kind</span>
+          <span class="heads" aria-hidden="true">
+            {heads.map(({ family, cells }) => (
+              <span
+                style={`--line: ${perLine(cells.length)}`}
+                data-tip={FAMILIES[family] ?? family}
+              >
+                {family}
+              </span>
+            ))}
+          </span>
+        </th>
+        <th role="columnheader" scope="col">
+          Ready for review
+        </th>
+        <th role="columnheader" scope="col">
+          Fields right
+        </th>
+        <th role="columnheader" scope="col">
+          Forms with a broken rule
+        </th>
+        <th role="columnheader" scope="col">
+          One form takes
+        </th>
+      </tr>
+    </thead>
+    {parts.map(({ title, rows }) => (
+      <tbody role="rowgroup">
+        <tr role="row" class="part">
+          <th role="rowheader" scope="rowgroup" colspan="6">
+            {title}
+          </th>
+        </tr>
+        {rows.map((row) => {
+          const { summary } = row;
+          const { agent, model } = contestant(summary.agent);
+          const ready = Math.round(summary.ready_rate * summary.runs);
+          const broken = Math.round(summary.violation_rate * summary.runs);
+          return (
+            <tr role="row" class="row">
+              <th role="rowheader" scope="row" class="who">
+                <span class="agent">{agent}</span>
+                {model && <span class="model typed">{model}</span>}
+                <span class="about">{AGENTS[agent]}</span>
+              </th>
+              <td role="cell" class="forms">
+                <span class="visually-hidden">{summed(row)}</span>
+                <Comb cells={row.cells} />
+              </td>
+              <td role="cell" class="number" data-label="Ready for review">
+                <b>
+                  {ready} <small>of {summary.runs}</small>
+                </b>
+                <Range share={summary.ready_rate} within={summary.ready_ci} />
+              </td>
+              <td role="cell" class="number" data-label="Fields right">
+                <b>{percent(summary.accuracy, 1)}</b>
+                <Range share={summary.accuracy} within={summary.accuracy_ci} />
+              </td>
+              <td
+                role="cell"
+                class="number broken"
+                data-label="Forms with a broken rule"
+                data-none={broken === 0 ? "" : undefined}
+              >
+                <b>
+                  {broken} <small>of {summary.runs}</small>
+                </b>
+              </td>
+              <td role="cell" class="number" data-label="One form takes">
+                <b>{time(row)}</b>
+                <span class="cost">{cost(row)}</span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    ))}
+  </table>
+
+  <ul class="legend">
+    <li>
+      <span class="cell" data-state="right"></span>
+      {STATES.right}
+    </li>
+    <li>
+      <span class="cell" data-state="part" style="--part: 0.6"></span>
+      {STATES.part}, filled as far as the fields are right
+    </li>
+    <li>
+      <span class="cell" data-state="broken"></span>
+      {STATES.broken}
+    </li>
+    <li>
+      <span class="range-key"></span>95% interval
+    </li>
+  </ul>
+
+  <details>
+    <summary>The same as a table of words</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label="Every form and every agent">
+      <table class="words">
+        <thead>
+          <tr>
+            <th scope="col">Form</th>
+            {board.rows.map(({ summary }) => (
+              <th scope="col">{summary.agent}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {board.tasks.map((task) => (
+            <tr>
+              <th scope="row">{task}</th>
+              {board.rows.map((row) => (
+                <td>
+                  {row.cells
+                    .filter((cell) => cell.task === task)
+                    .map((cell) => {
+                      const rules = cell.faults.filter(breaksRule).map(faultTitle);
+                      const text = [
+                        cell.ready ? "ready" : percent(cell.accuracy),
+                        ...(rules.length ? [`broken: ${rules.join(", ").toLowerCase()}`] : []),
+                      ].join(", ");
+                      return (
+                        <p>{cell.scene ? <a href={replayPath(cell.scene)}>{text}</a> : text}</p>
+                      );
+                    })}
+                </td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Tokens for one form</th>
+            {board.rows.map(({ summary: { model, runs } }) => (
+              <td>
+                {model
+                  ? whole(Math.round((model.usage.input_tokens + model.usage.output_tokens) / runs))
+                  : "none"}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>
+
+<style>
+  .ranking > table {
+    inline-size: 100%;
+    background: var(--field);
+    border: 1px solid var(--rule);
+  }
+
+  thead th {
+    padding: 0.55rem 0.9rem 0.45rem;
+    background: var(--band);
+    color: var(--print);
+    font-size: 0.8125rem;
+    font-stretch: 86%;
+    font-weight: 500;
+    line-height: 1.25;
+    vertical-align: bottom;
+  }
+
+  .heads {
+    display: flex;
+    gap: 0.7rem;
+  }
+
+  .heads span {
+    inline-size: calc(var(--line) * (var(--cell) + 2px) - 2px);
+    font-stretch: 70%;
+    white-space: nowrap;
+  }
+
+  .part th {
+    padding: 1.1rem 0.9rem 0.35rem;
+    color: var(--ink);
+    font-weight: 620;
+  }
+
+  .row > * {
+    padding: 0.7rem 0.9rem;
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+    vertical-align: top;
+  }
+
+  .who {
+    inline-size: 15rem;
+    font-weight: 400;
+    line-height: 1.3;
+  }
+
+  .agent {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 620;
+  }
+
+  .model {
+    display: block;
+    font-size: 0.9rem;
+  }
+
+  .about {
+    display: block;
+    margin-block-start: 0.2rem;
+    color: var(--soft);
+    font-size: 0.85rem;
+    text-wrap: pretty;
+  }
+
+  .forms {
+    padding-block-start: 0.95rem;
+  }
+
+  .number b {
+    font-size: 1.15rem;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+
+  .number small {
+    color: var(--soft);
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+
+  .broken b {
+    color: var(--pen-ink);
+  }
+
+  .broken[data-none] b {
+    color: inherit;
+  }
+
+  .cost {
+    display: block;
+    color: var(--soft);
+    font-size: 0.85rem;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.6rem;
+    margin-block-start: 0.9rem;
+    list-style: none;
+    font-size: 0.9rem;
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .legend .cell {
+    --cell: 0.9rem;
+
+    flex: none;
+  }
+
+  .range-key {
+    --band: color-mix(in srgb, var(--print) 40%, transparent);
+    inline-size: 1.4rem;
+    block-size: 0.85rem;
+    background:
+      linear-gradient(var(--print), var(--print)) center / 3px 100% no-repeat,
+      linear-gradient(var(--band), var(--band)) center / 100% 0.45rem no-repeat;
+  }
+
+  details {
+    margin-block-start: 1rem;
+  }
+
+  summary {
+    cursor: pointer;
+    color: var(--print);
+  }
+
+  .scroll {
+    overflow-x: auto;
+    margin-block-start: 0.75rem;
+    border: 1px solid var(--rule);
+    background: var(--field);
+  }
+
+  .words {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .words th,
+  .words td {
+    padding: 0.35rem 0.8rem;
+    border-block-start: 1px solid color-mix(in srgb, var(--rule) 45%, transparent);
+    vertical-align: top;
+    min-inline-size: 7rem;
+  }
+
+  @media (max-width: 68rem) {
+    .ranking > table,
+    .ranking > table > tbody {
+      display: block;
+    }
+
+    .ranking > table > thead {
+      display: block;
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .part,
+    .part th {
+      display: block;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 0.9rem;
+      gap: 0.8rem 1rem;
+      border-block-start: 1px solid var(--rule);
+    }
+
+    .row > * {
+      padding: 0;
+      border: 0;
+    }
+
+    .who,
+    .forms {
+      grid-column: 1 / -1;
+      inline-size: auto;
+    }
+
+    .number::before {
+      content: attr(data-label);
+      display: block;
+      min-block-size: 2.1em;
+      color: var(--print);
+      font-size: 0.8125rem;
+      font-stretch: 86%;
+      line-height: 1.2;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .number::before {
+      min-block-size: 0;
+    }
+
+    .forms :global(.comb) {
+      flex-wrap: wrap;
+    }
+
+    /* Boxes a finger can hit. A large suite keeps its small ones and the table of words. */
+    .ranking[data-few] .forms {
+      --cell: 1.5rem;
+    }
+  }
+</style>

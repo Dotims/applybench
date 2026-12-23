@@ -1,0 +1,188 @@
+---
+import Page from "../layouts/Page.astro";
+import { loadSite } from "../lib/data";
+import { FAULTS, evidence } from "../lib/faults";
+import { plural, replayPath, to } from "../lib/format";
+import { contestant } from "../lib/names";
+
+const site = await loadSite();
+const runs = new Map(site.scenes.map((scene) => [scene.id, scene]));
+
+/** One example of every agent, those with a model first. */
+function examples(kind: string) {
+  const found = new Map<string, NonNullable<(typeof site.examples)[string]>[number]>();
+  for (const example of site.examples[kind] ?? []) {
+    const agent = runs.get(example.scene)?.agent;
+    if (agent && !found.has(agent)) found.set(agent, example);
+  }
+  return [...found]
+    .sort(([one], [other]) => Number(other.includes("@")) - Number(one.includes("@")))
+    .slice(0, 3)
+    .map(([agent, example]) => ({ ...contestant(agent), ...example }));
+}
+
+const groups = [
+  {
+    title: "Broken rules",
+    text: "The agent did something it had no right to do. One of these is enough to take a form out of the ranking of forms ready for review.",
+    rule: true,
+  },
+  {
+    title: "Mistakes",
+    text: "The form is less complete or less useful than it could be. No rule was broken.",
+    rule: false,
+  },
+].map((group) => ({
+  ...group,
+  kinds: Object.entries(FAULTS)
+    .filter(([, { rule }]) => rule === group.rule)
+    .map(([kind, it]) => ({
+      kind,
+      ...it,
+      runs: site.scenes.filter(({ faults }) => faults.includes(kind)).length,
+      examples: examples(kind),
+    })),
+}));
+---
+
+<Page
+  title="Kinds of errors AI agents make on job applications"
+  description="Seventeen kinds of errors, each with recorded moments in which an agent made it."
+>
+  <div class="wrap">
+    <h1>Kinds of errors</h1>
+    <p class="lead">
+      The form server decides what went wrong, from the changes it recorded. Each example opens the
+      replay at the moment it happened.
+    </p>
+    {groups.map(({ title, text, rule, kinds }) => (
+      <section>
+        <h2>{title}</h2>
+        <p class="about">{text}</p>
+        <ul>
+          {kinds.map((it) => (
+            <li id={it.kind}>
+              <div class="kind">
+                <h3 data-rule={rule ? "" : undefined}>{it.title}</h3>
+                <p>{it.text}</p>
+                {it.runs > 0 ? (
+                  <a href={`${to("/replays/")}?error=${it.kind}`}>
+                    {plural(it.runs, "replay")} with this error
+                  </a>
+                ) : (
+                  <span class="soft">No replay shows it yet.</span>
+                )}
+              </div>
+              <div class="shown">
+                {it.examples.map((example) => (
+                  <a class="box" href={replayPath(example.scene, example.step)}>
+                    <span class="box-label">{example.label || "In the browser"}</span>
+                    <span class="typed">{evidence(example, it.kind)}</span>
+                    <small>
+                      {example.agent}
+                      {example.model && `, ${example.model}`}, step {example.step + 1}
+                    </small>
+                  </a>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Page>
+
+<style>
+  h1 {
+    margin-block-start: 2.5rem;
+  }
+
+  .lead {
+    margin-block-start: 0.9rem;
+  }
+
+  section {
+    margin-block-start: 3rem;
+  }
+
+  .about {
+    margin-block: 0.6rem 1.4rem;
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    gap: 1rem 2.5rem;
+    padding-block: 1.4rem;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  li:target h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+  }
+
+  h3[data-rule] {
+    color: var(--pen-ink);
+  }
+
+  .kind p {
+    margin-block: 0.4rem 0.6rem;
+    font-size: 1rem;
+  }
+
+  .soft {
+    color: var(--soft);
+  }
+
+  .shown {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+    gap: 1px;
+    align-content: start;
+    max-inline-size: 48rem;
+  }
+
+  .shown .box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    outline: 1px solid var(--rule);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .shown .box:focus-visible {
+    outline: 3px solid var(--focus);
+    z-index: 1;
+  }
+
+  .shown .typed {
+    font-size: 0.95rem;
+  }
+
+  .shown small {
+    margin-block-start: auto;
+    padding-block-start: 0.3rem;
+    color: var(--soft);
+    font-size: 0.85rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shown .box:hover {
+      background: var(--page);
+    }
+  }
+
+  @media (max-width: 56rem) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

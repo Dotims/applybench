@@ -9,9 +9,6 @@ from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, part
 
-# Above this share of the processor threads other work competes with the browser.
-QUIET_LOAD = 0.25
-
 
 def _percent(value: float) -> str:
     return f"{100 * value:.1f}%"
@@ -74,7 +71,7 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
 def _timing_note(summary: RunSummary) -> str:
     if summary.workers > 1:
         return "Several runs shared the machine, so the times are not comparable."
-    if summary.load_average.high > QUIET_LOAD * summary.environment.cpus:
+    if not summary.quiet:
         return "The machine was busy with other work, so the times are preliminary."
     return "The machine was quiet and ran one form at a time."
 

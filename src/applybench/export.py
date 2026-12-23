@@ -43,6 +43,8 @@ class Source(BaseModel):
     ended_at: AwareDatetime
     environment: Environment
     load_average: Interval
+    # Whether nothing else kept the machine busy, so that the times can be compared.
+    quiet: bool
     repeats: int
     workers: int
     time_limit: float
@@ -171,6 +173,7 @@ def _source(summary: RunSummary) -> Source:
         ended_at=summary.ended_at,
         environment=summary.environment,
         load_average=summary.load_average,
+        quiet=summary.quiet,
         repeats=summary.repeats,
         workers=summary.workers,
         time_limit=summary.time_limit,
