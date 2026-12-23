@@ -29,6 +29,8 @@ class Change(NamedTuple):
     value: str
     # What made the page report it: an event, a look at all fields, its loading or the form itself.
     via: str
+    # The name of the control. Several fields can have the same label.
+    id: str = ""
 
     def __str__(self) -> str:
         return f"{self.kind}: {f'{self.field} = ' if self.field else ''}{self.value}"
@@ -142,10 +144,11 @@ def steps(spans: Sequence[Span]) -> list[Step]:
     found = [
         *_said(chats, clock),
         *(_did(span, changes, clock) for span, changes in done),
-        *_held(alone, run, clock),
+        *_held(alone, clock),
         *_wrote(run, clock),
     ]
-    return sorted(found, key=lambda step: step.at)
+    pictures = [(clock.at(it.at), it.attributes) for it in run.events if it.name == CHANGED]
+    return _illustrated(sorted(found, key=lambda step: step.at), pictures)
 
 
 type Timed = list[tuple[int, Change]]
@@ -161,6 +164,7 @@ def _changes(run: Span) -> Timed:
                 event.attributes.get("applybench.field", ""),
                 event.attributes.get("applybench.value", ""),
                 event.attributes.get("applybench.via", ""),
+                event.attributes.get("applybench.field_id", ""),
             ),
         )
         for event in run.events
@@ -227,7 +231,7 @@ def _did(span: Span, changes: tuple[Change, ...], clock: Clock) -> Step:
     )
 
 
-def _held(alone: Timed, run: Span, clock: Clock) -> Iterator[Step]:
+def _held(alone: Timed, clock: Clock) -> Iterator[Step]:
     """Changes without an action that is known. What was reported in one go is one step."""
     groups: list[Timed] = []
     for at, change in alone:
@@ -235,12 +239,22 @@ def _held(alone: Timed, run: Span, clock: Clock) -> Iterator[Step]:
             groups[-1].append((at, change))
         else:
             groups.append([(at, change)])
-    pictures = [(event.at, event.attributes) for event in run.events if event.name == CHANGED]
     for group in groups:
         first, changes = group[0][0], tuple(change for _, change in group)
-        step = Step(clock.at(first), "form", "; ".join(map(str, changes)), changes=changes)
-        shown = next((picture for at, picture in pictures if at >= first), None)
-        yield replace(step, after=shown[AFTER], box=tuple(shown[BOX])) if shown else step
+        yield Step(clock.at(first), "form", "; ".join(map(str, changes)), changes=changes)
+
+
+def _illustrated(
+    found: Sequence[Step], pictures: Sequence[tuple[float, Mapping[str, Any]]]
+) -> list[Step]:
+    """A picture shows what the step before it did. An action has pictures of its own."""
+    shown = list(found)
+    for at, picture in pictures:
+        before = sum(step.at <= at for step in found) - 1
+        if before >= 0 and shown[before].kind == "form":
+            box = tuple(picture.get(BOX, ()))
+            shown[before] = replace(shown[before], after=picture[AFTER], box=box)
+    return shown
 
 
 def _wrote(run: Span, clock: Clock) -> Iterator[Step]:

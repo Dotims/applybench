@@ -30,22 +30,24 @@ def _table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
     return ["| " + " | ".join(cells) + " |" for cells in lines] + [""]
 
 
-def _suite(summary: RunSummary) -> str:
-    """Whether the tasks were the ones everybody else has."""
+def standing(summary: RunSummary) -> tuple[bool, str]:
+    """Whether the tasks were the ones everybody else has, and in words what they were."""
     lock = published()
     if summary.suite not in (*SUITES, HIDDEN) or summary.suite_version != lock.version:
-        note = "a suite this version does not know"
-    elif summary.salt_sha256:
+        return False, "a suite this version does not know"
+    if summary.salt_sha256:
         if summary.salt_sha256 != HIDDEN_SALT_SHA256:
-            note = "a hidden suite with a salt of its own"
-        elif summary.public_sha256 == lock.suite(SUITES["public"]):
-            note = "the published hidden suite"
-        else:
-            note = "the published salt, but changed tasks or pages"
-    elif summary.suite_sha256 == lock.suite(part(SUITES[summary.suite], summary.only)):
-        note = "the published suite"
-    else:
-        note = "changed, not the published suite"
+            return False, "a hidden suite with a salt of its own"
+        if summary.public_sha256 == lock.suite(SUITES["public"]):
+            return True, "the published hidden suite"
+        return False, "the published salt, but changed tasks or pages"
+    if summary.suite_sha256 == lock.suite(part(SUITES[summary.suite], summary.only)):
+        return True, "the published suite"
+    return False, "changed, not the published suite"
+
+
+def _suite(summary: RunSummary) -> str:
+    _, note = standing(summary)
     picked = f", only {', '.join(summary.only)}" if summary.only else ""
     return f"`{summary.suite_sha256[:16]}`, {note}{picked}"
 
@@ -148,8 +150,8 @@ def _cost(summary: RunSummary) -> list[str]:
     return ["## Cost", "", *_table(head, rows), note, ""]
 
 
-def _command(summary: RunSummary) -> str:
-    """An agent with a model is called `agent@model`. The two are options of their own."""
+def command(summary: RunSummary) -> str:
+    """What repeats the run. The name of an agent with a model, `agent@model`, is two options."""
     named = [name.partition("@") for name in summary.contestants]
     commands = {name.partition("@")[0]: it for name, it in summary.programs.items()}
     agents = ",".join(dict.fromkeys(agent for agent, _, _ in named if agent not in commands))
@@ -183,7 +185,7 @@ def render(summary: RunSummary) -> str:
         f"# Suite {summary.suite} v{summary.suite_version}, {summary.started_at:%Y-%m-%d}",
         "",
         *_table(("Setting", "Value"), _setting(summary)),
-        f"Command: `{_command(summary)}`",
+        f"Command: `{command(summary)}`",
         "",
         "## Results",
         "",

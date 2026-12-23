@@ -47,7 +47,7 @@ def written(trace: RunTrace, folder: Path, error: str = "") -> list[Span]:
         verdict=unjudged(REF, "x").verdict,
         events=[Event(seq=1, at=2.5, kind=EventKind.SET, field="q_1", value="Ada")],
     )
-    trace.finish(result, folder / "deep" / "one.jsonl")
+    trace.finish(result, {}, folder / "deep" / "one.jsonl")
     return read_trace(folder / "deep" / "one.jsonl")
 
 

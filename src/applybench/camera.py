@@ -43,7 +43,10 @@ class Camera:
         self._run = run
         self._sessions: dict[Page, CDPSession] = {}
         self._acting = False
-        # Where the form reported a change, of which field, and when.
+        self._watched: BrowserContext | None = None
+        # The page of the newest picture.
+        self._address = ""
+        # Where something happened, to which field, and when.
         self._reported: tuple[Frame, str, int] | None = None
         self._following: asyncio.Task[None] | None = None
         folder.mkdir(parents=True, exist_ok=True)
@@ -65,14 +68,24 @@ class Camera:
         return {AFTER: await self._picture(page)}
 
     def watch(self, context: BrowserContext) -> None:
-        """For agents with tools of their own: a picture whenever the form reports a change."""
-        context.on("request", self._noticed)
+        """For agents with tools of their own: a picture of every page and of every change."""
+        self._watched = context
+        context.on("request", self._sent)
+        context.on("page", self._opened)
+        for page in context.pages:
+            self._opened(page)
 
-    def _noticed(self, request: Request) -> None:
-        if self._acting or request.method != "POST" or not request.url.endswith("/events"):
+    def _opened(self, page: Page) -> None:
+        page.on("load", lambda it: self._happened(it.main_frame, ""))
+
+    def _sent(self, request: Request) -> None:
+        if request.method == "POST" and request.url.endswith("/events"):
+            self._happened(request.frame, _last_field(request))
+
+    def _happened(self, frame: Frame, field: str) -> None:
+        if self._acting:
             return
-        (*_, last) = request.post_data_json or [{}]
-        self._reported = (request.frame, str(last.get("field", "")), time.time_ns())
+        self._reported = (frame, field, time.time_ns())
         if self._following is None or self._following.done():
             self._following = asyncio.create_task(self._follow())
 
@@ -88,12 +101,18 @@ class Camera:
                 self._run.add_event(CHANGED, shown, at)
 
     async def close(self) -> None:
+        """Takes the last page as well: a form that was sent does not report any more."""
+        page = self._watched.pages[-1] if self._watched and self._watched.pages else None
+        if page and page.url != self._address:
+            self._acting = False
+            self._happened(page.main_frame, "")
         if self._following:
             await asyncio.wait({self._following}, timeout=PATIENCE)
             self._following.cancel()
 
     async def _picture(self, page: Page) -> str:
         """The name of the file, or nothing. What looks the same twice is kept once."""
+        self._address = page.url
         try:
             data = await asyncio.wait_for(self._shoot(page), PATIENCE)
         except (BrowserError, TimeoutError):
@@ -110,6 +129,16 @@ class Camera:
             "Page.captureScreenshot", {"format": "webp", "quality": QUALITY}
         )
         return base64.b64decode(shot["data"])
+
+
+def _last_field(request: Request) -> str:
+    """The field of the newest change in a report. An agent can send anything to that address."""
+    try:
+        told = request.post_data_json
+    except (BrowserError, ValueError):
+        return ""
+    last = told[-1] if isinstance(told, list) and told else None
+    return str(last.get("field", "")) if isinstance(last, dict) else ""
 
 
 async def _row(frame: Frame, field: str) -> Sequence[float]:

@@ -26,6 +26,7 @@ from applybench.agents.program import Program
 from applybench.boundary import obstacle
 from applybench.bundle import Bundle, OtherRunError
 from applybench.estimate import bases, offer
+from applybench.export import write_site
 from applybench.gateway.access import Access
 from applybench.gateway.prices import price_table
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
@@ -455,6 +456,27 @@ def report(
     (out / f"{stem}.md").write_text(f"{text}\nRaw data: [{stem}.json]({stem}.json)\n")
     (out / f"{stem}.json").write_text(summary.model_dump_json(indent=2) + "\n")
     console.print(f"Report: {out / stem}.md")
+
+
+@app.command()
+def export(
+    runs: Annotated[list[Path], typer.Argument(help="Directories written by `applybench run`.")],
+    out: Annotated[Path, typer.Option(help="Where the site looks for its data.")] = Path(
+        "site/public/data"
+    ),
+) -> None:
+    """Turn finished runs into the data of the static site. What was run with --film is replayed."""
+    for run in runs:
+        if not (run / "summary.json").exists():
+            raise typer.BadParameter(f"{run} has no summary.json, so it is no finished run")
+    site = write_site(runs, out)
+    linked = {cell.scene for board in site.boards for row in board.rows for cell in row.cells}
+    rows = sum(len(board.rows) for board in site.boards)
+    console.print(
+        f"{out}: {rows} contestants, {len(site.scenes)} replays, "
+        f"{len(linked - {''})} of them linked from a ranking.",
+        soft_wrap=True,
+    )
 
 
 def _tokens(count: int) -> str:

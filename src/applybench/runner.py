@@ -538,7 +538,8 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         verdict=outcome.verdict,
         events=outcome.events,
     )
-    trace.finish(result, harness.bundle.trace(job))
+    labels = {field.name: field.label for field in build_task(job.ref).form.fields()}
+    trace.finish(result, labels, harness.bundle.trace(job))
     return result
 
 

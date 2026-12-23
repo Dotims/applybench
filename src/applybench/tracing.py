@@ -7,6 +7,7 @@ Names follow the conventions for generative AI. What they have no name for start
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
@@ -110,17 +111,22 @@ class RunTrace:
         }
         return {name: value for name, value in asked.items() if value is not None}
 
-    def finish(self, result: EpisodeResult, path: Path) -> None:
-        """Adds what the form recorded and what the judge says, and writes the file."""
+    def finish(self, result: EpisodeResult, labels: Mapping[str, str], path: Path) -> None:
+        """Adds what the form recorded and what the judge says, and writes the file.
+
+        `labels` says how the form calls each of its controls.
+        """
         start = round(result.started_at.timestamp() * SECOND)
-        labels = {item.name: item.label for item in result.verdict.fields}
         for event in result.events:
-            about = {"applybench.field": labels.get(event.field, event.field)}
+            about = {
+                "applybench.field": labels.get(event.field, event.field),
+                "applybench.field_id": event.field,
+            }
             self._run.add_event(
                 f"applybench.form.{event.kind}",
                 {
                     **(about if event.field else {}),
-                    "applybench.value": _text(event.value),
+                    "applybench.value": _text(event.detail.get("filename", event.value)),
                     "applybench.via": str(event.detail.get("via", "")),
                 },
                 start + round(event.at * SECOND),
@@ -204,4 +210,6 @@ def _tool_call(call: Json) -> dict[str, Any]:
 
 
 def _text(value: JsonValue) -> str:
+    if value is None:
+        return ""
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
