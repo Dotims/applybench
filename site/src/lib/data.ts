@@ -21,6 +21,7 @@ const summary = z.object({
   gaps_reported_rate: z.number(),
   median_seconds: z.number(),
   errors: z.number(),
+  timeouts: z.number(),
   correct: z.number(),
   model: z
     .object({
@@ -31,6 +32,7 @@ const summary = z.object({
       usd_per_run: z.number(),
       usd_per_run_ci: interval,
       seconds_per_run: z.number(),
+      refused: z.number(),
     })
     .nullable(),
 });
@@ -65,6 +67,7 @@ const source = z.object({
   time_limit: z.number(),
   prices: z.string(),
   command: z.string(),
+  lost: z.record(z.string(), z.number()),
 });
 
 const board = z.object({

@@ -2,7 +2,7 @@
 import type { Board, Site } from "../lib/data";
 import { dollars, duration, percent, replayPath, roughly, whole } from "../lib/format";
 import { AGENTS, FAMILIES, contestant } from "../lib/names";
-import { STATES, groups, perLine, summed, withModel, withoutModel } from "../lib/ranking";
+import { STATES, groups, perLine, remarks, summed, withModel, withoutModel } from "../lib/ranking";
 import { breaksRule, faultTitle } from "../lib/faults";
 import Comb from "./Comb.astro";
 import Range from "./Range.astro";
@@ -72,7 +72,8 @@ const time = (row: Board["rows"][number]) => {
         </tr>
         {rows.map((row) => {
           const { summary } = row;
-          const { agent, model } = contestant(summary.agent);
+          const { agent, model, settings } = contestant(summary.agent);
+          const noted = remarks(row, sources[row.source]?.lost[summary.agent]);
           const ready = Math.round(summary.ready_rate * summary.runs);
           const broken = Math.round(summary.violation_rate * summary.runs);
           return (
@@ -80,7 +81,11 @@ const time = (row: Board["rows"][number]) => {
               <th role="rowheader" scope="row" class="who">
                 <span class="agent">{agent}</span>
                 {model && <span class="model typed">{model}</span>}
+                {settings.length > 0 && <span class="settings typed">{settings.join(", ")}</span>}
                 <span class="about">{AGENTS[agent]}</span>
+                {noted.map((remark) => (
+                  <span class="remark">{remark}</span>
+                ))}
               </th>
               <td role="cell" class="forms">
                 <span class="visually-hidden">{summed(row)}</span>
@@ -244,12 +249,23 @@ const time = (row: Board["rows"][number]) => {
     font-size: 0.9rem;
   }
 
-  .about {
+  .settings {
+    display: block;
+    color: var(--soft);
+    font-size: 0.8rem;
+  }
+
+  .about,
+  .remark {
     display: block;
     margin-block-start: 0.2rem;
     color: var(--soft);
     font-size: 0.85rem;
     text-wrap: pretty;
+  }
+
+  .remark {
+    color: var(--ink);
   }
 
   .forms {

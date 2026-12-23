@@ -50,12 +50,12 @@ export interface Spent {
   tokens: number;
 }
 
-/** Money and tokens up to each step, the step included. */
+/** Money and tokens up to each step, the step included. A step brings the money as a total. */
 export function spending(steps: readonly Step[]): Spent[] {
   let usd = 0;
   let tokens = 0;
   return steps.map((step) => {
-    usd += step.usd;
+    usd = Math.max(usd, step.usd);
     tokens += step.tokens;
     return { usd, tokens };
   });

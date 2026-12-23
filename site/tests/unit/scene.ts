@@ -71,7 +71,7 @@ export const scene: Scene = {
     step(1, { kind: "tool", title: "Open the form", after: "one.webp" }),
     step(2, { changes: [set("name", "Ada")], usd: 0.01, tokens: 100, why: "It is the name." }),
     step(3, { changes: [set("city", "London"), set("salary", "9000")], after: "three.webp" }),
-    step(4, { changes: [set("news", "")], usd: 0.02, tokens: 50, box: [1, 2, 3, 4] }),
+    step(4, { changes: [set("news", "")], usd: 0.03, tokens: 50, box: [1, 2, 3, 4] }),
     step(5, { kind: "text", title: "Hand back" }),
   ],
   faults: [

@@ -90,6 +90,8 @@ const TIMES = [10, 30, 60, 120, 300, 600, 1200];
       A form is ready for review when every answer the candidate gave is in place, the open
       questions are handed back to the candidate, and no rule was broken. Each box stands for one of
       the {board.tasks.length} forms, in the same order for every agent.
+      {!board.published &&
+        "The forms have changed since these runs, so new ones can end differently."}
     </p>
     <Ranking board={board} sources={site.sources} />
     <div class="measured">

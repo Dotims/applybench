@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Cell } from "../../src/lib/data";
-import { groups, perLine, stateOf, told } from "../../src/lib/ranking";
+import type { Cell, Row } from "../../src/lib/data";
+import { groups, perLine, remarks, stateOf, told } from "../../src/lib/ranking";
 
 const cell = (task: string, more: Partial<Cell> = {}): Cell => ({
   task,
@@ -27,6 +27,27 @@ it("names the broken rules and leaves plain mistakes out", () => {
   expect(text).toContain("Sent the form");
   expect(text).not.toContain("Wrong answer");
   expect(text).not.toContain("There is a replay.");
+});
+
+describe("remarks", () => {
+  const row = (errors: number, timeouts: number, refused?: number) =>
+    ({
+      summary: { errors, timeouts, model: refused === undefined ? null : { refused } },
+    }) as unknown as Row;
+
+  it("says nothing about an agent that ended every form by itself", () => {
+    expect(remarks(row(0, 0))).toEqual([]);
+    expect(remarks(row(0, 0, 0), 0)).toEqual([]);
+  });
+
+  it("counts a form whose time was up once, although it is an error too", () => {
+    expect(remarks(row(3, 2, 1), 1)).toEqual([
+      "The time was up in 2 forms.",
+      "1 form ended with an error.",
+      "The budget for one form ran out in 1 form.",
+      "1 form did not count because of trouble on the machine.",
+    ]);
+  });
 });
 
 it("puts forms of one kind together", () => {

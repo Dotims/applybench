@@ -46,6 +46,19 @@ export const summed = (row: Row): string =>
   `${String(countOf(row, "part"))} clean but not ready, ` +
   `${String(countOf(row, "broken"))} with a broken rule.`;
 
+/** What ended runs early or left them out. The numbers of a row cannot show it. */
+export function remarks({ summary }: Row, lost = 0): string[] {
+  const forms = (count: number) => plural(count, "form");
+  const failed = summary.errors - summary.timeouts;
+  const refused = summary.model?.refused ?? 0;
+  return [
+    summary.timeouts && `The time was up in ${forms(summary.timeouts)}.`,
+    failed && `${forms(failed)} ended with an error.`,
+    refused && `The budget for one form ran out in ${forms(refused)}.`,
+    lost && `${forms(lost)} did not count because of trouble on the machine.`,
+  ].filter((remark) => typeof remark === "string");
+}
+
 export const withModel = (board: Board): Row[] =>
   board.rows.filter((row) => contestant(row.summary.agent).model);
 

@@ -51,6 +51,8 @@ class Source(BaseModel):
     time_limit: float
     prices: str
     command: str
+    # Runs of each agent that are in no number, because this machine got in their way.
+    lost: dict[str, int]
 
 
 class Row(BaseModel):
@@ -189,6 +191,7 @@ def _source(summary: RunSummary) -> Source:
         time_limit=summary.time_limit,
         prices=summary.prices,
         command=command(summary),
+        lost=summary.lost,
     )
 
 

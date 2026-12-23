@@ -90,9 +90,9 @@ describe("markAt", () => {
   });
 });
 
-it("adds money and tokens up, the current step included", () => {
+it("shows money and tokens up to a step, the step included", () => {
   expect(spending(scene.steps).map(({ tokens }) => tokens)).toEqual([0, 100, 100, 150, 150]);
-  expect(spending(scene.steps).at(-1)?.usd).toBeCloseTo(0.03);
+  expect(spending(scene.steps).map(({ usd }) => usd)).toEqual([0, 0.01, 0.01, 0.03, 0.03]);
 });
 
 it("keeps the headings in the order of the form, also when one comes back", () => {
