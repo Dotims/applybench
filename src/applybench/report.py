@@ -79,7 +79,7 @@ class ModelSummary(BaseModel):
 
 
 class AgentSummary(BaseModel):
-    agent: str = Field(pattern=r"^[A-Za-z0-9][\w .:/+@-]{0,79}$")
+    agent: str = Field(pattern=r"^[A-Za-z0-9][\w .:/+=@-]{0,119}$")
     runs: int
     tasks: int
     accuracy: float

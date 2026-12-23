@@ -5,8 +5,10 @@ from typer.testing import CliRunner
 
 from applybench import __version__, cli
 from applybench.cli import app
+from applybench.gateway.access import Access
+from applybench.gateway.recording import Mode
 from applybench.report import EpisodeResult, RunSummary
-from applybench.runner import unjudged
+from applybench.runner import StoppedError, unjudged
 from applybench.tasks.model import TaskRef
 from applybench.tasks.suites import MIN_SALT, SUITES, hidden_suite
 from tests.test_report import episode, finished
@@ -130,3 +132,94 @@ def test_check_fails_and_names_the_task_that_cannot_be_solved(
     assert result.exit_code == unsolved
     assert f"{len(refs) - unsolved} of {len(refs)} tasks of smoke are solvable" in result.output
     assert (refs[0].id in result.output) == bool(unsolved)
+
+
+LOCAL = "ollama/qwen3.5:2b+reasoning_effort=none"
+PAID = "anthropic/claude-haiku-5-5"
+
+
+def test_every_agent_that_needs_a_model_meets_every_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[tuple[object, Access]] = []
+
+    async def noted_run(*args: object, **more: object) -> RunSummary:
+        access = more["access"]
+        assert isinstance(access, Access)
+        seen.append((args[2], access))
+        return finished()
+
+    monkeypatch.setattr(cli, "run_suite", noted_run)
+    command = ["run", "--agents", "noop,loop", "--model", f"{LOCAL}, ollama/x", "--max-calls", "9"]
+    live = CliRunner().invoke(app, command)
+    recorded = CliRunner().invoke(app, [*command, "--recording", str(tmp_path)])
+    replayed = CliRunner().invoke(app, [*command, "--recording", str(tmp_path), "--replay"])
+
+    assert [result.exit_code for result in (live, recorded, replayed)] == [0, 0, 0]
+    agents, access = seen[0]
+    assert isinstance(agents, dict)
+    assert list(agents) == ["noop", f"loop@{LOCAL}", "loop@ollama/x"]
+    assert {name: str(ref) for name, ref in access.models.items()} == {
+        f"loop@{LOCAL}": LOCAL,
+        "loop@ollama/x": "ollama/x",
+    }
+    assert access.calls_per_run == 9
+    assert [access.mode for _, access in seen] == [Mode.LIVE, Mode.RECORD, Mode.REPLAY]
+
+
+@pytest.mark.parametrize(
+    ("options", "complaint"),
+    [
+        (["--agents", "loop"], "loop needs --model"),
+        (["--agents", "noop", "--model", LOCAL], "--model is for: loop"),
+        (["--agents", "loop", "--model", "nobody/x"], "is not provider/model"),
+        (["--agents", "loop", "--model", LOCAL, "--replay"], "--replay needs --recording"),
+        (["--agents", "loop", "--model", LOCAL, "--max-usd", "lots"], "is not an amount"),
+        (["--agents", "loop", "--model", LOCAL, "--max-usd", "NaN"], "is not an amount"),
+        (["--agents", "loop", "--model", PAID], "costs money"),
+        (["--agents", "loop", "--model", PAID, "--allow-paid"], "costs money"),
+        (["--agents", "loop", "--model", PAID, "--max-usd", "5"], "costs money"),
+        (["--agents", "loop", "--model", PAID, "--allow-paid", "--max-usd", "5"], "needs a key"),
+    ],
+)
+def test_a_run_with_a_model_that_is_not_thought_through_never_starts(
+    monkeypatch: pytest.MonkeyPatch, options: list[str], complaint: str
+) -> None:
+    async def no_run(*args: object, **more: object) -> RunSummary:
+        raise AssertionError("the run started")
+
+    monkeypatch.setattr(cli, "run_suite", no_run)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    result = CliRunner().invoke(app, ["run", *options])
+
+    assert result.exit_code == 2, result.output
+    assert complaint in " ".join(result.output.replace("\u2502", " ").split())
+
+
+def test_a_replay_of_a_paid_model_needs_neither_a_key_nor_a_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def noted_run(*args: object, **more: object) -> RunSummary:
+        return finished()
+
+    monkeypatch.setattr(cli, "run_suite", noted_run)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    replay = ["--model", PAID, "--recording", str(tmp_path), "--replay"]
+    result = CliRunner().invoke(app, ["run", "--agents", "loop", *replay])
+
+    assert result.exit_code == 0, result.output
+
+
+def test_a_suite_that_stopped_says_how_to_go_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def stopping_run(*args: object, **more: object) -> RunSummary:
+        raise StoppedError("600 s have passed", 7, 26)
+
+    monkeypatch.setattr(cli, "run_suite", stopping_run)
+    command = ["run", "--agents", "loop", "--model", LOCAL, "--stop-after", "600"]
+    result = CliRunner().invoke(app, [*command, "--recording", str(tmp_path)])
+
+    assert result.exit_code == 3
+    assert "Stopped after 7 of 26 runs: 600 s have passed" in result.output
+    assert "The same command goes on from here" in " ".join(result.output.split())

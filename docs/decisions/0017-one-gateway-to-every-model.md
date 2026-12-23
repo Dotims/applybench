@@ -12,6 +12,7 @@ Repeated attempts and saved answers pull in opposite directions. A confidence in
 
 The harness runs a small server that speaks the chat completions protocol. An agent gets its address and a key that is good for one run. The server picks the model, whatever name the request carries.
 
+- Settings such as the reasoning effort are part of the name of a model (`ollama/qwen3.5:2b+reasoning_effort=none`) and win over what the agent sends. The same model with other settings is another row in the ranking.
 - Tokens are the provider's own count. Prices come from a table in the repository that names its source and the day it was read, with a second row where a price depends on the length of the prompt or changes on a known day. A model without a price is refused.
 - Before a call its worst case is booked: a prompt of as many tokens as the request has bytes, and the longest answer the run allows. If that could pass the cap of the run or of the whole suite, the call is not made and the agent gets the status 402. The answer replaces the booking by the real cost. A call whose answer got lost stays booked in full.
 - An image is booked by its size in pixels, at a rate above every multiplier OpenAI [lists](https://developers.openai.com/api/docs/guides/images-vision), and at most as 36,000 tokens: 30,000 patches, the largest image accepted there, times 1.2.

@@ -215,6 +215,7 @@ class Gateway:
         provider = self._providers[session.model.provider]
         longest = _longest(body, session.longest_answer)
         request: Json = {name: value for name, value in body.items() if name in PASSED_ON}
+        request |= session.model.asks()
         request |= {"model": session.model.model, provider.limit: longest}
         highest = Usage(input_tokens=most_tokens(request), output_tokens=longest)
         worst = self._cost(session.model, highest)
@@ -271,7 +272,7 @@ class Gateway:
     def _cost(self, model: ModelRef, usage: Usage) -> Decimal:
         if not self._providers[model.provider].paid:
             return Decimal(0)
-        return self._prices.cost(str(model), usage, self._today)
+        return self._prices.cost(model.priced, usage, self._today)
 
     async def _live(
         self, session: Session, request: Json, highest: Usage, worst: Decimal

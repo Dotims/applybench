@@ -1,27 +1,24 @@
 """Agents with a model under the harness: what they cost, and how a suite stops and goes on."""
 
 import asyncio
-from collections.abc import AsyncIterator
 from decimal import Decimal
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import httpx
 import pytest
 
 from applybench.agents.base import Context, Handback
-from applybench.gateway.access import Access
-from applybench.gateway.providers import ModelRef, Provider
 from applybench.gateway.recording import Mode
 from applybench.report import EpisodeResult, RunSummary
-from applybench.runner import StoppedError, run_suite, served
+from applybench.runner import StoppedError
 from applybench.tasks.model import TaskRef
+from tests.driving import run_with_model
 from tests.fake_provider import FakeProvider, answer
 
 pytestmark = pytest.mark.browser
 
 REFS = [TaskRef(family="classic", lang="en", seed=seed) for seed in (1, 2)]
-PAID = ModelRef("anthropic", "claude-haiku-5-5")
 QUESTIONS = 3
 
 
@@ -45,39 +42,15 @@ class Asker:
 
 
 @pytest.fixture
-async def provider(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeProvider]:
-    monkeypatch.setenv("FAKE_KEY", "x")
-    monkeypatch.setattr("applybench.gateway.proxy.PAUSES", ())
-    fake = FakeProvider(lambda _: answer(read=2000, wrote=1000))
-    async with served(fake.app) as origin:
-        fake.origin = origin
-        yield fake
+def provider(served_provider: FakeProvider) -> FakeProvider:
+    served_provider.reply = lambda _: answer(read=2000, wrote=1000)
+    return served_provider
 
 
 async def ask(
-    fake: FakeProvider,
-    out: Path,
-    *,
-    mode: Mode = Mode.LIVE,
-    usd: Decimal | None = None,
-    calls_per_run: int | None = None,
-    time_limit: float = 60,
-    stop_after: float = 600,
+    fake: FakeProvider, out: Path, **options: Any
 ) -> tuple[RunSummary, list[EpisodeResult]]:
-    access = Access(
-        models={"asker@haiku": PAID},
-        mode=mode,
-        recording=None if mode is Mode.LIVE else out / "recording",
-        usd=usd,
-        calls_per_run=calls_per_run,
-        providers={"anthropic": Provider(base_url=f"{fake.origin}/v1", key_env="FAKE_KEY")},
-    )
-    seen: list[EpisodeResult] = []
-    summary = await run_suite(
-        "probe", REFS, {"asker@haiku": Asker}, out, on_result=seen.append,
-        access=access, time_limit=time_limit, stop_after=stop_after,
-    )  # fmt: skip
-    return summary, seen
+    return await run_with_model(fake, Asker, REFS, out, **options)
 
 
 async def test_the_results_say_what_the_model_did_cost(
@@ -88,11 +61,15 @@ async def test_the_results_say_what_the_model_did_cost(
     assert [result.model and result.model.usd for result in seen] == [each, each]
     model = summary.agents[0].model
     assert model
-    assert (model.model, model.calls_per_run, model.usd) == (str(PAID), 3, 2 * each)
+    assert (model.model, model.calls_per_run, model.usd) == (
+        "anthropic/claude-haiku-5-5",
+        3,
+        2 * each,
+    )
     assert (model.usage.input_tokens, model.usage.output_tokens) == (12_000, 6_000)
     assert model.usd_per_run == pytest.approx(0.0021)
     assert summary.prices
-    assert (tmp_path / "episodes" / "asker@haiku__classic-en-1__1.json").exists()
+    assert (tmp_path / "episodes" / "agent@haiku__classic-en-1__1.json").exists()
 
 
 async def test_a_recorded_suite_repeats_without_the_provider(

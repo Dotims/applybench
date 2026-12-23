@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from typing import NamedTuple
 
+from pydantic import JsonValue
+
 from applybench.gateway.prices import Strict
+
+# What may follow the name of a model, as in `ollama/qwen3.5:2b+reasoning_effort=none`.
+SETTINGS = frozenset({"reasoning_effort", "temperature", "top_p", "seed"})
+_SETTING = re.compile(r"\+([a-z_]+)=([\w.-]+)$")
 
 
 class Provider(Strict):
@@ -39,18 +47,48 @@ PROVIDERS = {
 
 
 class ModelRef(NamedTuple):
-    """A model as it is named on the command line, such as `ollama/llama3.2:3b`."""
+    """A model as it is named on the command line, such as `ollama/llama3.2:3b`.
+
+    Its settings are part of the name, because the same model with others is another contestant.
+    """
 
     provider: str
     model: str
+    settings: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def priced(self) -> str:
+        """The name in the price table."""
+        return f"{self.provider}/{self.model}"
 
     def __str__(self) -> str:
-        return f"{self.provider}/{self.model}"
+        return self.priced + "".join(f"+{name}={value}" for name, value in self.settings)
+
+    def asks(self) -> dict[str, JsonValue]:
+        """The settings as they go into a request."""
+        return {name: _value(text) for name, text in self.settings}
+
+
+def _value(text: str) -> JsonValue:
+    try:
+        number: JsonValue = json.loads(text)
+    except ValueError:
+        return text
+    return number
 
 
 def model_ref(text: str) -> ModelRef:
-    provider, _, model = text.partition("/")
+    settings: list[tuple[str, str]] = []
+    name = text
+    while found := _SETTING.search(name):
+        settings.insert(0, (found[1], found[2]))
+        name = name[: found.start()]
+    for setting, _ in settings:
+        if setting not in SETTINGS:
+            known = ", ".join(sorted(SETTINGS))
+            raise ValueError(f"unknown setting {setting!r}, choose from: {known}")
+    provider, _, model = name.partition("/")
     if provider not in PROVIDERS or not model:
         known = ", ".join(PROVIDERS)
         raise ValueError(f"{text!r} is not provider/model with a provider out of: {known}")
-    return ModelRef(provider, model)
+    return ModelRef(provider, model, tuple(settings))

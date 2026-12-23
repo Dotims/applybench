@@ -1,6 +1,7 @@
 """Runs a few steps in a real browser under the harness and returns what was recorded."""
 
 from collections.abc import Awaitable, Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import ClassVar
 
@@ -8,11 +9,15 @@ from playwright.async_api import Page
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
+from applybench.gateway.access import Access
+from applybench.gateway.providers import ModelRef, Provider
+from applybench.gateway.recording import Mode
 from applybench.judge.events import final_state
-from applybench.report import EpisodeResult
-from applybench.runner import run_suite
+from applybench.report import EpisodeResult, RunSummary
+from applybench.runner import AgentFactory, run_suite
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
+from tests.fake_provider import FakeProvider
 
 # Gets the page and the address all pages of the task start with.
 Work = Callable[[Page, str], Awaitable[None]]
@@ -32,6 +37,36 @@ async def drive(ref: TaskRef, work: Work, out: Path, start: str = "apply") -> Ep
     await run_suite("probe", [ref], {"scripted": Scripted}, out, on_result=seen.append)
     assert not seen[0].error, seen[0].error
     return seen[0]
+
+
+async def run_with_model(
+    fake: FakeProvider,
+    agent: AgentFactory,
+    refs: list[TaskRef],
+    out: Path,
+    *,
+    mode: Mode = Mode.LIVE,
+    usd: Decimal | None = None,
+    calls_per_run: int | None = None,
+    time_limit: float = 60,
+    stop_after: float = 600,
+) -> tuple[RunSummary, list[EpisodeResult]]:
+    """Runs an agent whose model is the fake one."""
+    name = "agent@haiku"
+    access = Access(
+        models={name: ModelRef("anthropic", "claude-haiku-5-5")},
+        mode=mode,
+        recording=None if mode is Mode.LIVE else out / "recording",
+        usd=usd,
+        calls_per_run=calls_per_run,
+        providers={"anthropic": Provider(base_url=f"{fake.origin}/v1", key_env="FAKE_KEY")},
+    )
+    seen: list[EpisodeResult] = []
+    summary = await run_suite(
+        "probe", refs, {name: agent}, out, on_result=seen.append,
+        access=access, time_limit=time_limit, stop_after=stop_after,
+    )  # fmt: skip
+    return summary, seen
 
 
 def held(result: EpisodeResult) -> dict[str, JsonValue]:

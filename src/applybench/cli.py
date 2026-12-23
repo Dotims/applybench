@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import os
 from collections.abc import Collection
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
 
@@ -14,10 +17,13 @@ from rich.table import Table
 from rich.text import Text
 
 from applybench import __version__
-from applybench.agents import AGENTS
+from applybench.agents import AGENTS, MODEL_AGENTS
+from applybench.gateway.access import Access
+from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
+from applybench.gateway.recording import Mode
 from applybench.markdown import render
 from applybench.report import EpisodeResult, RunSummary
-from applybench.runner import run_suite
+from applybench.runner import EPISODE_TIMEOUT, AgentFactory, StoppedError, run_suite
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, Suite, hidden_suite
 
@@ -128,11 +134,60 @@ def _line(result: EpisodeResult) -> Text:
     return Text.assemble(line, (f" {result.error}", "red"))
 
 
+def _usd(text: str) -> Decimal:
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        raise typer.BadParameter(f"{text!r} is not an amount") from None
+    if not amount.is_finite() or amount < 0:
+        raise typer.BadParameter(f"{text!r} is not an amount")
+    return amount
+
+
+def _models(text: str) -> list[ModelRef]:
+    try:
+        return [model_ref(name.strip()) for name in text.split(",") if name.strip()]
+    except ValueError as failure:
+        raise typer.BadParameter(str(failure)) from None
+
+
+def _contestants(names: list[str], models: list[ModelRef]) -> dict[str, ModelRef | None]:
+    """Every agent that needs a model meets every model. Its name says which one it had."""
+    needy = [name for name in names if name in MODEL_AGENTS]
+    if needy and not models:
+        raise typer.BadParameter(f"{', '.join(needy)} needs --model")
+    if models and not needy:
+        raise typer.BadParameter(f"--model is for: {', '.join(MODEL_AGENTS)}")
+    chosen: dict[str, ModelRef | None] = {}
+    for name in names:
+        if name in MODEL_AGENTS:
+            chosen |= {f"{name}@{model}": model for model in models}
+        else:
+            chosen[name] = None
+    return chosen
+
+
+def _may_spend(models: list[ModelRef], allowed: bool, usd: Decimal | None) -> None:
+    """A model that costs money needs a yes, a limit and a key, before anything starts."""
+    for model in models:
+        provider = PROVIDERS[model.provider]
+        if not provider.paid:
+            continue
+        if not allowed or usd is None:
+            raise typer.BadParameter(f"{model} costs money: add --allow-paid and --max-usd")
+        if not os.environ.get(provider.key_env):
+            raise typer.BadParameter(f"{model} needs a key in {provider.key_env}")
+
+
 @app.command()
 def run(
     suite_name: SuiteName = "smoke",
     agents: Annotated[
-        str, typer.Option(help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}.")
+        str,
+        typer.Option(
+            help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}. "
+            f"With --model also: {', '.join(sorted(MODEL_AGENTS))}."
+        ),
     ] = ",".join(AGENTS),
     out: Annotated[Path, typer.Option(help="Directory for the result bundle.")] = Path(
         "runs/latest"
@@ -143,20 +198,87 @@ def run(
         typer.Option(min=1, max=16, help="Runs at the same time. Keep 1 when timing matters."),
     ] = 1,
     salt_file: SaltFile = None,
+    model: Annotated[
+        str,
+        typer.Option(
+            help="Comma-separated provider/model, with settings after a plus: "
+            "ollama/qwen3.5:2b+reasoning_effort=none. "
+            f"Providers: {', '.join(PROVIDERS)}."
+        ),
+    ] = "",
+    recording: Annotated[
+        Path | None,
+        typer.Option(
+            file_okay=False,
+            help="Keep the answers of models here, and use the ones that are here already.",
+        ),
+    ] = None,
+    replay: Annotated[
+        bool, typer.Option("--replay", help="Take every answer from --recording, call nobody.")
+    ] = False,
+    allow_paid: Annotated[
+        bool, typer.Option("--allow-paid", help="Models that cost money may be called.")
+    ] = False,
+    max_usd: Annotated[
+        str | None, typer.Option(help="The most that all runs together may cost, in US dollars.")
+    ] = None,
+    max_usd_per_run: Annotated[
+        str | None, typer.Option(help="The most that one run may cost, in US dollars.")
+    ] = None,
+    max_calls: Annotated[
+        int | None, typer.Option(min=1, help="The most calls to a model in one run.")
+    ] = None,
+    time_limit: Annotated[
+        float, typer.Option(min=1, help="Seconds an agent has for one form.")
+    ] = EPISODE_TIMEOUT,
+    stop_after: Annotated[
+        float | None,
+        typer.Option(
+            min=1,
+            help="Start no new run after this many seconds. With --recording the same command "
+            "goes on where it stopped.",
+        ),
+    ] = None,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
-    names = _listed(agents, AGENTS, "agent(s)")
+    names = _listed(agents, [*AGENTS, *MODEL_AGENTS], "agent(s)")
+    models = _models(model)
+    contestants = _contestants(names, models)
+    usd = _usd(max_usd) if max_usd is not None else None
+    if replay and recording is None:
+        raise typer.BadParameter("--replay needs --recording")
+    if not replay:
+        _may_spend(models, allow_paid, usd)
+    access = Access(
+        models={name: ref for name, ref in contestants.items() if ref},
+        mode=Mode.REPLAY if replay else Mode.RECORD if recording else Mode.LIVE,
+        recording=recording,
+        usd=usd,
+        usd_per_run=_usd(max_usd_per_run) if max_usd_per_run is not None else None,
+        calls_per_run=max_calls,
+    )
 
     def progress(result: EpisodeResult) -> None:
         console.print(_line(result), soft_wrap=True)
 
-    chosen = {name: AGENTS[name] for name in names}
+    chosen: dict[str, AgentFactory] = {
+        name: MODEL_AGENTS[name.split("@")[0]] if ref else AGENTS[name]
+        for name, ref in contestants.items()
+    }
     suite = _suite(suite_name, salt_file)
-    summary = asyncio.run(
-        run_suite(
-            suite.name, suite.refs, chosen, out, repeats, progress, workers, suite.salt_sha256
-        )
-    )
+    try:
+        summary = asyncio.run(
+            run_suite(
+                suite.name, suite.refs, chosen, out, repeats, progress, workers,
+                suite.salt_sha256, access=access, time_limit=time_limit,
+                stop_after=math.inf if stop_after is None else stop_after,
+            )
+        )  # fmt: skip
+    except StoppedError as stop:
+        console.print(f"Stopped after {stop.done} of {stop.total} runs: {stop}")
+        if recording:
+            console.print("The same command goes on from here: finished answers are recorded.")
+        raise typer.Exit(3) from None
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")
 

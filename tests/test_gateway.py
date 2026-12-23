@@ -59,6 +59,17 @@ async def test_a_local_model_costs_nothing_and_gets_no_key() -> None:
     assert session.calls[0].usd == 0
 
 
+async def test_the_settings_in_the_name_of_a_model_win_over_the_agents_own() -> None:
+    provider = FakeProvider()
+    plain, set_up = Session(LOCAL), Session(model_ref(f"{LOCAL}+reasoning_effort=none+seed=7"))
+    for session in (plain, set_up):
+        await post(provider.gateway(), session, {**HELLO, "seed": 1})
+    assert (provider.asked[0]["seed"], provider.asked[1]["seed"]) == (1, 7)
+    assert "reasoning_effort" not in provider.asked[0]
+    assert provider.asked[1]["reasoning_effort"] == "none"
+    assert provider.asked[1]["model"] == LOCAL.model
+
+
 async def test_only_the_key_of_a_running_run_opens_the_gateway() -> None:
     provider = FakeProvider()
     gateway = provider.gateway()
@@ -312,3 +323,14 @@ def test_a_model_is_named_with_its_provider() -> None:
     for wrong in ("llama3.2:3b", "ollama/", "nobody/x"):
         with pytest.raises(ValueError, match="is not provider/model"):
             model_ref(wrong)
+
+
+def test_the_name_of_a_model_carries_its_settings() -> None:
+    text = "ollama/qwen3.5:2b+reasoning_effort=none+temperature=0"
+    ref = model_ref(text)
+    assert str(ref) == text
+    assert ref.priced == "ollama/qwen3.5:2b"
+    assert ref.asks() == {"reasoning_effort": "none", "temperature": 0}
+    assert model_ref("together/command-r+").model == "command-r+"
+    with pytest.raises(ValueError, match="unknown setting 'max_tokens'"):
+        model_ref("ollama/x+max_tokens=9")

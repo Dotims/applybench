@@ -91,11 +91,12 @@ def listen() -> socket.socket:
 
 
 @asynccontextmanager
-async def served(app: FastAPI) -> AsyncIterator[str]:
+async def served(app: FastAPI, keep_alive: int = 5) -> AsyncIterator[str]:
     """Runs a server on a port of its own and gives its address."""
     held = listen()
     port = held.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    config = uvicorn.Config(app, log_level="warning", timeout_keep_alive=keep_alive)
+    server = uvicorn.Server(config)
     serving = asyncio.create_task(server.serve(sockets=[held]))
     while not server.started:
         if serving.done():
@@ -114,7 +115,11 @@ def arena(token: str) -> AbstractAsyncContextManager[str]:
 
 @asynccontextmanager
 async def models(access: Access, prices: PriceTable) -> AsyncIterator[Models]:
-    async with access.gateway(prices) as gateway, served(create_gateway_app(gateway)) as origin:
+    async with (
+        access.gateway(prices) as gateway,
+        # An agent may think for a while between two calls on one connection.
+        served(create_gateway_app(gateway), keep_alive=3600) as origin,
+    ):
         yield Models(access, gateway, origin)
 
 
@@ -356,7 +361,13 @@ async def _guarded(browser: Browser, harness: Harness, lang: str, left: set[str]
 def _lasting_names(episode: NewEpisode, resume: Path) -> Names:
     """What differs from run to run in the prompts of an agent."""
     start = episode.brief.start_url
-    return Names({"https://jobs.invalid/": start, "/resume/": f"{resume.parent}/"})
+    return Names(
+        {
+            "https://jobs.invalid/": start,
+            "/a/this-application/": f"/a/{episode.episode_id}/",
+            "/resume/": f"{resume.parent}/",
+        }
+    )
 
 
 def _clock(session: Session | None) -> Callable[[], float]:
