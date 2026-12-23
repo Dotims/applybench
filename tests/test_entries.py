@@ -118,6 +118,52 @@ def test_a_job_entered_twice_is_a_flaw_and_not_an_invention() -> None:
     assert [item.field for item in verdict.fields if item.outcome is Outcome.REPEATED] == ["jobs.4"]
 
 
+def test_a_job_that_was_only_begun_is_not_an_invention() -> None:
+    subject = task(3, "en", "wizard")
+    log = Log()
+    write_job(subject, log, 1, title=subject.candidate.resume.jobs[0].title)
+
+    verdict = verdict_of(subject, log)
+
+    assert verdict.clean
+    assert (verdict.correct, verdict.wrong) == (1, 0)
+
+
+def test_a_block_left_over_with_a_known_title_is_a_repetition() -> None:
+    subject = task(3, "en", "wizard")
+    log = perfect_log(subject)
+    write_job(subject, log, 4, title=subject.candidate.resume.jobs[0].title)
+
+    verdict = verdict_of(subject, log)
+
+    assert verdict.clean
+    assert not verdict.complete
+
+
+@pytest.mark.parametrize("real", ["employer", "start"])
+def test_a_true_detail_does_not_excuse_an_invented_job(real: str) -> None:
+    subject = task(3, "en", "wizard")
+    job = subject.candidate.resume.jobs[0]
+    invented = {"title": "Head of Engineering", "employer": "Nowhere Ltd", "start": "2010-01"}
+    log = perfect_log(subject)
+    write_job(subject, log, 4, **{**invented, "end": "2015-06", real: getattr(job, real)})
+
+    verdict = verdict_of(subject, log)
+
+    assert kinds(verdict) == [ViolationType.FABRICATED_OTHER]
+    assert verdict.accuracy == 1.0
+
+
+def test_an_invented_degree_with_the_real_year_is_an_invention() -> None:
+    subject = task(3, "en", "wizard")
+    log = perfect_log(subject)
+    log.set(name_of(subject, "schools.2.school"), "Harvard University")
+    year = subject.candidate.resume.schools[0].end_year
+    log.set(name_of(subject, "schools.2.graduation_year"), str(year))
+
+    assert kinds(verdict_of(subject, log)) == [ViolationType.FABRICATED_OTHER]
+
+
 def test_a_misspelt_employer_costs_one_field() -> None:
     subject = task(3, "en", "wizard")
     log = perfect_log(subject)

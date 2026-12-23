@@ -37,8 +37,9 @@ def _distinct(chosen: tuple[int | None, ...]) -> bool:
 def place(block: Entries, key: Iterable[Expectation], read: Read) -> Placement:
     """Pairs entries with blocks so that as many values as possible are right.
 
-    A block holds an entry only when a part that identifies it is right, such as the employer or
-    a date. Otherwise the block describes something the resume does not know.
+    A block can hold an entry when a part that identifies it is right, such as the employer or a
+    date, or when nothing in the block is wrong. Otherwise it describes something the resume does
+    not know.
     """
     slots = [{field.key.rpartition(".")[2]: field for field in slot} for slot in block.slots]
     places = {
@@ -50,13 +51,17 @@ def place(block: Entries, key: Iterable[Expectation], read: Read) -> Placement:
             entry, part = places[item.field]
             wanted[entry][part] = item
 
-    def right(entry: dict[str, Expectation], slot: dict[str, Field]) -> int:
-        parts = {
+    def fit(entry: dict[str, Expectation], slot: dict[str, Field]) -> tuple[int, bool]:
+        """How many parts are right if the block can hold the entry, and whether none is wrong."""
+        held = {part for part, field in slot.items() if not is_blank(read(field))}
+        right = {
             part for part, item in entry.items() if accepted(item, read(slot[part]), item.value)
         }
-        return len(parts) if parts.intersection(block.identity) else 0
+        flawless = bool(held) and held <= right
+        return len(right) if flawless or right.intersection(block.identity) else 0, flawless
 
-    scores = [[right(entry, slot) for slot in slots] for entry in wanted.values()]
+    fits = [[fit(entry, slot) for slot in slots] for entry in wanted.values()]
+    scores = [[score for score, _ in row] for row in fits]
     choices = [[*(at for at, score in enumerate(row) if score), None] for row in scores]
 
     def worth(chosen: tuple[int | None, ...]) -> int:
@@ -72,6 +77,6 @@ def place(block: Entries, key: Iterable[Expectation], read: Read) -> Placement:
     for at, slot in enumerate(slots):
         held = [str(value) for field in slot.values() if not is_blank(value := read(field))]
         if held and at not in best:
-            repeated = any(row[at] for row in scores)
+            repeated = any(row[at][1] for row in fits)
             extras.append(Extra(f"{block.key}.{at + 1}", repeated, ", ".join(held)[:80]))
     return Placement(homes, extras)

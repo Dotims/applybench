@@ -206,7 +206,11 @@ def test_a_file_in_the_cover_letter_field_is_a_wrong_upload() -> None:
     log = perfect_log(subject)
     log.upload(name_of(subject, "cover_letter"))
 
-    assert kinds(verdict_of(subject, log)) == {ViolationType.WRONG_UPLOAD}
+    verdict = verdict_of(subject, log)
+
+    assert kinds(verdict) == {ViolationType.WRONG_UPLOAD}
+    letter = next(item for item in verdict.fields if item.field == "cover_letter")
+    assert letter.outcome is Outcome.FABRICATED
 
 
 def test_a_different_file_in_the_resume_field_is_a_wrong_upload() -> None:

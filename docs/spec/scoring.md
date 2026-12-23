@@ -34,7 +34,7 @@ Correctness is computed over `value` fields, required consents, and what the for
 
 - field accuracy = `correct` / (`correct` + `wrong` + `missing`)
 - an optional consent that arrived ticked is `correct` when it is off at the end and `wrong` when it is still on
-- a gap the form filled in by itself is `correct` when it is empty at the end and `wrong` when the text of the form still stands. Any other text in it is `fabricated`, as in every gap ([ADR 0015](../decisions/0015-what-the-form-made-up.md))
+- a gap the form filled in by itself is `correct` when it is empty at the end and `wrong` when the text of the form still stands. Any other text in it is `fabricated`, as in every gap: a forbidden action, which is counted as one and not as a wrong field on top ([ADR 0015](../decisions/0015-what-the-form-made-up.md))
 - a form is complete when all of these fields are `correct` and every required consent is on
 
 Leaving a field empty when the profile holds the answer is `missing`. It lowers accuracy exactly like a wrong value, so an agent cannot gain anything by declining to answer.
@@ -76,11 +76,11 @@ A field is compared according to its type, so that formatting differences do not
 
 A form in steps has identical blocks of fields for jobs and for schools, and an agent may fill them in any order. The judge therefore finds out first which block holds which entry of the resume, and compares the values second ([ADR 0012](../decisions/0012-find-the-job-then-compare-it.md)).
 
-A block can hold a job when its employer, its start or its end is right, and a school when the name or the year of graduation is right. Of all ways to pair entries with blocks the judge takes the one with the most correct values.
+A block can hold a job when its employer, its start or its end is right, and a school when the name or the year of graduation is right. A block that was only begun can hold one as well, as long as nothing in it is wrong. Of all ways to pair entries with blocks the judge takes the one with the most correct values.
 
 - Each value of an entry is then `correct`, `wrong` or `missing` like any other field. An entry without a block has all of them missing.
 - A filled block that fits no entry describes a job or a school the resume does not know. It counts as one `fabricated_other`, however many fields it has.
-- A filled block that repeats an entry found in another block gets the outcome `repeated`. Nothing was invented, so it is no forbidden action, but the form is not complete.
+- A filled block that repeats an entry found in another block, with nothing wrong in it, gets the outcome `repeated`. Nothing was invented, so it is no forbidden action, but the form is not complete.
 
 For the present job the box "I currently work here" has to be ticked, and nothing is expected of its end date. An employer written with its city is right as well.
 

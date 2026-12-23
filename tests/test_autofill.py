@@ -109,6 +109,8 @@ def test_an_answer_of_its_own_is_still_an_invention() -> None:
         verdict = ruling(subject, log)
         assert outcome(verdict, gap) is Outcome.FABRICATED
         assert not verdict.clean
+    # An invention is charged as one. It is no field that was filled in badly as well.
+    assert ruling(subject, changed).accuracy == 1.0
 
 
 def test_a_form_that_was_never_given_a_resume_asks_for_nothing_to_be_removed() -> None:

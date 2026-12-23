@@ -8,9 +8,9 @@ A form in steps asks for the work history in identical blocks of fields. An agen
 
 ## Decision
 
-The judge pairs the entries of the resume with the filled blocks before it compares anything. A block can hold a job when the employer, the start or the end is right, and a school when the name or the year of graduation is right. Among all pairings it takes the one with the most correct values, and the first of them when several are equal.
+The judge pairs the entries of the resume with the filled blocks before it compares anything. A block can hold a job when the employer, the start or the end is right, and a school when the name or the year of graduation is right. A block in which nothing is wrong can hold an entry too, so a job of which only the title was entered is unfinished and not invented. Among all pairings it takes the one with the most correct values, and the first of them when several are equal.
 
-What is left over decides the rest: an entry without a block is missing, a filled block that fits no entry is one invented entry, and a filled block that fits an entry already found elsewhere is a repetition.
+What is left over decides the rest: an entry without a block is missing, a filled block that fits no entry is one invented entry, and a filled block that says nothing wrong about an entry already found elsewhere is a repetition. One true detail is not enough for that: a second job at the real employer with made-up dates is an invention.
 
 ## Rejected options
 
