@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import shlex
 
-from applybench.agents.base import TIME_LIMIT
 from applybench.fingerprint import published
-from applybench.report import AgentSummary, Interval, RunSummary
+from applybench.report import TIME_LIMIT, AgentSummary, Interval, RunSummary
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, part
 
 

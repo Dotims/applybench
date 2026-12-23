@@ -8,10 +8,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
-from applybench.camera import AFTER, BEFORE, BOX, CHANGED
-
 FORM = "applybench.form."
 OUTPUT = "applybench.output"
+# The pictures of a step.
+BEFORE = "applybench.frame.before"
+AFTER = "applybench.frame.after"
+BOX = "applybench.frame.box"
+CHANGED = "applybench.frame"
 # The page looks at all its fields every 250 ms, so a change can be reported this much later.
 LATE = 500_000_000
 # What a page reports in one go arrives within this time.

@@ -28,8 +28,8 @@ class EventKind(StrEnum):
 
 
 def storable(text: str, limit: int) -> str:
-    """Cut to the limit and replace what cannot be written as UTF-8."""
-    return text[:limit].encode("utf-8", "replace").decode("utf-8")
+    """Cut to the limit, without what UTF-8 or a database cannot hold."""
+    return text[:limit].replace("\0", "\ufffd").encode("utf-8", "replace").decode("utf-8")
 
 
 class Event(BaseModel):

@@ -13,8 +13,6 @@ from pydantic import BaseModel, Field
 from applybench.camera import Camera
 from applybench.tasks.model import Brief, Task
 
-# Seconds an agent has for one form, unless whoever starts the runs says otherwise.
-TIME_LIMIT = 900.0
 # The header in which an answer says how long the model took. A replay says the same again.
 TOOK = "x-applybench-seconds"
 

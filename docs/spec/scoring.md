@@ -194,6 +194,8 @@ Some numbers in the summary are there to show how much the others can be trusted
 | `lost` | Runs of each agent that the machine had spoiled. They are in no other number |
 | `programs` | A digest of each program and of the files in its command |
 
+A verdict can be made again at any time from the events of a result and the task it belongs to. A test does that with every published run. The right file for an upload is known by `resume_sha256`, the hash of the resume the agent was given.
+
 ## The cost of a run that has not been made
 
 `applybench estimate <run dir>` takes the tokens that agents used in a run that exists, for example with a small model on this machine, and prices the public suite with any model in the price table. Every kind of form counts with its own average. Runs that ended with an error are left out, because they used less than a whole form takes.
@@ -205,6 +207,23 @@ Three things make the real bill differ:
 - A provider that keeps the start of a prompt in a cache charges less for it. The estimate counts every prompt in full.
 
 What a paid run can cost at most is set by `--max-usd` for the suite, over all its sittings, and by `--max-usd-per-run` for one form. The gateway enforces both before each call.
+
+## Runs in a database
+
+`applybench service submit RUN_DIR --to ADDRESS` sends a finished run to a results service, and `applybench service fetch ADDRESS --out DIR` brings runs back as directories like the ones above. The service judges every form again and ranks from its own verdicts ([ADR 0027](../decisions/0027-the-service-judges-again.md)).
+
+| Request | Answer |
+| --- | --- |
+| `POST /runs` | Announces a run by its plan. The same run sent again finds its place |
+| `POST /runs/{id}/forms` | Takes the result of one form and tells the verdict of the service, and whether the sender had the same |
+| `POST /runs/{id}/close` | Lets a run into the rankings when all of its forms are there |
+| `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/forms` | Runs, the plan and the numbers of one, and its forms |
+| `GET /forms/{number}` | One result with every event. A hidden form is shown to senders only |
+| `GET /boards` | The rankings in the shape the site is built from |
+| `GET /mistakes` | The questions that went wrong most often, for a suite and for one agent |
+| `GET /health/live`, `GET /health/ready`, `GET /metrics` | Whether it runs, whether its database is ready, and numbers for Prometheus |
+
+Traces and pictures stay where a run was made.
 
 ## The data of the site
 

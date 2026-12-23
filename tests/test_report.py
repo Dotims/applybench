@@ -10,13 +10,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 from typer.testing import CliRunner
 
-from applybench.agents.base import TIME_LIMIT
 from applybench.cli import app
 from applybench.fingerprint import published
 from applybench.gateway.prices import Usage
 from applybench.judge.verdict import Verdict, Violation, ViolationType
 from applybench.markdown import render
 from applybench.report import (
+    TIME_LIMIT,
     Environment,
     EpisodeResult,
     Interval,

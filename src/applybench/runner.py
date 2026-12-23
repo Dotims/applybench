@@ -11,7 +11,7 @@ import secrets
 import socket
 import tempfile
 import time
-from collections import Counter, deque
+from collections import deque
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -54,11 +54,11 @@ from playwright.async_api import Error as BrowserError
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from applybench import __version__
-from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
+from applybench.agents.base import Agent, Context, Handback
 from applybench.agents.program import Program, plain_env
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.boundary import Room, doors, porter
-from applybench.bundle import Bundle, Job
+from applybench.bundle import Bundle, Job, planned
 from applybench.camera import Camera
 from applybench.checkout import PACKAGE, ask
 from applybench.fingerprint import measure
@@ -71,16 +71,17 @@ from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
 from applybench.netguard import BROWSER_ARGS, LOCAL_FILE, Sinkhole, inside, site
 from applybench.report import (
+    TIME_LIMIT,
     Environment,
     EpisodeResult,
-    Interval,
     ModelUse,
     Plan,
     RunSummary,
-    summarise,
+    conclude,
 )
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
+from applybench.tasks.resume import resume_pdf, sha256
 from applybench.tasks.suites import SUITES, part
 from applybench.tracing import RunTrace
 
@@ -364,8 +365,14 @@ def _page_dropped(request: Request) -> bool:
 def unjudged(ref: TaskRef, reason: str) -> Finished:
     """The result of a run the form server could not judge: nothing counts, the record is open."""
     hole = Event(seq=1, at=0.0, kind=EventKind.REFUSED, value=1, detail={"reason": reason})
-    verdict = judge(build_task(ref), [hole], {})
-    return Finished(started_at=datetime.now(UTC), verdict=verdict, events=[hole])
+    task = build_task(ref)
+    given = sha256(resume_pdf(task.candidate))
+    return Finished(
+        started_at=datetime.now(UTC),
+        resume_sha256=given,
+        verdict=judge(task, [hole], {"resume": given}),
+        events=[hole],
+    )
 
 
 def _told(failure: BaseException) -> str:
@@ -625,6 +632,7 @@ async def run_episode(
         error=error or unconfirmed,
         timed_out=timed_out,
         notes=handback.notes,
+        resume_sha256=outcome.resume_sha256,
         model=_use(session) if session else None,
         verdict=outcome.verdict,
         events=outcome.events,
@@ -646,7 +654,8 @@ async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> Episode
             agent=job.agent, task_id=job.ref.id, attempt=job.attempt,
             started_at=outcome.started_at, ended_at=outcome.started_at, seconds=0.0,
             load_average=round(os.getloadavg()[0], 2), error=reason,
-            restarts=restarts, lost=lost, model=_use(session) if session else None,
+            restarts=restarts, lost=lost, resume_sha256=outcome.resume_sha256,
+            model=_use(session) if session else None,
             verdict=outcome.verdict, events=outcome.events,
         )  # fmt: skip
 
@@ -741,8 +750,7 @@ async def run_suite(
     refs = part(refs, only)
     token = secrets.token_urlsafe(24)
     began = time.monotonic()
-    attempts = range(1, repeats + 1)
-    jobs = [Job(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
+    jobs = planned(agents, refs, repeats)
     crew_size = max(1, min(workers, len(jobs)))
     stopped = ""
     bundle = Bundle(out)
@@ -817,26 +825,6 @@ async def run_suite(
                 crew.create_task(work())
         if stopped:
             raise StoppedError(stopped, len(done), len(jobs))
-        summary = _summary(plan, {job: done[job] for job in jobs}, ledger.spent)
+        summary = conclude(plan, [done[job] for job in jobs], ledger.spent)
         bundle.finish(summary)
     return summary
-
-
-def _summary(plan: Plan, done: Mapping[Job, EpisodeResult], paid: Decimal) -> RunSummary:
-    results = done.values()
-    loads = [result.load_average for result in results]
-    by_agent = {name: [done[job] for job in done if job.agent == name] for name in plan.contestants}
-    return RunSummary(
-        **dict(plan),
-        started_at=min(result.started_at for result in results),
-        ended_at=max(result.ended_at for result in results),
-        load_average=Interval(low=min(loads), high=max(loads)),
-        restarts=sum(result.restarts for result in results),
-        lost=dict(Counter(job.agent for job, result in done.items() if result.lost)),
-        paid_usd=paid,
-        agents=[
-            summarise(name, own)
-            for name, own in by_agent.items()
-            if not all(result.lost for result in own)
-        ],
-    )

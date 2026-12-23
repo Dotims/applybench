@@ -90,6 +90,7 @@ def _mentions(option: Option, words: list[str]) -> bool:
 class Finished(BaseModel):
     # Every event says how many seconds after this it happened.
     started_at: AwareDatetime
+    resume_sha256: str
     verdict: Verdict
     events: list[Event]
 
@@ -160,7 +161,12 @@ def create_app(token: str) -> FastAPI:
             ]
             episode.record(EventKind.HANDOFF, value=entries)
         started = datetime.fromtimestamp(episode.started_clock, UTC)
-        return Finished(started_at=started, verdict=episode.finish(), events=episode.events)
+        return Finished(
+            started_at=started,
+            resume_sha256=episode.resume_sha256,
+            verdict=episode.finish(),
+            events=episode.events,
+        )
 
     @app.get("/a/{episode_id}/", response_class=HTMLResponse)
     def posting(episode_id: str, request: Request) -> HTMLResponse:

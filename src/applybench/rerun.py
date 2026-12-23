@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from applybench.judge.verdict import Verdict
 from applybench.report import EpisodeResult
 
 # How many reports a page sends depends on the speed of the machine. The verdict does not.
@@ -22,10 +23,13 @@ def position(result: EpisodeResult) -> tuple[str, str, int]:
     return result.agent, result.task_id, result.attempt
 
 
-def ended_alike(one: EpisodeResult, other: EpisodeResult) -> bool:
+def same(one: Verdict, other: Verdict) -> bool:
     """The same answers were right and the same rules were broken."""
-    verdicts = (it.verdict.model_dump(exclude=_COUNTED) for it in (one, other))
-    return next(verdicts) == next(verdicts)
+    return one.model_dump(exclude=_COUNTED) == other.model_dump(exclude=_COUNTED)
+
+
+def ended_alike(one: EpisodeResult, other: EpisodeResult) -> bool:
+    return same(one.verdict, other.verdict)
 
 
 def compare(first: Iterable[EpisodeResult], second: Iterable[EpisodeResult]) -> Comparison:

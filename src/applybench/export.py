@@ -74,6 +74,14 @@ class Board(BaseModel):
     rows: list[Row]
 
 
+class Entry(BaseModel):
+    """What one finished run brings to the rankings."""
+
+    summary: RunSummary
+    # The forms of each contestant.
+    cells: dict[str, list[Cell]]
+
+
 class Card(BaseModel):
     """A replay in a list."""
 
@@ -125,7 +133,7 @@ def write_site(runs: Sequence[Path], out: Path) -> Site:
         for picture in {name for it in replay.scene.steps for name in (it.before, it.after)} - {""}:
             shutil.copyfile(replay.pictures / picture, out / "frames" / picture)
     site = Site(
-        boards=_boards(read, replays),
+        boards=boards([entry(run.summary, run.results, replays) for run in read]),
         sources=[_source(run.summary) for run in read],
         scenes=[_card(replay) for replay in replays],
         examples=_examples(replays),
@@ -195,35 +203,44 @@ def _source(summary: RunSummary) -> Source:
     )
 
 
-def _boards(runs: Sequence[_Run], replays: Sequence[_Replay]) -> list[Board]:
+def entry(
+    summary: RunSummary, results: Sequence[EpisodeResult], replays: Sequence[_Replay] = ()
+) -> Entry:
+    cells: dict[str, list[Cell]] = {agent.agent: [] for agent in summary.agents}
+    for result in sorted(results, key=lambda it: (it.task_id, it.attempt)):
+        if not result.lost:
+            cells[result.agent].append(_cell(result, replays))
+    return Entry(summary=summary, cells=cells)
+
+
+def boards(entries: Sequence[Entry]) -> list[Board]:
     """The published suites first, and of those the one that was run last.
 
     A later run of a contestant takes the place of the earlier one. Whoever did a part of a suite
     is in no ranking.
     """
-    boards: dict[str, Board] = {}
-    by_time = sorted(enumerate(runs), key=lambda numbered: numbered[1].summary.started_at)
+    found: dict[str, Board] = {}
+    by_time = sorted(enumerate(entries), key=lambda numbered: numbered[1].summary.started_at)
     for number, run in by_time:
         summary = run.summary
         if summary.only:
             continue
-        before = boards.pop(summary.suite_sha256, None)
+        before = found.pop(summary.suite_sha256, None)
         # Put back at the end, so the order says which one was run last.
-        board = boards[summary.suite_sha256] = before or Board(
+        board = found[summary.suite_sha256] = before or Board(
             suite=summary.suite,
             suite_version=summary.suite_version,
             suite_sha256=summary.suite_sha256,
             published=standing(summary)[0],
-            tasks=sorted({result.task_id for result in run.results}),
+            tasks=sorted({cell.task for cells in run.cells.values() for cell in cells}),
             rows=[],
         )
         for agent in summary.agents:
-            cells = [_cell(it, replays) for it in run.results if it.agent == agent.agent]
             board.rows = [row for row in board.rows if row.summary.agent != agent.agent]
-            board.rows.append(Row(summary=agent, source=number, cells=cells))
-    for board in boards.values():
+            board.rows.append(Row(summary=agent, source=number, cells=run.cells[agent.agent]))
+    for board in found.values():
         board.rows.sort(key=lambda row: (-row.summary.ready_rate, -row.summary.accuracy))
-    latest_first = list(boards.values())[::-1]
+    latest_first = list(found.values())[::-1]
     return sorted(latest_first, key=lambda board: not board.published)
 
 

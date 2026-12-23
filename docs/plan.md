@@ -13,7 +13,7 @@
 | Results of small open models on a laptop | In progress |
 | Article on why agents fail on application forms | Written, the part about models follows their results |
 | GitHub Actions for the checks, the site and the published results | Done |
-| Results service: FastAPI and PostgreSQL, judges every run again from its raw events | Next |
+| Results service: FastAPI and PostgreSQL, judges every run again from its raw events | Done |
 | Tools of model vendors for computer use, tried against a fake provider | Later |
 | Container images, infrastructure as code, monitoring | Later |
 | Results of paid models | Open, depends on a budget |

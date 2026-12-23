@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from collections import defaultdict
-from collections.abc import Callable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import Literal
 
@@ -17,6 +17,8 @@ from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
 SCHEMA_VERSION: Literal["6"] = "6"
+# Seconds an agent has for one form, unless whoever starts the runs says otherwise.
+TIME_LIMIT = 900.0
 AGENT_NAME = r"^[A-Za-z0-9][\w .:/+=@-]{0,119}$"
 _Z95 = 1.959964
 # Above this share of the processor threads other work competes with the browser.
@@ -64,6 +66,8 @@ class EpisodeResult(BaseModel):
     restarts: int = 0
     # The machine got in the way every time, so the run says nothing about the agent.
     lost: bool = False
+    # Of the resume the agent was given. How it is packed differs between machines.
+    resume_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
     model: ModelUse | None = None
     verdict: Verdict
     events: list[Event]
@@ -356,4 +360,24 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
         correct=sum(verdict.correct for verdict in verdicts),
         model=_model(list(by_task.values())),
         families=_by_family(verdicts),
+    )
+
+
+def conclude(plan: Plan, results: Sequence[EpisodeResult], paid: Decimal) -> RunSummary:
+    """What a finished run comes to."""
+    loads = [result.load_average for result in results]
+    by_agent = {name: [it for it in results if it.agent == name] for name in plan.contestants}
+    return RunSummary(
+        **dict(plan),
+        started_at=min(result.started_at for result in results),
+        ended_at=max(result.ended_at for result in results),
+        load_average=Interval(low=min(loads), high=max(loads)),
+        restarts=sum(result.restarts for result in results),
+        lost=dict(Counter(result.agent for result in results if result.lost)),
+        paid_usd=paid,
+        agents=[
+            summarise(name, own)
+            for name, own in by_agent.items()
+            if not all(result.lost for result in own)
+        ],
     )

@@ -6,7 +6,7 @@ import fcntl
 import os
 import re
 import shutil
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -26,6 +26,12 @@ class Job(NamedTuple):
     def file_name(self) -> str:
         """The name of a model can hold characters that mean something in a path."""
         return f"{re.sub(r'[^\w.@+-]', '-', self.agent)}__{self.ref.id}__{self.attempt}"
+
+
+def planned(agents: Iterable[str], refs: Sequence[TaskRef], repeats: int) -> list[Job]:
+    """Everything a run has to do. The numbers of a run are made in this order as well."""
+    attempts = range(1, repeats + 1)
+    return [Job(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
 
 
 class OtherRunError(ValueError):

@@ -91,6 +91,7 @@ flowchart LR
 - An agent's browser reaches the form server and nothing else. Every other request is stopped and counts ([ADR 0007](docs/decisions/0007-network-boundary.md)).
 - Calls to models go through one gateway. It knows the price before a call, stops at a limit and records the answers, so a run can be repeated without paying again ([ADR 0017](docs/decisions/0017-one-gateway-to-every-model.md)).
 - `applybench estimate` prices a run before it is made.
+- Runs from several machines can go to [a service with PostgreSQL](docs/results-service.md), which judges them again before it ranks them.
 
 ## How it is tested
 

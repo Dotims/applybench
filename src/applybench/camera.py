@@ -23,10 +23,8 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as BrowserError
 
-BEFORE = "applybench.frame.before"
-AFTER = "applybench.frame.after"
-BOX = "applybench.frame.box"
-CHANGED = "applybench.frame"
+from applybench.replay import AFTER, BEFORE, BOX, CHANGED
+
 QUALITY = 75
 # Seconds after which a run goes on without the picture.
 PATIENCE = 3.0
