@@ -52,7 +52,7 @@ For each task the generator withholds some of the optional facts. The form still
 Data hygiene:
 
 - Email addresses use the reserved domains `example.com`, `example.org` and `example.net` (RFC 2606).
-- Phone numbers come from ranges that national regulators reserve for fiction, so no generated number can reach a real person.
+- British phone numbers come from 07700 900000 to 900999 and American ones from 555-0100 to 555-0199. Ofcom and the North American numbering plan administrator keep these ranges for fiction ([overview](https://en.wikipedia.org/wiki/Fictitious_telephone_number)), so no generated number can reach a real person.
 - Companies, job postings and street addresses are invented. City and country names are real.
 
 ## Form families
