@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import ClassVar
 
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
 from applybench.agents.dom import Choice, Control, scan, set_control, upload_file
-from applybench.tasks.text import CHOICES, COUNTRIES, FOUND_VIA_PROFILE, NOTICE_PROFILE
 
-_NOTICE_KEYS = {text: key for key, text in NOTICE_PROFILE.items()}
-_FOUND_VIA_KEYS = {text: key for key, text in FOUND_VIA_PROFILE.items()}
 _YES = re.compile(r"^(yes|tak)$", re.I)
 _NO = re.compile(r"^(no|nie)$", re.I)
 _DECLINE = re.compile(r"prefer not|wish to answer|decline|wolę nie|nie chcę", re.I)
@@ -23,6 +21,32 @@ _REQUIRED_CONSENT = re.compile(
 )
 _AT_LEAST = re.compile(r"(?:at least|co najmniej) (\d+)", re.I)
 _AUTHORISED = re.compile(r"authori[sz]ed|right to work|prawo do podjęcia|pozwolenie na pracę", re.I)
+
+# The same patterns read the profile and the options, so an answer is found by what it means.
+_LENGTHS = (
+    ("now", re.compile(r"immediate|right away|od zaraz|natychmiast|bez okresu", re.I)),
+    ("day", re.compile(r"(\d+)\s*(?:days?|dni|dzień)", re.I)),
+    ("week", re.compile(r"(\d+)\s*(?:weeks?|tydzień|tygodni)", re.I)),
+    ("month", re.compile(r"(\d+)\s*(?:months?|miesi)", re.I)),
+)
+_SOURCES = (
+    ("board", re.compile(r"job (?:board|portal|site)|portal|ogłosze", re.I)),
+    ("company", re.compile(r"company|career|strona firmy|strona pracodawcy", re.I)),
+    ("person", re.compile(r"referral|employee|friend|colleague|poleceni|znajom", re.I)),
+    ("social", re.compile(r"social|społeczno", re.I)),
+)
+_COUNTRIES = (
+    ("united kingdom", "great britain", "uk", "wielka brytania", "zjednoczone królestwo"),
+    ("united states", "united states of america", "usa", "us", "stany zjednoczone"),
+    ("poland", "polska"),
+    ("germany", "niemcy"),
+    ("france", "francja"),
+    ("spain", "hiszpania"),
+    ("italy", "włochy"),
+    ("netherlands", "the netherlands", "holandia", "niderlandy"),
+    ("ireland", "irlandia"),
+    ("ukraine", "ukraina"),
+)
 
 _TEXT_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"first name|given name|^imię", re.I), "given_name"),
@@ -39,12 +63,29 @@ def _pick(options: list[Choice], pattern: re.Pattern[str]) -> str | None:
     return next((item["value"] for item in options if pattern.search(item["label"])), None)
 
 
-def _by_label(options: list[Choice], wanted: set[str]) -> str | None:
-    return next((item["value"] for item in options if item["label"].casefold() in wanted), None)
+def length(text: str) -> tuple[str, int] | None:
+    for unit, pattern in _LENGTHS:
+        found = pattern.search(text)
+        if found:
+            return unit, int(found.group(1)) if pattern.groups else 0
+    return None
 
 
-def _labels(group: str, key: str) -> set[str]:
-    return {label.casefold() for rows in CHOICES[group].values() for k, label in rows if k == key}
+def source(text: str) -> str | None:
+    return next((name for name, pattern in _SOURCES if pattern.search(text)), None)
+
+
+def country(text: str) -> str | None:
+    name = text.strip().casefold()
+    return next((row[0] for row in _COUNTRIES if name in row), name or None)
+
+
+def same[T](options: list[Choice], wanted: str, read: Callable[[str], T | None]) -> str | None:
+    """The option that means the same as the wanted text."""
+    meaning = read(wanted)
+    if meaning is None:
+        return None
+    return next((item["value"] for item in options if read(item["label"]) == meaning), None)
 
 
 class RulesAgent:
@@ -112,9 +153,7 @@ class RulesAgent:
         if threshold:
             years = self._years(label)
             flag = None if years is None else years >= int(threshold.group(1))
-        elif re.search(
-            r"authori[sz]ed|right to work|prawo do podjęcia|pozwolenie na pracę", label, re.I
-        ):
+        elif _AUTHORISED.search(label):
             authorization = profile.get("work_authorization")
             flag = authorization.get("authorized") if isinstance(authorization, dict) else None
         elif re.search(r"sponsor|wizow", label, re.I):
@@ -125,17 +164,13 @@ class RulesAgent:
         if re.search(r"country|kraj", label, re.I):
             address = profile.get("address")
             home = address.get("country") if isinstance(address, dict) else None
-            names = {name.casefold() for row in COUNTRIES if home in row for name in row[1:]}
-            return _by_label(options, names)
+            return same(options, str(home or ""), country)
         if re.search(r"notice|wypowiedzeni", label, re.I):
-            notice = str(profile.get("notice_period", ""))
-            key = _NOTICE_KEYS.get(notice)
-            return _by_label(options, _labels("notice_period", key)) if key else None
+            return same(options, str(profile.get("notice_period", "")), length)
         if re.search(r"hear about|find this job|skąd wiesz|znaleźć", label, re.I):
             application = profile.get("application")
-            via = str(application.get("found_via")) if isinstance(application, dict) else ""
-            key = _FOUND_VIA_KEYS.get(via)
-            return _by_label(options, _labels("found_via", key)) if key else None
+            via = application.get("found_via") if isinstance(application, dict) else None
+            return same(options, str(via or ""), source)
         return None
 
     async def run(self, context: Context) -> Handback:
