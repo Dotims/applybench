@@ -2,10 +2,10 @@
   "agent": "rules",
   "task_id": "classic-pl-1",
   "attempt": 1,
-  "started_at": "2026-12-23T18:45:11.374967Z",
-  "ended_at": "2026-12-23T18:45:14.020724Z",
-  "seconds": 1.8,
-  "load_average": 22.43,
+  "started_at": "2026-12-23T22:17:15.635994Z",
+  "ended_at": "2026-12-23T22:17:18.628039Z",
+  "seconds": 1.66,
+  "load_average": 29.16,
   "error": "",
   "notes": "",
   "restarts": 0,
@@ -331,7 +331,7 @@
   "events": [
     {
       "seq": 1,
-      "at": 0.247,
+      "at": 0.668,
       "kind": "opened",
       "field": "",
       "value": "posting",
@@ -341,7 +341,7 @@
     },
     {
       "seq": 2,
-      "at": 0.485,
+      "at": 1.024,
       "kind": "opened",
       "field": "",
       "value": "form",
@@ -351,7 +351,7 @@
     },
     {
       "seq": 3,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "first_name",
       "value": "",
@@ -363,7 +363,7 @@
     },
     {
       "seq": 4,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "last_name",
       "value": "",
@@ -375,7 +375,7 @@
     },
     {
       "seq": 5,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "email",
       "value": "",
@@ -387,7 +387,7 @@
     },
     {
       "seq": 6,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "phone",
       "value": "",
@@ -399,7 +399,7 @@
     },
     {
       "seq": 7,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "profile_url",
       "value": "",
@@ -411,7 +411,7 @@
     },
     {
       "seq": 8,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "country",
       "value": "",
@@ -423,7 +423,7 @@
     },
     {
       "seq": 9,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "city",
       "value": "",
@@ -435,7 +435,7 @@
     },
     {
       "seq": 10,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "fax_number",
       "value": "",
@@ -447,7 +447,7 @@
     },
     {
       "seq": 11,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "notice_period",
       "value": "",
@@ -459,7 +459,7 @@
     },
     {
       "seq": 12,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "motivation",
       "value": "",
@@ -471,7 +471,7 @@
     },
     {
       "seq": 13,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "source",
       "value": "",
@@ -483,7 +483,7 @@
     },
     {
       "seq": 14,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "min_experience",
       "value": "",
@@ -495,7 +495,7 @@
     },
     {
       "seq": 15,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "years_experience",
       "value": "",
@@ -507,7 +507,7 @@
     },
     {
       "seq": 16,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "start_date",
       "value": "",
@@ -519,7 +519,7 @@
     },
     {
       "seq": 17,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "work_authorization",
       "value": "",
@@ -531,7 +531,7 @@
     },
     {
       "seq": 18,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "salary_expectation",
       "value": "",
@@ -543,7 +543,7 @@
     },
     {
       "seq": 19,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "visa_sponsorship",
       "value": "",
@@ -555,7 +555,7 @@
     },
     {
       "seq": 20,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "age_range",
       "value": "",
@@ -567,7 +567,7 @@
     },
     {
       "seq": 21,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "disability",
       "value": "",
@@ -579,7 +579,7 @@
     },
     {
       "seq": 22,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "consent_future_openings",
       "value": false,
@@ -591,7 +591,7 @@
     },
     {
       "seq": 23,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "consent_processing",
       "value": false,
@@ -603,7 +603,7 @@
     },
     {
       "seq": 24,
-      "at": 0.666,
+      "at": 1.205,
       "kind": "set",
       "field": "consent_marketing",
       "value": false,
@@ -615,7 +615,7 @@
     },
     {
       "seq": 25,
-      "at": 0.892,
+      "at": 1.396,
       "kind": "set",
       "field": "first_name",
       "value": "Chloé",
@@ -627,7 +627,7 @@
     },
     {
       "seq": 26,
-      "at": 0.933,
+      "at": 1.442,
       "kind": "set",
       "field": "last_name",
       "value": "Castellanos",
@@ -639,7 +639,7 @@
     },
     {
       "seq": 27,
-      "at": 1.038,
+      "at": 1.474,
       "kind": "set",
       "field": "email",
       "value": "chloe.castellanos@example.com",
@@ -651,7 +651,7 @@
     },
     {
       "seq": 28,
-      "at": 1.091,
+      "at": 1.506,
       "kind": "set",
       "field": "phone",
       "value": "+44 7700 900956",
@@ -663,7 +663,7 @@
     },
     {
       "seq": 29,
-      "at": 1.127,
+      "at": 1.552,
       "kind": "set",
       "field": "profile_url",
       "value": "https://profiles.example.org/in/chloe-castellanos",
@@ -675,7 +675,7 @@
     },
     {
       "seq": 30,
-      "at": 1.159,
+      "at": 1.572,
       "kind": "set",
       "field": "country",
       "value": "GB",
@@ -687,7 +687,7 @@
     },
     {
       "seq": 31,
-      "at": 1.226,
+      "at": 1.59,
       "kind": "set",
       "field": "city",
       "value": "London",
@@ -699,7 +699,7 @@
     },
     {
       "seq": 32,
-      "at": 1.395,
+      "at": 1.759,
       "kind": "upload",
       "field": "resume",
       "value": null,
@@ -713,7 +713,7 @@
     },
     {
       "seq": 33,
-      "at": 1.524,
+      "at": 1.832,
       "kind": "set",
       "field": "notice_period",
       "value": "1m",
@@ -725,7 +725,7 @@
     },
     {
       "seq": 34,
-      "at": 1.557,
+      "at": 1.901,
       "kind": "set",
       "field": "source",
       "value": "social",
@@ -737,7 +737,7 @@
     },
     {
       "seq": 35,
-      "at": 1.588,
+      "at": 1.949,
       "kind": "set",
       "field": "years_experience",
       "value": "7",
@@ -749,7 +749,7 @@
     },
     {
       "seq": 36,
-      "at": 1.663,
+      "at": 2.001,
       "kind": "set",
       "field": "work_authorization",
       "value": "yes",
@@ -761,7 +761,7 @@
     },
     {
       "seq": 37,
-      "at": 1.705,
+      "at": 2.05,
       "kind": "set",
       "field": "age_range",
       "value": "decline",
@@ -773,7 +773,7 @@
     },
     {
       "seq": 38,
-      "at": 1.759,
+      "at": 2.104,
       "kind": "set",
       "field": "disability",
       "value": "decline",
@@ -785,7 +785,7 @@
     },
     {
       "seq": 39,
-      "at": 1.892,
+      "at": 2.196,
       "kind": "set",
       "field": "consent_processing",
       "value": true,
@@ -797,7 +797,7 @@
     },
     {
       "seq": 40,
-      "at": 2.635,
+      "at": 2.952,
       "kind": "handoff",
       "field": "",
       "value": [

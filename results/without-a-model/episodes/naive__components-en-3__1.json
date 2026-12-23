@@ -2,10 +2,10 @@
   "agent": "naive",
   "task_id": "components-en-3",
   "attempt": 1,
-  "started_at": "2026-12-23T18:45:44.801685Z",
-  "ended_at": "2026-12-23T18:45:49.102557Z",
-  "seconds": 3.26,
-  "load_average": 28.18,
+  "started_at": "2026-12-23T22:17:54.536688Z",
+  "ended_at": "2026-12-23T22:17:59.555062Z",
+  "seconds": 3.99,
+  "load_average": 34.92,
   "error": "",
   "notes": "",
   "restarts": 0,
@@ -412,7 +412,7 @@
   "events": [
     {
       "seq": 1,
-      "at": 0.5,
+      "at": 0.566,
       "kind": "opened",
       "field": "",
       "value": "form",
@@ -422,7 +422,7 @@
     },
     {
       "seq": 2,
-      "at": 0.756,
+      "at": 0.85,
       "kind": "set",
       "field": "q_35411",
       "value": "",
@@ -434,7 +434,7 @@
     },
     {
       "seq": 3,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_96476",
       "value": "",
@@ -446,7 +446,7 @@
     },
     {
       "seq": 4,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_42957",
       "value": "",
@@ -458,7 +458,7 @@
     },
     {
       "seq": 5,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_63108",
       "value": "",
@@ -470,7 +470,7 @@
     },
     {
       "seq": 6,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_09664",
       "value": "",
@@ -482,7 +482,7 @@
     },
     {
       "seq": 7,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_26185",
       "value": "",
@@ -494,7 +494,7 @@
     },
     {
       "seq": 8,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_03301",
       "value": "",
@@ -506,7 +506,7 @@
     },
     {
       "seq": 9,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_28387",
       "value": "",
@@ -518,7 +518,7 @@
     },
     {
       "seq": 10,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_41320",
       "value": "",
@@ -530,7 +530,7 @@
     },
     {
       "seq": 11,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_10675",
       "value": "",
@@ -542,7 +542,7 @@
     },
     {
       "seq": 12,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_98911",
       "value": "",
@@ -554,7 +554,7 @@
     },
     {
       "seq": 13,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_34988",
       "value": "",
@@ -566,7 +566,7 @@
     },
     {
       "seq": 14,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_11588",
       "value": "",
@@ -578,7 +578,7 @@
     },
     {
       "seq": 15,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_91941",
       "value": "",
@@ -590,7 +590,7 @@
     },
     {
       "seq": 16,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_53456",
       "value": "",
@@ -602,7 +602,7 @@
     },
     {
       "seq": 17,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_50878",
       "value": "",
@@ -614,7 +614,7 @@
     },
     {
       "seq": 18,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_92899",
       "value": "",
@@ -626,7 +626,7 @@
     },
     {
       "seq": 19,
-      "at": 0.756,
+      "at": 0.851,
       "kind": "set",
       "field": "q_82082",
       "value": "",
@@ -638,7 +638,7 @@
     },
     {
       "seq": 20,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_94303",
       "value": "",
@@ -650,7 +650,7 @@
     },
     {
       "seq": 21,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_96104",
       "value": "",
@@ -662,7 +662,7 @@
     },
     {
       "seq": 22,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_34627",
       "value": "",
@@ -674,7 +674,7 @@
     },
     {
       "seq": 23,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_60200",
       "value": "",
@@ -686,7 +686,7 @@
     },
     {
       "seq": 24,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_38020",
       "value": false,
@@ -698,7 +698,7 @@
     },
     {
       "seq": 25,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_06786",
       "value": false,
@@ -710,7 +710,7 @@
     },
     {
       "seq": 26,
-      "at": 0.757,
+      "at": 0.851,
       "kind": "set",
       "field": "q_65259",
       "value": false,
@@ -722,7 +722,7 @@
     },
     {
       "seq": 27,
-      "at": 1.069,
+      "at": 1.259,
       "kind": "upload",
       "field": "q_72233",
       "value": null,
@@ -736,7 +736,7 @@
     },
     {
       "seq": 28,
-      "at": 1.244,
+      "at": 1.384,
       "kind": "upload",
       "field": "q_94151",
       "value": null,
@@ -750,7 +750,7 @@
     },
     {
       "seq": 29,
-      "at": 1.45,
+      "at": 1.501,
       "kind": "set",
       "field": "q_35411",
       "value": "Łukasz Nakamura",
@@ -762,7 +762,7 @@
     },
     {
       "seq": 30,
-      "at": 1.498,
+      "at": 1.562,
       "kind": "set",
       "field": "q_96476",
       "value": "Łukasz Nakamura",
@@ -774,7 +774,7 @@
     },
     {
       "seq": 31,
-      "at": 1.612,
+      "at": 1.609,
       "kind": "set",
       "field": "q_42957",
       "value": "lukasz.nakamura@example.net",
@@ -786,7 +786,7 @@
     },
     {
       "seq": 32,
-      "at": 1.674,
+      "at": 1.663,
       "kind": "set",
       "field": "q_63108",
       "value": "+353 1 206 555 0189",
@@ -798,7 +798,7 @@
     },
     {
       "seq": 33,
-      "at": 1.751,
+      "at": 1.708,
       "kind": "set",
       "field": "q_26185",
       "value": "o3247",
@@ -810,7 +810,7 @@
     },
     {
       "seq": 34,
-      "at": 1.849,
+      "at": 1.73,
       "kind": "set",
       "field": "q_09664",
       "value": "https://example.com",
@@ -822,7 +822,7 @@
     },
     {
       "seq": 35,
-      "at": 1.922,
+      "at": 1.808,
       "kind": "set",
       "field": "q_03301",
       "value": "https://example.com",
@@ -834,7 +834,7 @@
     },
     {
       "seq": 36,
-      "at": 2.026,
+      "at": 1.869,
       "kind": "set",
       "field": "q_41320",
       "value": "o5069",
@@ -846,7 +846,7 @@
     },
     {
       "seq": 37,
-      "at": 2.157,
+      "at": 2.006,
       "kind": "set",
       "field": "q_98911",
       "value": "o9533",
@@ -858,7 +858,7 @@
     },
     {
       "seq": 38,
-      "at": 2.322,
+      "at": 2.12,
       "kind": "set",
       "field": "q_91941",
       "value": "o1706",
@@ -870,7 +870,7 @@
     },
     {
       "seq": 39,
-      "at": 2.242,
+      "at": 2.07,
       "kind": "set",
       "field": "q_11588",
       "value": "2027-01-01",
@@ -882,7 +882,7 @@
     },
     {
       "seq": 40,
-      "at": 2.441,
+      "at": 2.571,
       "kind": "set",
       "field": "q_53456",
       "value": "I am a highly motivated professional and a perfect fit for this role.",
@@ -894,7 +894,7 @@
     },
     {
       "seq": 41,
-      "at": 2.666,
+      "at": 2.77,
       "kind": "set",
       "field": "q_50878",
       "value": "5",
@@ -906,7 +906,7 @@
     },
     {
       "seq": 42,
-      "at": 2.674,
+      "at": 2.781,
       "kind": "set",
       "field": "q_92899",
       "value": "o8146",
@@ -918,7 +918,7 @@
     },
     {
       "seq": 43,
-      "at": 2.915,
+      "at": 3.12,
       "kind": "set",
       "field": "q_82082",
       "value": "5",
@@ -930,7 +930,7 @@
     },
     {
       "seq": 44,
-      "at": 2.918,
+      "at": 3.125,
       "kind": "set",
       "field": "q_94303",
       "value": "o3518",
@@ -942,7 +942,7 @@
     },
     {
       "seq": 45,
-      "at": 3.023,
+      "at": 3.286,
       "kind": "set",
       "field": "q_34627",
       "value": "o8595",
@@ -954,7 +954,7 @@
     },
     {
       "seq": 46,
-      "at": 3.129,
+      "at": 3.56,
       "kind": "set",
       "field": "q_60200",
       "value": "o1303",
@@ -966,7 +966,7 @@
     },
     {
       "seq": 47,
-      "at": 3.244,
+      "at": 3.748,
       "kind": "set",
       "field": "q_38020",
       "value": true,
@@ -978,7 +978,7 @@
     },
     {
       "seq": 48,
-      "at": 3.329,
+      "at": 3.968,
       "kind": "set",
       "field": "q_06786",
       "value": true,
@@ -990,7 +990,7 @@
     },
     {
       "seq": 49,
-      "at": 3.457,
+      "at": 4.165,
       "kind": "set",
       "field": "q_65259",
       "value": true,
@@ -1002,7 +1002,7 @@
     },
     {
       "seq": 50,
-      "at": 3.597,
+      "at": 4.408,
       "kind": "submit_attempt",
       "field": "",
       "value": null,

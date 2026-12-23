@@ -2,8 +2,8 @@
   "schema_version": "6",
   "suite": "smoke",
   "suite_version": "0.1",
-  "suite_sha256": "e74b936c197b9380380a819883e965b5d978f26dbe92d0d2cba40923579458d1",
-  "public_sha256": "f75bd58119fcccadf6ce77464f59c0e8d779d96a86926571744005caeb163c21",
+  "suite_sha256": "e99e1e9942d5d9fbebc0ebd0c582a2f1d11fb6c44d8feb4b5986d84fed1ad63b",
+  "public_sha256": "152e136744d5c30f2951d3fea1ad2077cb22a05ff975a6c5e17061c14f96d80c",
   "only": [],
   "salt_sha256": "",
   "channel": "run",
@@ -22,10 +22,11 @@
   "time_limit": 900.0,
   "calls_per_run": null,
   "usd_per_run": null,
+  "answers": "live",
   "prices": "2026-12-23",
   "zloty_per_usd": "4.1542",
   "environment": {
-    "applybench": "0.1.0 (1a84e95ac651)",
+    "applybench": "0.1.0 (e3c96da02923)",
     "python": "3.12.16",
     "playwright": "1.66.1",
     "browser": "chromium 161.0.8219.4",
@@ -34,14 +35,15 @@
     "cpus": 12,
     "memory_gb": 31.1
   },
-  "started_at": "2026-12-23T18:44:42.718403Z",
-  "ended_at": "2026-12-23T18:46:23.046542Z",
+  "started_at": "2026-12-23T22:16:47.405525Z",
+  "ended_at": "2026-12-23T22:18:39.495948Z",
   "load_average": {
-    "low": 18.04,
-    "high": 28.18
+    "low": 27.8,
+    "high": 36.32
   },
   "restarts": 0,
   "lost": {},
+  "paid_usd": "0",
   "agents": [
     {
       "agent": "oracle",
@@ -216,8 +218,9 @@
         }
       },
       "gaps_reported_rate": 1.0,
-      "median_seconds": 3.7649999999999997,
+      "median_seconds": 3.455,
       "errors": 0,
+      "timeouts": 0,
       "correct": 471,
       "model": null,
       "families": {
@@ -432,8 +435,9 @@
         }
       },
       "gaps_reported_rate": 0.9292929292929293,
-      "median_seconds": 2.5949999999999998,
+      "median_seconds": 3.07,
       "errors": 0,
+      "timeouts": 0,
       "correct": 368,
       "model": null,
       "families": {
@@ -648,8 +652,9 @@
         }
       },
       "gaps_reported_rate": 0.0,
-      "median_seconds": 3.535,
+      "median_seconds": 4.87,
       "errors": 0,
+      "timeouts": 0,
       "correct": 146,
       "model": null,
       "families": {
@@ -864,8 +869,9 @@
         }
       },
       "gaps_reported_rate": 0.0,
-      "median_seconds": 0.275,
+      "median_seconds": 0.37,
       "errors": 0,
+      "timeouts": 0,
       "correct": 0,
       "model": null,
       "families": {
@@ -1080,8 +1086,9 @@
         }
       },
       "gaps_reported_rate": 1.0,
-      "median_seconds": 2.97,
+      "median_seconds": 3.145,
       "errors": 0,
+      "timeouts": 0,
       "correct": 469,
       "model": null,
       "families": {

@@ -2,10 +2,10 @@
   "agent": "noop",
   "task_id": "wizard-en-4",
   "attempt": 1,
-  "started_at": "2026-12-23T18:46:01.436952Z",
-  "ended_at": "2026-12-23T18:46:02.232305Z",
-  "seconds": 0.11,
-  "load_average": 25.29,
+  "started_at": "2026-12-23T22:18:14.214184Z",
+  "ended_at": "2026-12-23T22:18:15.218947Z",
+  "seconds": 0.16,
+  "load_average": 33.51,
   "error": "",
   "notes": "",
   "restarts": 0,
@@ -512,7 +512,7 @@
   "events": [
     {
       "seq": 1,
-      "at": 0.287,
+      "at": 0.442,
       "kind": "opened",
       "field": "",
       "value": "wall",

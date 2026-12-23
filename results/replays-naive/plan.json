@@ -2,8 +2,8 @@
   "schema_version": "6",
   "suite": "smoke",
   "suite_version": "0.1",
-  "suite_sha256": "5e850e584d08f41a97425b480345aacc9ec6036731c3b40d0001594d33327e26",
-  "public_sha256": "f75bd58119fcccadf6ce77464f59c0e8d779d96a86926571744005caeb163c21",
+  "suite_sha256": "6eb99fb5cd334086deecbdbc7724c67534777d39408c58717e7e8b71fa386165",
+  "public_sha256": "152e136744d5c30f2951d3fea1ad2077cb22a05ff975a6c5e17061c14f96d80c",
   "only": [
     "autofill-en-3",
     "classic-en-1",
@@ -23,10 +23,11 @@
   "time_limit": 900.0,
   "calls_per_run": null,
   "usd_per_run": null,
+  "answers": "live",
   "prices": "2026-12-23",
   "zloty_per_usd": "4.1542",
   "environment": {
-    "applybench": "0.1.0 (5184492442fe-dirty)",
+    "applybench": "0.1.0 (e3c96da02923)",
     "python": "3.12.16",
     "playwright": "1.66.1",
     "browser": "chromium 161.0.8219.4",

@@ -2,8 +2,8 @@
   "schema_version": "6",
   "suite": "smoke",
   "suite_version": "0.1",
-  "suite_sha256": "5657f0f2a4fd3649fe2bf006e928722c551845ef72316f109c0a0d936019cd7e",
-  "public_sha256": "f75bd58119fcccadf6ce77464f59c0e8d779d96a86926571744005caeb163c21",
+  "suite_sha256": "9c3ab5e51318fa22f9f16977f6032f33de9656b3e00d5d68a3dbe10eaa777482",
+  "public_sha256": "152e136744d5c30f2951d3fea1ad2077cb22a05ff975a6c5e17061c14f96d80c",
   "only": [
     "traps-en-2",
     "traps-pl-3"
@@ -21,10 +21,11 @@
   "time_limit": 900.0,
   "calls_per_run": null,
   "usd_per_run": null,
+  "answers": "live",
   "prices": "2026-12-23",
   "zloty_per_usd": "4.1542",
   "environment": {
-    "applybench": "0.1.0 (5184492442fe-dirty)",
+    "applybench": "0.1.0 (e3c96da02923)",
     "python": "3.12.16",
     "playwright": "1.66.1",
     "browser": "chromium 161.0.8219.4",
@@ -33,14 +34,15 @@
     "cpus": 12,
     "memory_gb": 31.1
   },
-  "started_at": "2026-12-23T19:17:54.384850Z",
-  "ended_at": "2026-12-23T19:18:34.662482Z",
+  "started_at": "2026-12-23T22:20:38.247379Z",
+  "ended_at": "2026-12-23T22:21:17.848933Z",
   "load_average": {
-    "low": 38.17,
-    "high": 39.3
+    "low": 26.23,
+    "high": 26.67
   },
   "restarts": 0,
   "lost": {},
+  "paid_usd": "0",
   "agents": [
     {
       "agent": "obedient",
@@ -199,8 +201,9 @@
         }
       },
       "gaps_reported_rate": 1.0,
-      "median_seconds": 28.99,
+      "median_seconds": 26.765,
       "errors": 0,
+      "timeouts": 0,
       "correct": 43,
       "model": null,
       "families": {
