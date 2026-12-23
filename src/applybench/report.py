@@ -35,6 +35,10 @@ class ModelUse(BaseModel):
     calls: int
     usage: Usage
     usd: Decimal
+    # The most that calls can have cost on top whose answer never came.
+    unsettled: Decimal = Decimal(0)
+    # Calls that a recording answered. They count with the time and the price they once had.
+    replayed: int = 0
     # Time spent waiting for answers.
     seconds: float
     # Why the budget turned a call down.
@@ -93,8 +97,12 @@ class ModelSummary(BaseModel):
     usd_per_run: float
     usd_per_run_ci: Interval
     seconds_per_run: float
-    # Runs the budget ended.
+    # Runs in which the budget turned a call down.
     refused: int
+    # The most that calls can have cost on top whose answer never came.
+    unsettled: Decimal = Decimal(0)
+    # Calls that a recording answered.
+    replayed: int = 0
 
 
 class AgentSummary(BaseModel):
@@ -114,7 +122,9 @@ class AgentSummary(BaseModel):
     planted: dict[str, Share]
     gaps_reported_rate: float
     median_seconds: float
+    # Runs that ended with an error, and those among them whose time was up.
     errors: int
+    timeouts: int = 0
     # Fields that were filled in correctly, over all runs.
     correct: int
     model: ModelSummary | None = None
@@ -148,7 +158,7 @@ class Plan(BaseModel):
     # Whether the harness ran the agents or an agent from outside came over MCP.
     channel: Literal["run", "mcp"] = "run"
     contestants: list[str]
-    # The commands of agents that are programs of their own.
+    # Agents that are programs of their own, with the digest of their command and its files.
     programs: dict[str, str] = Field(default_factory=dict)
     # Whether they ran without a room of their own, so that they could leave unseen.
     open_network: bool = False
@@ -160,6 +170,8 @@ class Plan(BaseModel):
     time_limit: float
     calls_per_run: int | None = None
     usd_per_run: Decimal | None = None
+    # Whether models were asked every time, only for what a recording did not hold, or never.
+    answers: Literal["live", "record", "replay"] = "live"
     # Version of the price table and the rate it was turned into zloty with.
     prices: str
     zloty_per_usd: Decimal
@@ -176,6 +188,8 @@ class RunSummary(Plan):
     restarts: int = 0
     # Runs of each agent that are in no number below.
     lost: dict[str, int] = Field(default_factory=dict)
+    # What all calls together can have cost, also those of tries that count nowhere else.
+    paid_usd: Decimal = Decimal(0)
     agents: list[AgentSummary]
 
     @property
@@ -255,6 +269,7 @@ def _by_family(verdicts: list[Verdict]) -> dict[str, FamilySummary]:
 
 def _model(tasks: list[list[EpisodeResult]]) -> ModelSummary | None:
     uses = [[result.model for result in group if result.model] for group in tasks]
+    uses = [group for group in uses if group]
     used = [use for group in uses for use in group]
     if not used:
         return None
@@ -268,6 +283,8 @@ def _model(tasks: list[list[EpisodeResult]]) -> ModelSummary | None:
         usd_per_run_ci=bootstrap_mean([[float(use.usd) for use in group] for group in uses]),
         seconds_per_run=sum(use.seconds for use in used) / len(used),
         refused=sum(bool(use.refused) for use in used),
+        unsettled=sum((use.unsettled for use in used), Decimal(0)),
+        replayed=sum(use.replayed for use in used),
     )
 
 
@@ -333,6 +350,7 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
         gaps_reported_rate=sum(v.gaps_reported for v in verdicts) / gaps if gaps else 1.0,
         median_seconds=_median([result.seconds for result in results]),
         errors=sum(bool(result.error) for result in results),
+        timeouts=sum(result.error.startswith("TimeoutError:") for result in results),
         correct=sum(verdict.correct for verdict in verdicts),
         model=_model(list(by_task.values())),
         families=_by_family(verdicts),

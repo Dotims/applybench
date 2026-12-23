@@ -47,8 +47,11 @@ def test_writing_to_the_cache_costs_more_where_the_provider_says_so() -> None:
 def test_a_model_without_a_price_is_refused() -> None:
     with pytest.raises(LookupError, match="no price for anthropic/claude-next"):
         TABLE.price("anthropic/claude-next", DAY)
-    with pytest.raises(LookupError):
-        TABLE.price("openai/gpt-6-luna", DAY, prompt=300_000)
+
+
+@pytest.mark.parametrize("model", sorted({row.model for row in TABLE.prices}))
+def test_every_model_has_a_price_for_a_prompt_of_any_length(model: str) -> None:
+    assert TABLE.price(model, DAY, prompt=10_000_000).output > 0
 
 
 def test_a_price_without_a_source_is_refused() -> None:
@@ -83,6 +86,7 @@ def test_nothing_is_free_and_a_cached_token_is_never_dearer(
     )
     fresh = Usage(input_tokens=usage.input_tokens, output_tokens=output)
     for row in TABLE.prices:
+        assert row.cost(usage) <= row.highest(usage.input_tokens, output)
         assert (row.cost(usage) > 0) == (usage.input_tokens + output > 0)
         assert row.cached <= row.input
         if not write:

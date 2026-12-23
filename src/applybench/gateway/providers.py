@@ -1,4 +1,5 @@
-"""Where models are reached. Every one of these speaks the chat completions protocol of OpenAI."""
+"""Where models are reached. Every one of these speaks the chat completions protocol of OpenAI,
+and three have a protocol of their own next to it."""
 
 from __future__ import annotations
 
@@ -22,25 +23,39 @@ class Provider(Strict):
     key_env: str = ""
     # What the longest answer is called. A provider that ignores the name would break the cap.
     limit: str = "max_tokens"
+    # The protocol of the vendor itself, by its path, and its address where that is another one.
+    native: str = ""
+    native_url: str = ""
 
     @property
     def paid(self) -> bool:
         return bool(self.key_env)
+
+    def address(self, path: str) -> str:
+        """Where requests in the protocol with this path go. Nothing if it is not spoken there."""
+        if path == "chat/completions":
+            return f"{self.base_url}/{path}"
+        return f"{self.native_url or self.base_url}/{path}" if path == self.native else ""
 
 
 PROVIDERS = {
     "ollama": Provider(
         base_url=os.environ.get("APPLYBENCH_OLLAMA_URL", "http://127.0.0.1:11434/v1")
     ),
-    "anthropic": Provider(base_url="https://api.anthropic.com/v1", key_env="ANTHROPIC_API_KEY"),
+    "anthropic": Provider(
+        base_url="https://api.anthropic.com/v1", key_env="ANTHROPIC_API_KEY", native="messages"
+    ),
     "openai": Provider(
         base_url="https://api.openai.com/v1",
         key_env="OPENAI_API_KEY",
         limit="max_completion_tokens",
+        native="responses",
     ),
     "google": Provider(
         base_url="https://generativelanguage.googleapis.com/v1beta/openai",
         key_env="GEMINI_API_KEY",
+        native="interactions",
+        native_url="https://generativelanguage.googleapis.com/v1beta",
     ),
     "together": Provider(base_url="https://api.together.xyz/v1", key_env="TOGETHER_API_KEY"),
 }

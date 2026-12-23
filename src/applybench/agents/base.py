@@ -21,11 +21,13 @@ TOOK = "x-applybench-seconds"
 
 @dataclass(frozen=True)
 class Model:
-    """A chat completions endpoint. The key is good for one run."""
+    """The gateway as an agent reaches it. The key is good for one run."""
 
     base_url: str
     api_key: str
     name: str
+    # Whose model it is. Vendors have protocols of their own next to chat completions.
+    provider: str = ""
 
 
 @dataclass(frozen=True)

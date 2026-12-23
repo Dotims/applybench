@@ -4,18 +4,25 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
 from pydantic import JsonValue
 
-# Providers wrap messages and tools in text of their own that the request does not show.
-HIDDEN_TOKENS = 2_000
 SMALLEST_IMAGE = 3_000
 LARGEST_IMAGE = 36_000
 _PNG = "data:image/png;base64,"
+# The kinds of parts that are pictures, and where each protocol keeps the data.
+_PICTURES = {
+    "image_url": "image_url",
+    "input_image": "image_url",
+    "computer_screenshot": "image_url",
+    "image": "source",
+}
 
 
 class BudgetError(Exception):
@@ -29,6 +36,9 @@ class UnbilledError(Exception):
 def _image_tokens(image: JsonValue) -> int:
     """Goes by the size in the header of a PNG. Any other image counts as the largest there is."""
     url = image.get("url") if isinstance(image, dict) else image
+    if isinstance(image, dict) and "data" in image:
+        kind = image.get("media_type") or image.get("mime_type")
+        url = f"data:{kind};base64,{image['data']}"
     if not isinstance(url, str) or not url.startswith(_PNG):
         return LARGEST_IMAGE
     try:
@@ -45,17 +55,93 @@ def _size(part: JsonValue) -> int:
     if isinstance(part, str):
         return len(part.encode())
     if isinstance(part, Mapping):
-        if "image_url" in part:
-            return _image_tokens(part["image_url"])
-        return sum(len(name.encode()) + _size(value) for name, value in part.items())
+        place = _PICTURES.get(str(part.get("type")))
+        if place is None:
+            return sum(len(name.encode()) + _size(value) for name, value in part.items())
+        image = part.get(place, dict(part))
+        beside = {k: v for k, v in part.items() if k not in (place, "data")}
+        return _image_tokens(image) + sum(len(k.encode()) + _size(v) for k, v in beside.items())
     if isinstance(part, Sequence):
         return sum(_size(item) for item in part)
     return len(str(part))
 
 
-def most_tokens(body: JsonValue) -> int:
-    """More tokens than the prompt can have: no token is shorter than one byte."""
-    return _size(body) + HIDDEN_TOKENS
+def most_tokens(body: JsonValue, hidden: int = 0) -> int:
+    """More tokens than the prompt can have: no token is shorter than one byte.
+
+    `hidden` is for the text that a vendor adds.
+    """
+    return _size(body) + hidden
+
+
+def _unmarked(part: JsonValue) -> JsonValue:
+    """Without the marks for a cache. They move along while the text stays the same."""
+    if isinstance(part, list):
+        return [_unmarked(item) for item in part]
+    if isinstance(part, dict):
+        return {name: _unmarked(it) for name, it in part.items() if name != "cache_control"}
+    return part
+
+
+class Gauge:
+    """How many tokens the next prompt of a conversation can have at most.
+
+    The provider has counted the prompt before it, so only what is new has to be guessed.
+    """
+
+    def __init__(self) -> None:
+        self._told: JsonValue = None
+        self._around: JsonValue = None
+        self._tokens = 0
+
+    def most(self, told: list[JsonValue], around: JsonValue, hidden: int) -> int:
+        """`told` is what a conversation adds to, `around` everything else in the request."""
+        if isinstance(self._told, list) and self._told and self._around == _unmarked(around):
+            known = len(self._told)
+            if self._told == _unmarked(told[:known]):
+                return self._tokens + most_tokens(told[known:])
+        return most_tokens([around, told], hidden)
+
+    def learn(self, told: list[JsonValue], around: JsonValue, tokens: int) -> None:
+        """`tokens` counts the answer as well, because thoughts come back in a form of their own."""
+        self._told, self._around, self._tokens = _unmarked(told), _unmarked(around), tokens
+
+
+class Ledger:
+    """What every call was booked at and what it cost, on disk. The last line about a call counts.
+
+    A suite that goes on later starts from here. What it was doing when it broke off counts in full.
+    """
+
+    def __init__(self, place: Path) -> None:
+        self._place = place
+        self._costs: dict[int, Decimal] = {}
+        text = place.read_text() if place.exists() else ""
+        for line in text.splitlines():
+            # The last line is torn when the machine went down in the middle of it.
+            with suppress(ValueError, KeyError):
+                entry = json.loads(line)
+                self._costs[int(entry["call"])] = Decimal(entry["usd"])
+        self._torn = bool(text) and not text.endswith("\n")
+
+    @property
+    def spent(self) -> Decimal:
+        return sum(self._costs.values(), Decimal(0))
+
+    def book(self, worst: Decimal) -> int:
+        number = max(self._costs, default=0) + 1
+        if worst:
+            self.settle(number, worst)
+        return number
+
+    def settle(self, number: int, usd: Decimal) -> None:
+        if usd == self._costs.get(number, 0):
+            return
+        self._costs[number] = usd
+        line = json.dumps({"call": number, "usd": str(usd)})
+        with self._place.open("a") as book:
+            book.write(("\n" if self._torn else "") + line + "\n")
+        self._torn = False
 
 
 @dataclass
@@ -68,10 +154,17 @@ class Booking:
 class Budget:
     """A cap on money, on the number of calls, or on both."""
 
-    def __init__(self, usd: Decimal | None = None, calls: int | None = None) -> None:
+    def __init__(
+        self,
+        usd: Decimal | None = None,
+        calls: int | None = None,
+        spent: Decimal = Decimal(0),
+        ledger: Ledger | None = None,
+    ) -> None:
         self.usd = usd
         self.calls = calls
-        self.spent = Decimal(0)
+        self.spent = ledger.spent if ledger else spent
+        self._ledger = ledger
         self.made = 0
         self._booked = Decimal(0)
 
@@ -88,6 +181,7 @@ class Budget:
     def booked(self, worst: Decimal) -> Iterator[Booking]:
         """Sets the highest possible cost of a call aside while it runs, or refuses the call."""
         self._check(worst)
+        number = self._ledger.book(worst) if self._ledger else 0
         self._booked += worst
         self.made += 1
         booking = Booking(worst)
@@ -99,3 +193,5 @@ class Budget:
         finally:
             self._booked -= worst
             self.spent += booking.actual
+            if self._ledger:
+                self._ledger.settle(number, booking.actual)

@@ -116,7 +116,7 @@ def write_site(runs: Sequence[Path], out: Path) -> Site:
     for old in ("scenes", "frames"):
         shutil.rmtree(out / old, ignore_errors=True)
         (out / old).mkdir(parents=True)
-    replays = [replay for run in read for replay in _replays(run)]
+    replays = _apart(replay for run in read for replay in _replays(run))
     for replay in replays:
         text = replay.scene.model_dump_json(indent=1)
         (out / "scenes" / f"{replay.name}.json").write_text(f"{text}\n")
@@ -166,6 +166,17 @@ def _slug(job: Job) -> str:
     return f"{agent}--{job.ref.id}" + (f"--{job.attempt}" if job.attempt > 1 else "")
 
 
+def _apart(replays: Iterable[_Replay]) -> list[_Replay]:
+    """The same form can have been filmed twice. Whichever comes later gets a longer name."""
+    found: dict[str, _Replay] = {}
+    for replay in replays:
+        name, number = replay.name, 2
+        while name in found:
+            name, number = f"{replay.name}--run-{number}", number + 1
+        found[name] = replay._replace(name=name)
+    return list(found.values())
+
+
 def _source(summary: RunSummary) -> Source:
     return Source(
         started_at=summary.started_at,
@@ -182,9 +193,10 @@ def _source(summary: RunSummary) -> Source:
 
 
 def _boards(runs: Sequence[_Run], replays: Sequence[_Replay]) -> list[Board]:
-    """A later run of a contestant takes the place of the earlier one.
+    """The published suites first, and of those the one that was run last.
 
-    Whoever did a part of a suite is in no ranking.
+    A later run of a contestant takes the place of the earlier one. Whoever did a part of a suite
+    is in no ranking.
     """
     boards: dict[str, Board] = {}
     by_time = sorted(enumerate(runs), key=lambda numbered: numbered[1].summary.started_at)
@@ -192,16 +204,15 @@ def _boards(runs: Sequence[_Run], replays: Sequence[_Replay]) -> list[Board]:
         summary = run.summary
         if summary.only:
             continue
-        board = boards.setdefault(
-            summary.suite_sha256,
-            Board(
-                suite=summary.suite,
-                suite_version=summary.suite_version,
-                suite_sha256=summary.suite_sha256,
-                published=standing(summary)[0],
-                tasks=sorted({result.task_id for result in run.results}),
-                rows=[],
-            ),
+        before = boards.pop(summary.suite_sha256, None)
+        # Put back at the end, so the order says which one was run last.
+        board = boards[summary.suite_sha256] = before or Board(
+            suite=summary.suite,
+            suite_version=summary.suite_version,
+            suite_sha256=summary.suite_sha256,
+            published=standing(summary)[0],
+            tasks=sorted({result.task_id for result in run.results}),
+            rows=[],
         )
         for agent in summary.agents:
             cells = [_cell(it, replays) for it in run.results if it.agent == agent.agent]
@@ -209,7 +220,8 @@ def _boards(runs: Sequence[_Run], replays: Sequence[_Replay]) -> list[Board]:
             board.rows.append(Row(summary=agent, source=number, cells=cells))
     for board in boards.values():
         board.rows.sort(key=lambda row: (-row.summary.ready_rate, -row.summary.accuracy))
-    return list(boards.values())
+    latest_first = list(boards.values())[::-1]
+    return sorted(latest_first, key=lambda board: not board.published)
 
 
 def _faults(result: EpisodeResult) -> list[str]:

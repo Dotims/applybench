@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date
 
 import httpx
@@ -19,13 +20,22 @@ from applybench.gateway.proxy import Gateway
 from applybench.gateway.recording import Json, Mode, Recording
 
 DAY = date(2026, 12, 23)
-PROVIDERS = {
-    "ollama": Provider(base_url="http://fake/v1"),
-    "anthropic": Provider(base_url="http://fake/v1", key_env="FAKE_KEY"),
-    "openai": Provider(
-        base_url="http://fake/v1", key_env="FAKE_KEY", limit="max_completion_tokens"
-    ),
-}
+NATIVE = {"anthropic": "messages", "openai": "responses", "google": "interactions"}
+
+
+def providers(origin: str = "http://fake") -> dict[str, Provider]:
+    """The providers that have a key, as if all of them lived at this address."""
+    limits = {"openai": "max_completion_tokens"}
+    return {
+        name: Provider(
+            base_url=f"{origin}/v1", key_env="FAKE_KEY", native=native,
+            limit=limits.get(name, "max_tokens"),
+        )
+        for name, native in NATIVE.items()
+    }  # fmt: skip
+
+
+PROVIDERS = {"ollama": Provider(base_url="http://fake/v1"), **providers()}
 
 
 def answer(text: str = "hello", read: int = 1000, wrote: int = 100, **more: JsonValue) -> Json:
@@ -44,7 +54,9 @@ def answer(text: str = "hello", read: int = 1000, wrote: int = 100, **more: Json
     }
 
 
-Reply = Callable[[Json], Json | int]
+Reply = Callable[[Json], Json | int | Awaitable[Json]]
+# Vendors put the key into different headers.
+KEYS = ("authorization", "x-api-key", "x-goog-api-key")
 
 
 class FakeProvider:
@@ -58,16 +70,19 @@ class FakeProvider:
         self.keys: list[str] = []
         self.reply = reply or (lambda _: answer(f"answer {len(self.asked)}"))
         self.app = FastAPI()
-        self.app.post("/v1/chat/completions")(self._chat)
+        for path in ("chat/completions", *NATIVE.values()):
+            self.app.post(f"/v1/{path}")(self._answer)
 
-    async def _chat(self, request: Request) -> Response:
+    async def _answer(self, request: Request) -> Response:
         body = await request.json()
         self.asked.append(body)
-        self.keys.append(request.headers.get("Authorization", ""))
+        self.keys.append("".join(request.headers.get(name, "") for name in KEYS))
         if not await self._think(request):
             self.abandoned += 1
             return Response(status_code=499)
         said = self.reply(body)
+        if inspect.isawaitable(said):
+            said = await said
         if isinstance(said, int):
             return Response("no", status_code=said)
         return JSONResponse(said)

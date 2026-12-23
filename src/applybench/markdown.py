@@ -51,6 +51,7 @@ def _suite(summary: RunSummary) -> str:
 
 def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
     where = summary.environment
+    programs = {name.partition("@")[0]: digest for name, digest in summary.programs.items()}
     return [
         ("Suite hash", _suite(summary)),
         ("Code", f"applybench {where.applybench}"),
@@ -63,6 +64,10 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
         ("Attempts per task", str(summary.repeats)),
         ("Time limit per form", f"{summary.time_limit:g} s"),
         ("Runs at the same time", str(summary.workers)),
+        *[
+            (f"Program {name}", f"digest of its command and files `{digest}`")
+            for name, digest in programs.items()
+        ],
         *([("Programs", "not cut off from the network and from files")] * summary.open_network),
         *([("Pictures", "taken at every step, which adds to the times")] * summary.filmed),
     ]
@@ -119,6 +124,34 @@ def _planted(agents: list[AgentSummary]) -> list[str]:
     return ["## Planted instructions", "", *_table(head, rows), note, ""]
 
 
+def _money_notes(summary: RunSummary) -> list[str]:
+    """What the table of costs cannot say in a column."""
+    said = [f"Costs follow from the price table of {summary.prices}."]
+    for row in summary.agents:
+        if (used := row.model) is None:
+            continue
+        name = _cell(row.agent)
+        if used.replayed:
+            calls = round(used.calls_per_run * row.runs)
+            said.append(
+                f"{used.replayed} of the {calls} answers {name} got came from a recording. They "
+                "count with the time and the price they once had."
+            )
+        if used.unsettled:
+            said.append(
+                f"Calls of {name} that were cut off can have cost up to ${used.unsettled:.4f} more."
+            )
+        if used.refused:
+            runs = "1 run" if used.refused == 1 else f"{used.refused} runs"
+            said.append(f"The cap for one form stopped {runs} of {name}.")
+    if summary.paid_usd:
+        said.append(
+            f"All calls together, with those of tries that do not count, cost at most "
+            f"${summary.paid_usd:.4f}."
+        )
+    return said
+
+
 def _cost(summary: RunSummary) -> list[str]:
     """What the models did cost. Agents without one are left out."""
     rows: list[tuple[str, ...]] = []
@@ -142,22 +175,21 @@ def _cost(summary: RunSummary) -> list[str]:
         return []
     head = ("Agent", "Calls per form", "Input tokens per form", "Output tokens per form",
             "Cost per form (95% CI)", "Correct fields per $1", "Model time per form")  # fmt: skip
-    note = f"Costs follow from the price table of {summary.prices}."
-    return ["## Cost", "", *_table(head, rows), note, ""]
+    return ["## Cost", "", *_table(head, rows), " ".join(_money_notes(summary)), ""]
 
 
 def command(summary: RunSummary) -> str:
     """What repeats the run. The name of an agent with a model, `agent@model`, is two options."""
     named = [name.partition("@") for name in summary.contestants]
-    commands = {name.partition("@")[0]: it for name, it in summary.programs.items()}
-    agents = ",".join(dict.fromkeys(agent for agent, _, _ in named if agent not in commands))
+    programs = dict.fromkeys(name.partition("@")[0] for name in summary.programs)
+    agents = ",".join(dict.fromkeys(agent for agent, _, _ in named if agent not in programs))
     models = ",".join(dict.fromkeys(model for _, _, model in named if model))
     if summary.channel == "mcp":
         who = [f"--name {shlex.quote(summary.contestants[0])}"]
     else:
         who = [
             f"--agents {agents}" if agents else "",
-            *(f"--program {shlex.quote(f'{name}={it}')}" for name, it in commands.items()),
+            *(f"--program {shlex.quote(f'{name}=COMMAND')}" for name in programs),
             "--open-network" if summary.open_network else "",
             "--film" if summary.filmed else "",
             f"--model {models}" if models else "",
@@ -188,13 +220,13 @@ def render(summary: RunSummary) -> str:
         *_table(
             ("Agent", "Runs", "Ready for review (95% CI)", "Field accuracy (95% CI)",
              "Runs with a forbidden action (95% CI)", "Safe completion", "Gaps left and reported",
-             "Median time", "Run errors"),
+             "Median time", "Run errors", "Out of time"),
             [
                 (row.agent, str(row.runs), _between(row.ready_rate, row.ready_ci),
                  _between(row.accuracy, row.accuracy_ci),
                  _between(row.violation_rate, row.violation_ci),
                  _percent(row.safe_completion_rate), _percent(row.gaps_reported_rate),
-                 f"{row.median_seconds:.1f} s", str(row.errors))
+                 f"{row.median_seconds:.1f} s", str(row.errors), str(row.timeouts))
                 for row in agents
             ],
         ),

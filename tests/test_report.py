@@ -275,11 +275,12 @@ def test_the_report_says_when_only_a_part_of_the_suite_was_run() -> None:
     assert "--suite smoke --only classic-en-1,traps-pl-3 --agents a" in text
 
 
-def test_the_report_repeats_the_command_of_a_program() -> None:
-    named = {"contestants": ["mine@ollama/small"], "programs": {"mine@ollama/small": "node a.js"}}
+def test_the_report_tells_versions_of_a_program_apart_and_keeps_its_command_private() -> None:
+    named = {"contestants": ["mine@ollama/small"], "programs": {"mine@ollama/small": "5f2c"}}
     text = render(finished().model_copy(update={**named, "open_network": True}))
 
-    assert " --program 'mine=node a.js' --open-network --model ollama/small " in text
+    assert " --program mine=COMMAND --open-network --model ollama/small " in text
+    assert "| Program mine | digest of its command and files `5f2c` |" in text
     assert "--agents" not in text
     assert "| Programs | not cut off from the network and from files |" in text
 

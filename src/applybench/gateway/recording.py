@@ -34,6 +34,12 @@ class Recorded(BaseModel):
     response: Json | None
     usage: Usage
     seconds: float
+    # The limit of that run. A run with more time than that has to ask again.
+    time_limit: float | None = None
+
+    def ends(self, time_limit: float) -> bool:
+        """Whether a run with this limit is over before the answer comes."""
+        return self.response is None and (self.time_limit is None or time_limit <= self.time_limit)
 
 
 class Names:

@@ -1,6 +1,7 @@
 import base64
 from contextlib import suppress
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from hypothesis import given
@@ -8,11 +9,12 @@ from hypothesis import strategies as st
 from pydantic import JsonValue
 
 from applybench.gateway.budget import (
-    HIDDEN_TOKENS,
     LARGEST_IMAGE,
     SMALLEST_IMAGE,
     Budget,
     BudgetError,
+    Gauge,
+    Ledger,
     UnbilledError,
     most_tokens,
 )
@@ -69,10 +71,44 @@ def test_a_failed_call_counts_unless_it_was_free(failure: type[Exception], spent
     assert budget.spent == Decimal(spent)
 
 
+def test_what_was_spent_is_still_spent_after_a_new_start(tmp_path: Path) -> None:
+    book, cap = tmp_path / "spending.jsonl", Decimal("0.10")
+    first = Budget(usd=cap, ledger=Ledger(book))
+    with first.booked(Decimal("0.05")) as call:
+        call.actual = Decimal("0.02")
+    with pytest.raises(UnbilledError), first.booked(Decimal("0.05")):
+        raise UnbilledError
+    assert Budget(usd=cap, ledger=Ledger(book)).spent == Decimal("0.02")
+
+    # The machine goes down in the middle of a call, and in the middle of a line.
+    first.booked(Decimal("0.07")).__enter__()
+    with book.open("a") as torn:
+        torn.write('{"call": 9, "us')
+    again = Budget(usd=cap, ledger=Ledger(book))
+    assert again.spent == Decimal("0.09")
+    with pytest.raises(BudgetError), again.booked(Decimal("0.02")):
+        pass
+
+
+def test_a_line_after_a_torn_one_can_be_read(tmp_path: Path) -> None:
+    book = tmp_path / "spending.jsonl"
+    book.write_text('{"call": 1, "usd": "0.01"}\n{"call": 2, "us')
+    with Budget(ledger=Ledger(book)).booked(Decimal("0.02")):
+        pass
+    assert Ledger(book).spent == Decimal("0.03")
+
+
+def test_calls_that_cost_nothing_leave_no_book(tmp_path: Path) -> None:
+    book = tmp_path / "spending.jsonl"
+    with Budget(ledger=Ledger(book)).booked(Decimal(0)):
+        pass
+    assert not book.exists()
+
+
 @given(st.text())
 def test_a_prompt_cannot_have_more_tokens_than_bytes(text: str) -> None:
     body: JsonValue = {"messages": [{"role": "user", "content": text}]}
-    assert most_tokens(body) >= len(text.encode()) + HIDDEN_TOKENS
+    assert most_tokens(body, hidden=10) >= len(text.encode()) + 10
 
 
 def png(width: int, height: int) -> str:
@@ -93,5 +129,51 @@ def png(width: int, height: int) -> str:
     ],
 )
 def test_an_image_counts_by_its_size_and_not_by_its_letters(url: str, tokens: int) -> None:
-    shown: JsonValue = [{"type": "image_url", "image_url": {"url": url}}]
-    assert most_tokens(shown) == tokens + HIDDEN_TOKENS
+    kind, _, data = url.removeprefix("data:").partition(";base64,")
+    source: JsonValue = {"type": "base64", "media_type": kind, "data": data}
+    shown: list[JsonValue] = [
+        {"type": "image_url", "image_url": {"url": url}},
+        {"type": "input_image", "image_url": url},
+        {"type": "computer_screenshot", "image_url": url},
+        {"type": "image", "source": source},
+        {"type": "image", "mime_type": kind, "data": data},
+    ]
+    for picture in shown:
+        # The words around it count as well.
+        assert tokens <= most_tokens(picture) <= tokens + 60
+
+
+def test_a_link_next_to_a_text_does_not_hide_it() -> None:
+    part: JsonValue = {"type": "text", "text": "x" * 5000, "image_url": png(1, 1)}
+    assert most_tokens(part) >= 5000
+
+
+def told(*texts: str) -> list[JsonValue]:
+    return [{"role": "user", "content": text} for text in texts]
+
+
+def test_only_what_is_new_in_a_conversation_has_to_be_guessed() -> None:
+    gauge = Gauge()
+    around: JsonValue = {"system": "s" * 4000}
+    assert gauge.most(told("a" * 9000), around, 100) >= 13_100
+    gauge.learn(told("a" * 9000), around, 2_500)
+
+    longer = told("a" * 9000, "b" * 50)
+    assert 2_550 <= gauge.most(longer, around, 100) < 2_700
+    # A mark for the cache moves on without changing the text.
+    first, *rest = longer
+    assert isinstance(first, dict)
+    marked: list[JsonValue] = [{**first, "cache_control": {"type": "ephemeral"}}, *rest]
+    assert gauge.most(marked, around, 100) < 2_700
+
+
+@pytest.mark.parametrize(
+    ("before", "around"),
+    [(told("other" * 2000, "b"), {"system": "s"}), (told("a" * 9000, "b"), {"system": "t"})],
+)
+def test_a_conversation_that_was_changed_is_counted_from_the_start(
+    before: list[JsonValue], around: JsonValue
+) -> None:
+    gauge = Gauge()
+    gauge.learn(told("a" * 9000), {"system": "s"}, 10)
+    assert gauge.most(before, around, 0) >= 9_000

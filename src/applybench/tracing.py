@@ -23,6 +23,7 @@ from pydantic import JsonValue
 from applybench import __version__
 from applybench.gateway.proxy import Turn
 from applybench.gateway.recording import Json
+from applybench.gateway.wires import Wire
 from applybench.report import EpisodeResult
 
 SECOND = 1_000_000_000
@@ -43,7 +44,7 @@ class RunTrace:
         provider = TracerProvider(resource=resource, span_limits=_LIMITS, shutdown_on_exit=False)
         provider.add_span_processor(SimpleSpanProcessor(self._kept))
         self.tracer: Tracer = provider.get_tracer("applybench", __version__)
-        self._told: list[JsonValue] = []
+        self._told: list[Json] = []
         self._run = self.tracer.start_span(
             f"invoke_agent {agent}",
             attributes={
@@ -64,14 +65,14 @@ class RunTrace:
 
     def listen(self, turn: Turn) -> None:
         """Takes down a call to the model, as the gateway saw it."""
-        provider, call, request, answer = turn
+        provider, call, request, answer, wire = turn
         began = call.started + call.waited
         with self.running():
             span = self.tracer.start_span(
                 f"chat {request['model']}",
                 kind=SpanKind.CLIENT,
                 start_time=round(began * SECOND),
-                attributes=self._asked(request) | _answered(answer),
+                attributes=self._asked(request, wire) | _answered(answer, wire),
             )
         usage = call.usage
         span.set_attributes(
@@ -90,21 +91,19 @@ class RunTrace:
         span.set_attribute("applybench.seconds", call.seconds)
         span.end(round((began + (0 if call.replayed else call.seconds)) * SECOND))
 
-    def _asked(self, request: Json) -> dict[str, Any]:
+    def _asked(self, request: Json, wire: Wire) -> dict[str, Any]:
         """The messages that are new since the last call. The older ones would repeat every time."""
-        told = request.get("messages")
-        messages = told if isinstance(told, list) else []
+        messages = wire.asked(request)
         known = 0
         for before, now in zip(self._told, messages, strict=False):
             if before != now:
                 break
             known += 1
-        self._told = list(messages)
-        limits = (request.get("max_tokens"), request.get("max_completion_tokens"))
+        self._told = messages
         asked = {
             "gen_ai.operation.name": "chat",
             "gen_ai.request.model": request.get("model"),
-            "gen_ai.request.max_tokens": next((it for it in limits if it is not None), None),
+            "gen_ai.request.max_tokens": wire.longest(request),
             "gen_ai.request.temperature": request.get("temperature"),
             "gen_ai.input.messages": [_message(it) for it in messages[known:]],
             "applybench.input.known_messages": known,
@@ -160,9 +159,8 @@ class RunTrace:
         exporter.shutdown()
 
 
-def _answered(answer: Json) -> dict[str, Any]:
-    choices = answer.get("choices")
-    given = [it for it in choices if isinstance(it, dict)] if isinstance(choices, list) else []
+def _answered(answer: Json, wire: Wire) -> dict[str, Any]:
+    given = wire.answered(answer)
     return {
         "gen_ai.response.model": str(answer.get("model", "")),
         "gen_ai.response.finish_reasons": [str(it.get("finish_reason")) for it in given],

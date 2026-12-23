@@ -6,12 +6,14 @@ from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import JsonValue
 
 from applybench.gateway import proxy
 from applybench.gateway.budget import Budget
 from applybench.gateway.providers import ModelRef, model_ref
 from applybench.gateway.proxy import EndedError, Gateway, Session, create_gateway_app
 from applybench.gateway.recording import Json, Mode, Names, Recording
+from applybench.gateway.wires import CHAT
 from tests.fake_provider import FakeProvider, answer
 
 LOCAL = ModelRef("ollama", "tiny")
@@ -86,6 +88,41 @@ async def test_only_the_key_of_a_running_run_opens_the_gateway() -> None:
     assert not provider.asked
 
 
+async def test_a_request_that_arrives_after_its_run_is_never_sent() -> None:
+    provider, session = FakeProvider(), Session(PAID)
+    gateway = provider.gateway()
+    await gateway.close(gateway.open(session))
+    with pytest.raises(EndedError):
+        await gateway.ask(session, CHAT, HELLO)
+    assert not provider.asked
+    assert session.budget.spent == 0
+
+
+async def test_the_space_around_a_key_stays_behind(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_KEY", " secret-of-the-owner\n")
+    provider = FakeProvider()
+    await post(provider.gateway(), Session(PAID))
+    assert provider.keys == ["Bearer secret-of-the-owner"]
+
+
+async def test_no_agent_reads_the_key_in_an_error() -> None:
+    async def complain(request: httpx.Request) -> httpx.Response:
+        raise httpx.LocalProtocolError(f"Illegal header value {request.headers['authorization']}")
+
+    session, gateway = Session(PAID), FakeProvider().gateway()
+    gateway._client = httpx.AsyncClient(transport=httpx.MockTransport(complain))
+    reply = await post(gateway, session)
+    assert reply.status_code == 502
+    assert "secret" not in reply.text + session.trouble
+
+
+async def test_a_model_without_a_price_stops_the_suite_and_is_never_called() -> None:
+    provider, session = FakeProvider(), Session(ModelRef("anthropic", "claude-next"))
+    assert (await post(provider.gateway(), session)).status_code == 400
+    assert not provider.asked
+    assert "no price for anthropic/claude-next" in session.trouble
+
+
 async def test_a_call_that_could_pass_the_cap_is_never_sent() -> None:
     provider, session = FakeProvider(), Session(PAID, Budget(usd=Decimal("0.001")))
     reply = await post(provider.gateway(), session)
@@ -138,6 +175,20 @@ async def test_a_busy_provider_is_asked_again_and_the_wait_is_kept_apart() -> No
     assert session.budget.made == 1
 
 
+async def test_the_wait_for_a_busy_provider_is_given_back_before_it_begins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(proxy, "PAUSES", (30.0,))
+    gateway, session = FakeProvider(lambda _: 503).gateway(), Session(PAID, time_limit=5)
+    key = gateway.open(session)
+    asking = asyncio.create_task(gateway.ask(session, CHAT, HELLO))
+    await asyncio.sleep(0.1)
+    assert session.seconds() < 0
+    await gateway.close(key)
+    with pytest.raises(EndedError):
+        await asking
+
+
 async def test_a_provider_that_fails_for_good_is_not_the_agents_fault() -> None:
     session = Session(PAID)
     reply = await post(FakeProvider(lambda _: 500).gateway(), session)
@@ -160,8 +211,12 @@ async def test_the_budget_of_all_runs_stops_a_run_without_blaming_the_agent() ->
     assert (await post(gateway, first)).status_code == 200
     all_runs.usd = Decimal("0.0002")
     assert (await post(gateway, second)).status_code == 402
-    assert "the budget of all runs" in second.trouble
+    assert (second.refused, second.budget.spent) == ("", Decimal(0))
     assert (len(provider.asked), all_runs.spent) == (1, first.calls[0].usd)
+    # Nor does it help the run that a later call would fit in again.
+    all_runs.usd = Decimal(1)
+    assert (await post(gateway, second)).status_code == 200
+    assert "the budget of all runs" in second.trouble
 
 
 async def test_an_answer_that_got_lost_counts_in_full() -> None:
@@ -174,11 +229,39 @@ async def test_an_answer_that_got_lost_counts_in_full() -> None:
     assert session.budget.spent > Decimal("0.001")
 
 
-async def test_a_call_without_a_token_count_is_charged_the_worst_case() -> None:
-    silent = {name: value for name, value in answer().items() if name != "usage"}
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        {},
+        {"prompt_tokens": None, "completion_tokens": None},
+        {"prompt_tokens": 1000},
+        {"completion_tokens": 100, "total_tokens": 1100},
+        {"prompt_tokens": "1000", "completion_tokens": 100},
+        {"prompt_tokens": 1000, "completion_tokens": -1},
+        {"prompt_tokens": 1000.5, "completion_tokens": 100},
+    ],
+)
+async def test_a_call_without_a_whole_token_count_is_charged_the_worst_case(
+    usage: JsonValue,
+) -> None:
     session = Session(PAID)
-    await post(FakeProvider(lambda _: silent).gateway(), session)
+    await post(FakeProvider(lambda _: answer() | {"usage": usage}).gateway(), session)
     assert session.calls[0].usd > Decimal("0.001")
+
+
+async def test_a_token_count_can_be_written_as_a_fraction() -> None:
+    usage: Json = {"prompt_tokens": 1000.0, "completion_tokens": 100.0}
+    session = Session(PAID)
+    await post(FakeProvider(lambda _: answer() | {"usage": usage}).gateway(), session)
+    assert session.calls[0].usd == Decimal("0.00015")
+
+
+async def test_a_prompt_longer_than_the_first_price_row_still_has_a_price() -> None:
+    provider, session = FakeProvider(), Session(ModelRef("openai", "gpt-6-luna"))
+    long: Json = {"messages": [{"role": "user", "content": "x" * 300_000}]}
+    assert (await post(provider.gateway(), session, long)).status_code == 200
+    assert not session.trouble
 
 
 async def test_a_recorded_run_repeats_without_a_call_although_ports_differ(tmp_path: Path) -> None:
@@ -224,7 +307,7 @@ async def test_a_replay_that_leaves_the_recording_stops_the_run(tmp_path: Path) 
 async def cut_off(gateway: Gateway, session: Session) -> None:
     """What the harness does when the time is up while a call is under way."""
     key = gateway.open(session)
-    asking = asyncio.create_task(gateway.chat(session, HELLO))
+    asking = asyncio.create_task(gateway.ask(session, CHAT, HELLO))
     await asyncio.sleep(0.05)
     await gateway.close(key)
     with pytest.raises(EndedError):
@@ -235,6 +318,7 @@ async def test_a_call_that_ended_with_its_run_counts_in_full() -> None:
     session = Session(PAID)
     await cut_off(FakeProvider(thinks=60).gateway(), session)
     assert session.budget.spent > Decimal("0.001")
+    assert (session.usd, session.unsettled) == (Decimal(0), session.budget.spent)
 
 
 async def test_a_run_that_ran_out_of_time_does_so_again_in_a_replay(tmp_path: Path) -> None:
@@ -243,10 +327,22 @@ async def test_a_run_that_ran_out_of_time_does_so_again_in_a_replay(tmp_path: Pa
     await cut_off(slow, Session(LOCAL, time_limit=0.01))
 
     for mode in (Mode.REPLAY, Mode.RECORD):
-        quick, again = FakeProvider(), Session(LOCAL, time_limit=600)
+        quick, again = FakeProvider(), Session(LOCAL, time_limit=0.01)
         await cut_off(quick.gateway(mode, recording), again)
-        assert again.seconds() >= 600
+        assert again.cut_short
         assert not quick.asked
+
+
+async def test_a_run_with_more_time_than_the_recorded_one_has_to_ask_again(tmp_path: Path) -> None:
+    recording = Recording(tmp_path)
+    slow = FakeProvider(thinks=60).gateway(Mode.RECORD, recording)
+    await cut_off(slow, Session(LOCAL, time_limit=0.01))
+
+    replayed, asked = Session(LOCAL, time_limit=600), Session(LOCAL, time_limit=600)
+    reply = await post(FakeProvider().gateway(Mode.REPLAY, recording), replayed)
+    assert reply.status_code == 424
+    assert replayed.trouble
+    assert said(await post(FakeProvider().gateway(Mode.RECORD, recording), asked)) == "answer 1"
 
 
 async def test_a_run_that_was_interrupted_goes_on_where_it_stopped(tmp_path: Path) -> None:

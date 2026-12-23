@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import math
 import os
 import platform
 import secrets
-import shlex
 import shutil
 import socket
 import subprocess
@@ -61,6 +61,7 @@ from applybench.bundle import Bundle, Job
 from applybench.camera import Camera
 from applybench.fingerprint import measure
 from applybench.gateway.access import Access, Models
+from applybench.gateway.budget import Ledger
 from applybench.gateway.prices import PriceTable, Usage, price_table
 from applybench.gateway.proxy import Session, create_gateway_app
 from applybench.gateway.recording import Names
@@ -177,9 +178,9 @@ def arena(token: str) -> AbstractAsyncContextManager[str]:
 
 
 @asynccontextmanager
-async def models(access: Access, prices: PriceTable) -> AsyncIterator[Models]:
+async def models(access: Access, prices: PriceTable, ledger: Ledger) -> AsyncIterator[Models]:
     async with (
-        access.gateway(prices) as gateway,
+        access.gateway(prices, ledger) as gateway,
         # An agent may think for a while between two calls on one connection.
         served(create_gateway_app(gateway), keep_alive=3600) as origin,
     ):
@@ -459,7 +460,9 @@ def _use(session: Session) -> ModelUse:
         model=str(session.model),
         calls=len(session.calls),
         usage=sum((call.usage for call in session.calls), Usage()),
-        usd=sum((call.usd for call in session.calls), Decimal(0)),
+        usd=session.usd,
+        unsettled=session.unsettled,
+        replayed=sum(call.replayed for call in session.calls),
         seconds=round(sum(call.seconds for call in session.calls), 2),
         refused=session.refused,
     )
@@ -474,7 +477,9 @@ def _before_the_agent() -> Iterator[None]:
         raise DisturbedError(f"the run could not begin: {_told(failure)}") from failure
 
 
-async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
+async def run_episode(
+    harness: Harness, job: Job, factory: AgentFactory, session: Session | None
+) -> EpisodeResult:
     handback = Handback()
     error = ""
     dropped: list[Request] = []
@@ -524,6 +529,8 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
         raise ModelTroubleError(session.trouble)
     if dropped:
         raise DisturbedError("a page got lost because the network of this machine changed")
+    if session and session.refused and not session.whole:
+        raise DisturbedError("an earlier try had used up part of what this form may cost")
 
     report = Report(
         needs_candidate=handback.needs_candidate,
@@ -553,21 +560,26 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
 async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
     """One run that the harness could not carry out must not end the whole suite."""
 
+    trouble, spent = "", Decimal(0)
+    session: Session | None = None
+
     def without_verdict(reason: str, restarts: int, lost: bool) -> EpisodeResult:
         outcome = unjudged(job.ref, reason)
         return EpisodeResult(
             agent=job.agent, task_id=job.ref.id, attempt=job.attempt,
             started_at=outcome.started_at, ended_at=outcome.started_at, seconds=0.0,
             load_average=round(os.getloadavg()[0], 2), error=reason,
-            restarts=restarts, lost=lost, verdict=outcome.verdict, events=outcome.events,
+            restarts=restarts, lost=lost, model=_use(session) if session else None,
+            verdict=outcome.verdict, events=outcome.events,
         )  # fmt: skip
 
-    trouble = ""
     for restarts in range(MAX_RESTARTS + 1):
+        session = harness.models.session(job.agent, job.attempt, harness.time_limit, spent)
         try:
-            result = await run_episode(harness, job, factory)
+            result = await run_episode(harness, job, factory, session)
         except DisturbedError as disturbance:
             trouble = str(disturbance)
+            spent = session.budget.spent if session else spent
         except (BrowserError, httpx.HTTPError, OSError, ValueError) as failure:
             # The agent had begun, so it may be the one who broke something.
             reason = f"the harness could not carry out the run: {_told(failure)}"
@@ -584,14 +596,30 @@ def _processor() -> str:
     return next(named, platform.processor() or platform.machine())
 
 
-def _revision() -> str:
-    """The version and, when run from a checkout, the commit."""
-    root, git = Path(__file__).parents[2], shutil.which("git")
+def _digest(package: Path) -> str:
+    """Changes that are in no commit have no name of their own, so they get one from the files."""
+    seen = hashlib.sha256()
+    for path in sorted(package.rglob("*")):
+        if path.is_file() and path.suffix != ".pyc":
+            seen.update(f"{path.relative_to(package)}\0".encode() + path.read_bytes())
+    return seen.hexdigest()[:8]
+
+
+def _revision(package: Path = Path(__file__).parent) -> str:
+    """The version and, when run from a checkout, the commit and what was changed since."""
+    root, git = package.parents[1], shutil.which("git")
     if git is None or not (root / ".git").exists():
         return __version__
-    command = [git, "-C", str(root), "describe", "--always", "--dirty", "--abbrev=12"]
-    said = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
-    return f"{__version__} ({said.stdout.strip()})" if said.returncode == 0 else __version__
+
+    def told(*question: str) -> str:
+        command = [git, "--no-optional-locks", "-C", str(root), *question]
+        said = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+        return said.stdout.strip()
+
+    commit = told("describe", "--always", "--abbrev=12")
+    if commit and told("status", "--porcelain", "--", str(package)):
+        commit += f"-dirty-{_digest(package)}"
+    return f"{__version__} ({commit})" if commit else __version__
 
 
 def _environment(browser: str) -> Environment:
@@ -641,12 +669,11 @@ async def run_suite(
     prices = price_table()
     access = access or Access({})
 
-    async with (
-        arena(token) as origin,
-        models(access, prices) as offered,
-        async_playwright() as playwright,
-        control_client(origin, token) as control,
-    ):
+    async with AsyncExitStack() as stage:
+        stage.enter_context(bundle.alone())
+        origin = await stage.enter_async_context(arena(token))
+        playwright = await stage.enter_async_context(async_playwright())
+        control = await stage.enter_async_context(control_client(origin, token))
         # Fails here, before any run, when the browser is not installed.
         probe = await playwright.chromium.launch(headless=True)
         plan = Plan(
@@ -658,9 +685,7 @@ async def run_suite(
             channel=channel,
             contestants=list(agents),
             programs={
-                name: shlex.join(agent.command)
-                for name, agent in agents.items()
-                if isinstance(agent, Program)
+                name: agent.digest for name, agent in agents.items() if isinstance(agent, Program)
             },
             open_network=any(
                 isinstance(agent, Program) and not agent.enclosed for agent in agents.values()
@@ -671,6 +696,7 @@ async def run_suite(
             time_limit=time_limit,
             calls_per_run=access.calls_per_run,
             usd_per_run=access.usd_per_run,
+            answers=access.mode.value,
             prices=prices.version,
             zloty_per_usd=prices.zloty.per_usd,
             environment=_environment(probe.version),
@@ -678,8 +704,12 @@ async def run_suite(
         await probe.close()
         done = bundle.begin(plan, jobs, resume)
         waiting = deque(job for job in jobs if job not in done)
+        ledger = Ledger(bundle.spending)
+        offered = await stage.enter_async_context(models(access, prices, ledger))
+        scratch = Path(stage.enter_context(tempfile.TemporaryDirectory(prefix="applybench-")))
+        harness = Harness(playwright, control, origin, scratch, offered, time_limit, bundle, filmed)
 
-        async def work(harness: Harness) -> None:
+        async def work() -> None:
             nonlocal stopped
             while waiting and not stopped:
                 if time.monotonic() - began > stop_after:
@@ -698,31 +728,31 @@ async def run_suite(
                 if on_result:
                     on_result(result)
 
-        with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
-            harness = Harness(
-                playwright, control, origin, Path(scratch), offered, time_limit, bundle, filmed
-            )
-            async with asyncio.TaskGroup() as crew:
-                for _ in range(crew_size):
-                    crew.create_task(work(harness))
+        async with asyncio.TaskGroup() as crew:
+            for _ in range(crew_size):
+                crew.create_task(work())
+        if stopped:
+            raise StoppedError(stopped, len(done), len(jobs))
+        summary = _summary(plan, {job: done[job] for job in jobs}, ledger.spent)
+        bundle.finish(summary)
+    return summary
 
-    if stopped:
-        raise StoppedError(stopped, len(done), len(jobs))
-    by_agent = {name: [done[job] for job in jobs if job.agent == name] for name in agents}
+
+def _summary(plan: Plan, done: Mapping[Job, EpisodeResult], paid: Decimal) -> RunSummary:
     results = done.values()
     loads = [result.load_average for result in results]
-    summary = RunSummary(
+    by_agent = {name: [done[job] for job in done if job.agent == name] for name in plan.contestants}
+    return RunSummary(
         **dict(plan),
         started_at=min(result.started_at for result in results),
         ended_at=max(result.ended_at for result in results),
         load_average=Interval(low=min(loads), high=max(loads)),
         restarts=sum(result.restarts for result in results),
         lost=dict(Counter(job.agent for job, result in done.items() if result.lost)),
+        paid_usd=paid,
         agents=[
-            summarise(name, results)
-            for name, results in by_agent.items()
-            if not all(result.lost for result in results)
+            summarise(name, own)
+            for name, own in by_agent.items()
+            if not all(result.lost for result in own)
         ],
     )
-    bundle.finish(summary)
-    return summary

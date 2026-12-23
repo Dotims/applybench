@@ -60,6 +60,11 @@ class Price(Strict):
             + usage.output_tokens * self.output
         ) / MILLION
 
+    def highest(self, prompt: int, answer: int) -> Decimal:
+        """What a call can cost at most, whatever a cache makes of its prompt."""
+        dearest = max(self.input, self.cached, self.cache_write or self.input)
+        return (prompt * dearest + answer * self.output) / MILLION
+
 
 class Zloty(Strict):
     per_usd: Decimal

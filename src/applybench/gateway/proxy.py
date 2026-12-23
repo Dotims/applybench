@@ -1,7 +1,8 @@
-"""A chat completions endpoint in front of every model.
+"""One address in front of every model.
 
-Agents of any origin get its address and a key that is good for one run. The endpoint picks the
-model, books the worst case against the budget, and keeps every answer.
+Agents of any origin get it together with a key that is good for one run. The gateway picks the
+model, books the worst case against the budget, and keeps every answer. It speaks chat completions,
+and next to that the protocol of the vendor whose model it is.
 """
 
 from __future__ import annotations
@@ -12,20 +13,21 @@ import math
 import os
 import secrets
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, NamedTuple
+from typing import NamedTuple
 
 import httpx
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, JsonValue
+from starlette.datastructures import Headers
 
 from applybench.agents.base import TOOK
-from applybench.gateway.budget import Budget, BudgetError, UnbilledError, most_tokens
+from applybench.gateway.budget import Budget, BudgetError, Gauge, UnbilledError
 from applybench.gateway.prices import PriceTable, Usage
 from applybench.gateway.providers import PROVIDERS, ModelRef, Provider
 from applybench.gateway.recording import (
@@ -37,19 +39,10 @@ from applybench.gateway.recording import (
     Recorded,
     Recording,
 )
-
-Key = Annotated[str, Header()]
+from applybench.gateway.wires import CHAT, WIRES, NoSettingError, NotPassedOnError, Wire
 
 # Without a limit the cost of a call has no upper end.
 LONGEST_ANSWER = 8192
-# Nothing else travels on: a faster tier, a paid search or a second answer would cost extra.
-PASSED_ON = frozenset(
-    {
-        "messages", "tools", "tool_choice", "parallel_tool_calls", "response_format",
-        "temperature", "top_p", "seed", "stop", "reasoning_effort",
-        "frequency_penalty", "presence_penalty",
-    }
-)  # fmt: skip
 TRY_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
 PAUSES = (1.0, 4.0, 15.0)
 # These say that the account or the provider is at fault. Any other refusal is the agent's to read.
@@ -74,6 +67,10 @@ class EndedError(Exception):
     """The run was over before the answer came."""
 
 
+class AllSpentError(BudgetError, UnbilledError):
+    """All runs together have used up what they may cost, so this call was not made."""
+
+
 class Call(BaseModel):
     """One answered request, as it goes into the result of a run."""
 
@@ -93,6 +90,15 @@ class Turn(NamedTuple):
     call: Call
     request: Json
     answer: Json
+    wire: Wire = CHAT
+
+
+class Bill(NamedTuple):
+    """What one call can cost at most, and what it costs by the count of the provider."""
+
+    highest: Usage
+    worst: Decimal
+    cost: Callable[[Usage], Decimal]
 
 
 @dataclass
@@ -109,56 +115,53 @@ class Session:
     started: float = field(default_factory=time.monotonic)
     calls: list[Call] = field(default_factory=list)
     asked: Asked = field(default_factory=Asked)
+    gauge: Gauge = field(default_factory=Gauge)
+    # Time lost to a provider that was busy.
+    waited: float = 0.0
     # Why the budget of the run turned a request down.
     refused: str = ""
     # Why the run says nothing about the agent.
     trouble: str = ""
+    # Whether that stays so, whatever comes after it.
+    spoiled: bool = False
     cut_short: bool = False
+    over: bool = False
     working: set[asyncio.Task[Turn]] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        self._before = self.budget.spent
+
+    @property
+    def whole(self) -> bool:
+        """Whether the run had all of its money. An earlier try may have used some of it."""
+        return not self._before
+
+    @property
+    def usd(self) -> Decimal:
+        return sum((call.usd for call in self.calls), Decimal(0))
+
+    @property
+    def unsettled(self) -> Decimal:
+        """What calls can have cost whose answer never came."""
+        return self.budget.spent - self._before - self.usd
 
     def seconds(self) -> float:
         """The time the run has taken. An answer from the recording counts as long as it did."""
-        shift = sum(call.seconds if call.replayed else -call.waited for call in self.calls)
-        passed = time.monotonic() - self.started + shift
+        recorded = sum(call.seconds for call in self.calls if call.replayed)
+        passed = time.monotonic() - self.started + recorded - self.waited
         return max(passed, self.time_limit) if self.cut_short else passed
 
     def add(self, turn: Turn) -> None:
         self.calls.append(turn.call)
-        # The agent got over whatever had gone wrong before.
-        self.trouble = ""
+        if not self.spoiled:
+            # The agent got over whatever had gone wrong before.
+            self.trouble = ""
         if self.listener:
             self.listener(turn)
 
-
-def _count(usage: Mapping[str, JsonValue], name: str, part: str = "") -> int:
-    found = usage.get(name)
-    if part:
-        found = found.get(part) if isinstance(found, dict) else None
-    return max(found, 0) if isinstance(found, int) else 0
-
-
-def usage_of(answer: Mapping[str, JsonValue]) -> Usage | None:
-    """Nothing when the provider did not say, which must not pass for a free call."""
-    usage = answer.get("usage")
-    if not isinstance(usage, dict) or "prompt_tokens" not in usage:
-        return None
-    read = _count(usage, "prompt_tokens")
-    cached = min(read, _count(usage, "prompt_tokens_details", "cached_tokens"))
-    written = _count(usage, "prompt_tokens_details", "cache_write_tokens")
-    return Usage(
-        input_tokens=read,
-        cached_tokens=cached,
-        cache_write_tokens=min(read - cached, written),
-        # Reasoning that a provider leaves out of the parts still shows in the total.
-        output_tokens=max(_count(usage, "completion_tokens"), _count(usage, "total_tokens") - read),
-        reasoning_tokens=_count(usage, "completion_tokens_details", "reasoning_tokens"),
-    )
-
-
-def _longest(body: Json, allowed: int) -> int:
-    """The longest answer the agent asked for, as far as the run allows it."""
-    limits = [body.get(name) for name in ("max_completion_tokens", "max_tokens")]
-    return min([allowed, *(limit for limit in limits if isinstance(limit, int) and limit > 0)])
+    def spoil(self, reason: str) -> None:
+        """The agent did not get what it was promised, so its run cannot count any more."""
+        self.trouble, self.spoiled = reason, True
 
 
 class Gateway:
@@ -182,26 +185,38 @@ class Gateway:
         self._mode = mode
         self._recording = recording
         self._providers = providers
-        self._today = today or date.today()
+        self._today = today
         self._sessions: dict[str, Session] = {}
 
     def open(self, session: Session) -> str:
         key = f"run-{secrets.token_urlsafe(24)}"
         self._sessions[key] = session
+        session.over = False
         return key
 
     async def close(self, key: str) -> None:
         """Ends the run. An answer nobody waits for would keep a local model busy."""
         session = self._sessions.pop(key)
+        session.over = True
         for work in session.working:
             work.cancel()
         await asyncio.gather(*session.working, return_exceptions=True)
 
-    def session(self, authorization: str) -> Session | None:
-        return self._sessions.get(authorization.removeprefix("Bearer ").strip())
+    def session(self, headers: Headers) -> Session | None:
+        """Every vendor has a header of its own for the key, and so have the clients they offer."""
+        for name in ("authorization", "x-api-key", "x-goog-api-key"):
+            if session := self._sessions.get(headers.get(name, "").removeprefix("Bearer ").strip()):
+                return session
+        return None
 
-    async def chat(self, session: Session, body: Json) -> Turn:
-        work = asyncio.create_task(self._chat(session, body))
+    def speaks(self, session: Session, wire: Wire) -> bool:
+        return bool(self._providers[session.model.provider].address(wire.path))
+
+    async def ask(self, session: Session, wire: Wire, body: Json) -> Turn:
+        # The end can come between the key of a request and the rest of it.
+        if session.over:
+            raise EndedError("the run is over")
+        work = asyncio.create_task(self._answer(session, wire, body))
         session.working.add(work)
         try:
             return await work
@@ -212,53 +227,64 @@ class Gateway:
         finally:
             session.working.discard(work)
 
-    async def _chat(self, session: Session, body: Json) -> Turn:
+    async def _answer(self, session: Session, wire: Wire, body: Json) -> Turn:
         """Answers from the recording or from the provider, whichever the mode asks for."""
         provider = self._providers[session.model.provider]
-        longest = _longest(body, session.longest_answer)
-        request: Json = {name: value for name, value in body.items() if name in PASSED_ON}
-        request |= session.model.asks()
-        request |= {"model": session.model.model, provider.limit: longest}
-        highest = Usage(input_tokens=most_tokens(request), output_tokens=longest)
-        worst = self._cost(session.model, highest)
+        longest = min(session.longest_answer, wire.longest(body) or session.longest_answer)
         try:
-            with session.budget.booked(worst) as booking:
-                turn = await self._turn(session, request, highest, worst)
+            request = wire.request(body, session.model, provider, longest)
+        except NoSettingError as failure:
+            session.spoil(str(failure))
+            raise
+        told, around = wire.conversation(request)
+        most = session.gauge.most(told, around, wire.hidden_tokens)
+        try:
+            bill = self._bill(session.model, most, longest)
+        except LookupError as failure:
+            session.spoil(str(failure))
+            raise NotPassedOnError(str(failure)) from None
+        try:
+            with session.budget.booked(bill.worst) as booking:
+                turn = await self._turn(session, wire, request, bill)
                 booking.actual = turn.call.usd
+        except AllSpentError:
+            raise
         except BudgetError as refusal:
             session.refused = str(refusal)
             raise
+        usage = turn.call.usage
+        session.gauge.learn(told, around, usage.input_tokens + usage.output_tokens)
         session.add(turn)
         if session.seconds() > session.time_limit:
             await _never()
         return turn
 
-    async def _turn(self, session: Session, request: Json, highest: Usage, worst: Decimal) -> Turn:
+    async def _turn(self, session: Session, wire: Wire, request: Json, bill: Bill) -> Turn:
         known = session.names.hide(request)
         place = self._place(session, known)
         recorded = self._recording.read(place) if self._recording and place else None
-        if recorded and recorded.response is None:
+        if recorded and recorded.ends(session.time_limit):
             session.cut_short = True
             await _never()
         if recorded and recorded.response is not None:
             answer = session.names.show(recorded.response)
-            usd = self._cost(session.model, recorded.usage)
             call = Call(started=time.time(), seconds=recorded.seconds, usage=recorded.usage,
-                        usd=usd, replayed=True)  # fmt: skip
-            return Turn(session.model.provider, call, request, answer)
+                        usd=bill.cost(recorded.usage), replayed=True)  # fmt: skip
+            return Turn(session.model.provider, call, request, answer, wire)
         if self._mode is Mode.REPLAY:
-            session.trouble = "the recording does not hold what this run asked"
+            session.spoil("the recording does not hold what this run asked")
             raise NotRecordedError(session.trouble)
 
-        started = time.monotonic()
+        started, waited = time.monotonic(), session.waited
         try:
-            answer, call = await self._live(session, request, highest, worst)
+            answer, call = await self._live(session, wire, request, bill)
         except asyncio.CancelledError:
             if session.seconds() >= session.time_limit:
-                self._keep(place, None, Usage(), time.monotonic() - started)
+                took = time.monotonic() - started - (session.waited - waited)
+                self._keep(place, None, Usage(), took, session.time_limit)
             raise
         self._keep(place, session.names.hide(answer), call.usage, call.seconds)
-        return Turn(session.model.provider, call, request, answer)
+        return Turn(session.model.provider, call, request, answer, wire)
 
     def _place(self, session: Session, known: Json) -> Path | None:
         before = session.asked.before(known)
@@ -266,44 +292,65 @@ class Gateway:
             return None
         return self._recording.path(str(session.model), known, session.attempt, before)
 
-    def _keep(self, place: Path | None, answer: Json | None, usage: Usage, seconds: float) -> None:
+    def _keep(
+        self,
+        place: Path | None,
+        answer: Json | None,
+        usage: Usage,
+        seconds: float,
+        time_limit: float | None = None,
+    ) -> None:
         if self._recording and place:
-            recorded = Recorded(response=answer, usage=usage, seconds=round(seconds, 3))
+            recorded = Recorded(
+                response=answer, usage=usage, seconds=round(seconds, 3), time_limit=time_limit
+            )
             self._recording.write(place, recorded)
 
-    def _cost(self, model: ModelRef, usage: Usage) -> Decimal:
+    def _bill(self, model: ModelRef, prompt: int, answer: int) -> Bill:
+        """By the prices of today. A long suite can see them change."""
+        highest = Usage(input_tokens=prompt, output_tokens=answer)
         if not self._providers[model.provider].paid:
-            return Decimal(0)
-        return self._prices.cost(model.priced, usage, self._today)
+            return Bill(highest, Decimal(0), lambda _: Decimal(0))
+        day = self._today or date.today()
+        worst = self._prices.price(model.priced, day, prompt).highest(prompt, answer)
+        return Bill(highest, worst, lambda usage: self._prices.cost(model.priced, usage, day))
 
     async def _live(
-        self, session: Session, request: Json, highest: Usage, worst: Decimal
+        self, session: Session, wire: Wire, request: Json, bill: Bill
     ) -> tuple[Json, Call]:
         try:
-            with self._budget.booked(worst) as booking:
-                started = time.time()
-                answer, seconds, waited = await self._ask(session.model.provider, request)
-                usage = usage_of(answer) or highest
-                booking.actual = self._cost(session.model, usage)
+            with self._budget.booked(bill.worst) as booking:
+                started, before = time.time(), session.waited
+                answer, seconds = await self._ask(session, wire, request)
+                waited = session.waited - before
+                usage = wire.usage(answer)
+                if usage:
+                    booking.actual = bill.cost(usage)
         except BudgetError as refusal:
-            session.trouble = f"the budget of all runs: {refusal}"
-            raise
+            session.spoil(f"the budget of all runs: {refusal}")
+            raise AllSpentError(session.trouble) from None
         except ProviderError as failure:
             if failure.status in NOT_THE_AGENT:
                 session.trouble = str(failure)
             raise
         return answer, Call(
-            started=started, seconds=seconds, waited=waited, usage=usage, usd=booking.actual
+            started=started,
+            seconds=seconds,
+            waited=round(waited, 3),
+            usage=usage or bill.highest,
+            usd=booking.actual,
         )
 
-    async def _ask(self, name: str, request: Json) -> tuple[Json, float, float]:
-        """The answer, how long it took, and the time before that lost to a busy provider."""
-        began = time.monotonic()
+    async def _ask(self, session: Session, wire: Wire, request: Json) -> tuple[Json, float]:
+        """The answer and how long it took, without the time that a busy provider takes away."""
+        name = session.model.provider
         for pause in (*PAUSES, None):
             started = time.monotonic()
-            answer = await self._post(self._providers[name], request)
+            answer = await self._post(self._providers[name], wire, request)
             if answer.status_code not in TRY_AGAIN or pause is None:
                 break
+            # Given back before the pause, or the time of the run could end in the middle of it.
+            session.waited += time.monotonic() - started + pause
             await asyncio.sleep(pause)
         if answer.status_code != httpx.codes.OK:
             reason = f"{name} answered {answer.status_code}: {answer.text[:300]}"
@@ -312,19 +359,18 @@ class Gateway:
             content = answer.json()
         except json.JSONDecodeError:
             raise ProviderError(f"{name} did not answer with JSON") from None
-        return content, round(time.monotonic() - started, 3), round(started - began, 3)
+        return content, round(time.monotonic() - started, 3)
 
-    async def _post(self, provider: Provider, request: Json) -> httpx.Response:
-        headers = {}
-        if provider.key_env:
-            headers["Authorization"] = f"Bearer {os.environ[provider.key_env]}"
-        address = f"{provider.base_url}/chat/completions"
+    async def _post(self, provider: Provider, wire: Wire, request: Json) -> httpx.Response:
+        headers = wire.headers(os.environ[provider.key_env].strip()) if provider.key_env else {}
+        address = provider.address(wire.path)
         try:
             return await self._client.post(address, json=request, headers=headers)
         except (httpx.ConnectError, httpx.ConnectTimeout) as failure:
             raise RefusedError(f"{provider.base_url} cannot be reached: {failure}") from None
         except httpx.HTTPError as failure:
-            raise ProviderError(f"the answer got lost: {failure!r}") from None
+            # What the client says about a header it cannot send has the key in it.
+            raise ProviderError(f"the answer got lost: {type(failure).__name__}") from None
 
 
 async def _never() -> None:
@@ -366,26 +412,38 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
     app = FastAPI(title="applybench model gateway", docs_url=None, redoc_url=None)
 
     @app.get("/v1/models")
-    async def models(authorization: Key = "") -> Response:
-        session = gateway.session(authorization)
+    async def models(request: Request) -> Response:
+        session = gateway.session(request.headers)
         if session is None:
             return _refused(401, "invalid_api_key", "this key does not belong to a running run")
         entry = {"id": session.model.model, "object": "model", "owned_by": session.model.provider}
         return JSONResponse({"object": "list", "data": [entry]})
 
-    @app.post("/v1/chat/completions")
-    async def chat(request: Request, authorization: Key = "") -> Response:
-        session = gateway.session(authorization)
+    for wire in WIRES.values():
+        app.post(f"/v1/{wire.path}")(_endpoint(gateway, wire))
+    return app
+
+
+def _endpoint(gateway: Gateway, wire: Wire) -> Callable[[Request], Awaitable[Response]]:
+    async def answer(request: Request) -> Response:
+        session = gateway.session(request.headers)
         if session is None:
             return _refused(401, "invalid_api_key", "this key does not belong to a running run")
+        if not gateway.speaks(session, wire):
+            reason = f"models of {session.model.provider} are not reached at {wire.path}"
+            return _refused(404, "not_found", reason)
         try:
             body = json.loads(await request.body())
         except ValueError:
             body = None
         if not isinstance(body, dict):
             return _refused(400, "invalid_request", "the request is not a JSON object")
+        if body.get("stream") and wire is not CHAT:
+            return _refused(400, "invalid_request", f"{wire.path} gives no answers in pieces here")
         try:
-            turn = await gateway.chat(session, body)
+            turn = await gateway.ask(session, wire, body)
+        except (NoSettingError, NotPassedOnError) as refusal:
+            return _refused(400, "invalid_request", str(refusal))
         except BudgetError as refusal:
             return _refused(402, "budget_exceeded", str(refusal))
         except NotRecordedError as refusal:
@@ -403,4 +461,4 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
         pieces = _pieces(turn.answer, with_usage)
         return StreamingResponse(pieces, media_type="text/event-stream", headers=took)
 
-    return app
+    return answer

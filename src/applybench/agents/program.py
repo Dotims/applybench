@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
+import shutil
 import signal
 from contextlib import nullcontext, suppress
 from dataclasses import asdict, dataclass
@@ -56,6 +58,18 @@ class Program:
 
     def __call__(self) -> Program:
         return self
+
+    @property
+    def digest(self) -> str:
+        """Tells two versions apart. The command itself can hold a key or a private path."""
+        seen = hashlib.sha256()
+        for word in self.command:
+            seen.update(hashlib.sha256(word.encode()).digest())
+            with suppress(OSError, ValueError):
+                place = Path(shutil.which(word) or word)
+                if place.is_file():
+                    seen.update(place.read_bytes())
+        return seen.hexdigest()[:16]
 
     async def run(self, context: Context) -> Handback:
         folder = context.resume_path.parent

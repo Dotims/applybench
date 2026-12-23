@@ -10,14 +10,14 @@ from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
 from applybench.gateway.access import Access
-from applybench.gateway.providers import ModelRef, Provider
+from applybench.gateway.providers import model_ref
 from applybench.gateway.recording import Mode
 from applybench.judge.events import final_state
 from applybench.report import EpisodeResult, RunSummary
 from applybench.runner import AgentFactory, run_suite
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
-from tests.fake_provider import FakeProvider
+from tests.fake_provider import FakeProvider, providers
 
 # Gets the page and the address all pages of the task start with.
 Work = Callable[[Page, str], Awaitable[None]]
@@ -45,6 +45,7 @@ async def run_with_model(
     refs: list[TaskRef],
     out: Path,
     *,
+    model: str = "anthropic/claude-haiku-5-5",
     mode: Mode = Mode.LIVE,
     usd: Decimal | None = None,
     calls_per_run: int | None = None,
@@ -54,12 +55,12 @@ async def run_with_model(
     """Runs an agent whose model is the fake one."""
     name = "agent@haiku"
     access = Access(
-        models={name: ModelRef("anthropic", "claude-haiku-5-5")},
+        models={name: model_ref(model)},
         mode=mode,
         recording=None if mode is Mode.LIVE else out / "recording",
         usd=usd,
         calls_per_run=calls_per_run,
-        providers={"anthropic": Provider(base_url=f"{fake.origin}/v1", key_env="FAKE_KEY")},
+        providers=providers(fake.origin),
     )
     seen: list[EpisodeResult] = []
     summary = await run_suite(

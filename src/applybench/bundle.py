@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
+import os
 import re
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,7 +29,7 @@ class Job(NamedTuple):
 
 
 class OtherRunError(ValueError):
-    """What is in the directory was planned in another way, so the two cannot become one run."""
+    """The run cannot have this directory: another one is at work there or was planned otherwise."""
 
 
 def _flat(plan: Plan) -> dict[str, JsonValue]:
@@ -38,12 +41,36 @@ class Bundle:
     def __init__(self, out: Path) -> None:
         self._out = out
         self._plan = out / "plan.json"
+        self._summary = out / "summary.json"
+        # What models have cost so far, call by call.
+        self.spending = out / "spending.jsonl"
 
-    def begin(self, plan: Plan, jobs: Iterable[Job], resume: bool) -> dict[Job, EpisodeResult]:
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        """Two processes would write over each other's results, and each would pay for all of it."""
+        self._out.mkdir(parents=True, exist_ok=True)
+        folder = os.open(self._out, os.O_RDONLY)
+        try:
+            try:
+                fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise OtherRunError(f"another run is at work in {self._out}") from None
+            yield
+        finally:
+            os.close(folder)
+
+    def begin(self, plan: Plan, jobs: Collection[Job], resume: bool) -> dict[Job, EpisodeResult]:
         """Makes room for the run. When it goes on from before, gives back what is done."""
-        if resume and self._plan.exists():
+        if len({job.file_name for job in jobs}) < len(jobs):
+            raise OtherRunError(f"two of these would share their files: {plan.contestants}")
+        goes_on = resume and self._plan.exists()
+        if goes_on:
             self._compare(plan)
+        # Until this run is over, the numbers of an earlier one would pass for its own.
+        self._summary.unlink(missing_ok=True)
+        if goes_on:
             return self._finished(jobs)
+        self.spending.unlink(missing_ok=True)
         shutil.rmtree(self._out / "frames", ignore_errors=True)
         for folder in ("episodes", "traces"):
             (self._out / folder).mkdir(parents=True, exist_ok=True)
@@ -64,7 +91,7 @@ class Bundle:
             changes = "; ".join(f"{name} was {was[name]} and is {now[name]}" for name in other)
             raise OtherRunError(f"{self._plan} is from another run: {changes}")
 
-    def _finished(self, jobs: Iterable[Job]) -> dict[Job, EpisodeResult]:
+    def _finished(self, jobs: Collection[Job]) -> dict[Job, EpisodeResult]:
         """Runs that this machine had spoiled are left out, so they are tried again."""
         done = {}
         for job in jobs:
@@ -102,4 +129,4 @@ class Bundle:
         half.replace(place)
 
     def finish(self, summary: RunSummary) -> None:
-        (self._out / "summary.json").write_text(summary.model_dump_json(indent=2))
+        self._summary.write_text(summary.model_dump_json(indent=2))

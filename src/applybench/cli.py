@@ -228,15 +228,20 @@ def _programs(given: list[str], hidden: list[Path], open_network: bool) -> dict[
 
 
 def _may_spend(models: list[ModelRef], allowed: bool, usd: Decimal | None) -> None:
-    """A model that costs money needs a yes, a limit and a key, before anything starts."""
+    """A model that costs money needs a yes, a limit, a key and a price, before anything starts."""
+    prices = price_table()
     for model in models:
         provider = PROVIDERS[model.provider]
         if not provider.paid:
             continue
         if not allowed or usd is None:
             raise typer.BadParameter(f"{model} costs money: add --allow-paid and --max-usd")
-        if not os.environ.get(provider.key_env):
+        if not os.environ.get(provider.key_env, "").strip():
             raise typer.BadParameter(f"{model} needs a key in {provider.key_env}")
+        try:
+            prices.price(model.priced, date.today())
+        except LookupError as failure:
+            raise typer.BadParameter(str(failure)) from None
 
 
 @app.command()
@@ -292,7 +297,11 @@ def run(
         bool, typer.Option("--allow-paid", help="Models that cost money may be called.")
     ] = False,
     max_usd: Annotated[
-        str | None, typer.Option(help="The most that all runs together may cost, in US dollars.")
+        str | None,
+        typer.Option(
+            help="The most that all runs together may cost, in US dollars. With --resume it "
+            "includes what was spent before."
+        ),
     ] = None,
     max_usd_per_run: Annotated[
         str | None, typer.Option(help="The most that one run may cost, in US dollars.")
