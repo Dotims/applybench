@@ -15,6 +15,7 @@ from applybench.bundle import Bundle, Job
 from applybench.markdown import command, standing
 from applybench.replay import read_trace, steps
 from applybench.report import AgentSummary, Environment, EpisodeResult, Interval, RunSummary
+from applybench.rerun import ended_alike, position
 from applybench.scene import Scene, scene, slips
 from applybench.tasks.families import build_task
 from applybench.tasks.suites import SUITES
@@ -140,10 +141,9 @@ class _Replay(NamedTuple):
 
 
 def _read(run: Path) -> _Run:
-    """The results that count. A run that this machine had spoiled says nothing."""
     summary = RunSummary.model_validate_json((run / "summary.json").read_text())
     bundle = Bundle(run)
-    return _Run(summary, bundle, [result for result in bundle.results() if not result.lost])
+    return _Run(summary, bundle, bundle.judged())
 
 
 def _replays(run: _Run) -> Iterable[_Replay]:
@@ -235,12 +235,7 @@ def _cell(result: EpisodeResult, replays: Sequence[_Replay]) -> Cell:
 
 def _shows(filmed: EpisodeResult, result: EpisodeResult) -> bool:
     """A run is often filmed later, from recorded answers. It has to have ended the same way."""
-    same = (filmed.agent, filmed.task_id, filmed.attempt)
-    if same != (result.agent, result.task_id, result.attempt):
-        return False
-    counted = {"events"}
-    ends = (filmed.verdict.model_dump(exclude=counted), result.verdict.model_dump(exclude=counted))
-    return ends[0] == ends[1]
+    return position(filmed) == position(result) and ended_alike(filmed, result)
 
 
 def _card(replay: _Replay) -> Card:

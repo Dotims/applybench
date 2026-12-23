@@ -14,10 +14,12 @@ An agent gets a made-up candidate, a resume and an application form in a real br
 ```
 git clone https://github.com/Dotims/applybench && cd applybench
 make setup
-uv run applybench run --suite smoke
+uv run applybench run --suite smoke --workers 4
 ```
 
-This needs [uv](https://docs.astral.sh/uv/). It fills in 26 forms with each of the five agents that work without a model and prints a table. With [Ollama](https://ollama.com) a local model takes part as well, and without a graphics card it needs several minutes for a form:
+This needs [uv](https://docs.astral.sh/uv/). It fills in 26 forms with each of the five agents that work without a model and prints a table. `uv run applybench compare results/without-a-model runs/latest` then tells whether every form ended as it did in the published run.
+
+With [Ollama](https://ollama.com) a local model takes part as well, and without a graphics card it needs several minutes for a form:
 
 ```
 ollama pull granite4.1:3b
@@ -91,7 +93,7 @@ flowchart LR
 
 ## How it is tested
 
-`make ci` runs the formatter, the linter, strict type checks and the tests; `make site-ci` does the same for the site.
+`make ci` runs the formatter, the linter, strict type checks and the tests; `make site-ci` does the same for the site. GitHub Actions runs both. It also repeats the published run without a model and compares the two form by form.
 
 - The agent that knows the answers has to get every task right in a real browser. A task it cannot solve is a bug in the task or in the judge.
 - Property tests run the judge on generated tasks and logs. A broken rule never changes the share of right fields, and an event that got lost never adds a right one.

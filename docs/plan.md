@@ -12,7 +12,7 @@
 | Trace and pictures of every step, export, static site with ranking and replays | Done |
 | Results of small open models on a laptop | In progress |
 | Article on why agents fail on application forms | Next |
-| GitHub Actions for the checks, the site and the suites | Next |
+| GitHub Actions for the checks, the site and the published results | Done |
 | Results service: FastAPI and PostgreSQL, judges every run again from its raw events | Next |
 | Tools of model vendors for computer use, tried against a fake provider | Later |
 | Container images, infrastructure as code, monitoring | Later |

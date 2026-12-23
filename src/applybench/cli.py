@@ -35,6 +35,7 @@ from applybench.markdown import render
 from applybench.mcp_server import Desk, serve
 from applybench.replay import Step, read_trace, steps
 from applybench.report import AGENT_NAME, EpisodeResult, RunSummary
+from applybench.rerun import compare as compared
 from applybench.runner import AgentFactory, StoppedError, run_suite
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, Suite, hidden_suite
@@ -166,6 +167,12 @@ def _line(result: EpisodeResult) -> Text:
     )
     # An error may quote a model, and a plain string would be read as markup.
     return Text.assemble(line, (f" {result.error}", "red"))
+
+
+def _finished(run: Path) -> Path:
+    if not (run / "summary.json").exists():
+        raise typer.BadParameter(f"{run} has no summary.json, so it is no finished run")
+    return run
 
 
 def _usd(text: str) -> Decimal:
@@ -459,6 +466,28 @@ def report(
 
 
 @app.command()
+def compare(
+    first: Annotated[Path, typer.Argument(help="A directory written by `applybench run`.")],
+    second: Annotated[Path, typer.Argument(help="Another one with the same agents.")],
+) -> None:
+    """Show every form that two runs of an agent ended differently, for example a published one
+    and your own."""
+    runs = [_finished(run) for run in (first, second)]
+    found = compared(*(Bundle(run).judged() for run in runs))
+    for pair in found.different:
+        for run, result in zip(runs, pair, strict=True):
+            line = Text.assemble(_line(result), ", ready" if result.verdict.ready else "")
+            console.print(Text.assemble(line, (f"  {run}", "dim")), soft_wrap=True)
+    whole = found.same + len(found.different)
+    console.print(f"{found.same} of {whole} forms ended the same way.")
+    for run, count in zip(runs, found.alone, strict=True):
+        if count:
+            console.print(f"{count} more are only in {run}.", soft_wrap=True)
+    if found.different or not whole:
+        raise typer.Exit(1)
+
+
+@app.command()
 def export(
     runs: Annotated[list[Path], typer.Argument(help="Directories written by `applybench run`.")],
     out: Annotated[Path, typer.Option(help="Where the site looks for its data.")] = Path(
@@ -466,10 +495,7 @@ def export(
     ),
 ) -> None:
     """Turn finished runs into the data of the static site. What was run with --film is replayed."""
-    for run in runs:
-        if not (run / "summary.json").exists():
-            raise typer.BadParameter(f"{run} has no summary.json, so it is no finished run")
-    site = write_site(runs, out)
+    site = write_site([_finished(run) for run in runs], out)
     linked = {cell.scene for board in site.boards for row in board.rows for cell in row.cells}
     rows = sum(len(board.rows) for board in site.boards)
     console.print(

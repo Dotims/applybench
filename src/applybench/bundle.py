@@ -80,6 +80,10 @@ class Bundle:
         for place in sorted((self._out / "episodes").glob("*.json")):
             yield EpisodeResult.model_validate_json(place.read_text())
 
+    def judged(self) -> list[EpisodeResult]:
+        """The results that count. A run that this machine had spoiled says nothing."""
+        return [result for result in self.results() if not result.lost]
+
     def _episode(self, job: Job) -> Path:
         return self._out / "episodes" / f"{job.file_name}.json"
 
