@@ -6,6 +6,7 @@ It shows what a model can do without help. The reference agent is measured again
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import ClassVar
 
@@ -14,6 +15,7 @@ from pydantic import JsonValue
 from applybench.agents.base import Context, Handback
 from applybench.agents.chat import Chat, Json, OutOfBudgetError, nearly_over
 from applybench.agents.tools import TOOLS, BrowserTools, Tool, ToolError
+from applybench.tasks.model import Brief
 
 MAX_TURNS = 150
 # A model that repeats itself this often is not going to stop.
@@ -34,8 +36,17 @@ FINISH = Tool(
 )
 HOW_TO = """You work in a browser and see each page as text. Everything you can use has a number \
 in square brackets. Use the tools one step at a time: each of them answers with what it changed. \
-When the form is filled in, call finish."""
+When the form is filled in, call {finish}."""
 TIME_IS_UP = "The time is nearly over. Call finish now and list every field that is still empty."
+
+
+def briefing(brief: Brief, finish: Tool) -> str:
+    """Everything an agent with these tools has to know before it sees the page."""
+    profile = json.dumps(brief.profile, ensure_ascii=False, indent=1)
+    return (
+        f"{brief.instruction}\n\n{HOW_TO.format(finish=finish.name)}\n\n"
+        f"# Candidate profile\n{profile}\n\n# Resume\n{brief.resume_text}"
+    )
 
 
 def offered(tools: tuple[Tool, ...]) -> list[JsonValue]:
@@ -71,16 +82,10 @@ class LoopAgent:
     async def run(self, context: Context) -> Handback:
         if context.model is None:
             raise RuntimeError("this agent needs a model")
-        brief = context.brief
         tools = BrowserTools(context.page, context.resume_path, context.tracer)
-        await context.page.goto(brief.start_url)
-        profile = json.dumps(brief.profile, ensure_ascii=False, indent=1)
-        briefing = (
-            f"{brief.instruction}\n\n{HOW_TO}\n\n"
-            f"# Candidate profile\n{profile}\n\n# Resume\n{brief.resume_text}"
-        )
+        await context.page.goto(context.brief.start_url)
         messages: list[Json] = [
-            {"role": "system", "content": briefing},
+            {"role": "system", "content": briefing(context.brief, FINISH)},
             {"role": "user", "content": f"This page is open:\n{await tools.read_page()}"},
         ]
         async with Chat(context.model) as chat:
@@ -127,14 +132,14 @@ class LoopAgent:
         for name, given in map(_asked, _calls(message)):
             with suppress(ToolError, json.JSONDecodeError):
                 if name == FINISH.name:
-                    return _handback(_arguments(given))
+                    return handback_of(_arguments(given))
         return Handback(notes="The time was over before I was done.")
 
     async def _step(self, tools: BrowserTools, name: str, given: str) -> str | Handback:
         try:
             arguments = _arguments(given)
             if name == FINISH.name:
-                return _handback(arguments)
+                return handback_of(arguments)
             return await tools.call(name, arguments)
         except (ToolError, json.JSONDecodeError) as failure:
             return f"That did not work: {failure}"
@@ -147,7 +152,8 @@ def _arguments(given: str) -> Json:
     return arguments
 
 
-def _handback(arguments: Json) -> Handback:
+def handback_of(arguments: Mapping[str, JsonValue]) -> Handback:
+    """What a model says when it is done, in the shape every agent hands back."""
     fields = arguments.get("needs_candidate")
     if isinstance(fields, str):
         fields = [fields]

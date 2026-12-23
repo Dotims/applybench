@@ -24,6 +24,7 @@ dependencies = [
   "fastapi>=0.168",
   "httpx>=0.29",
   "jinja2>=3.1",
+  "mcp>=2.4",
   "opentelemetry-exporter-otlp-json-file>=0.67b2",
   "opentelemetry-sdk>=1.46",
   "phonenumbers>=9.0",

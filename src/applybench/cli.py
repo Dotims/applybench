@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import os
+import re
 from collections.abc import Collection
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -24,8 +25,9 @@ from applybench.gateway.access import Access
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
 from applybench.gateway.recording import Mode
 from applybench.markdown import render
+from applybench.mcp_server import Desk, serve
 from applybench.replay import Step, read_trace, steps
-from applybench.report import EpisodeResult, RunSummary
+from applybench.report import AGENT_NAME, EpisodeResult, RunSummary
 from applybench.runner import AgentFactory, StoppedError, run_suite
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, Suite, hidden_suite
@@ -37,6 +39,8 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+# Over MCP the standard output belongs to the client.
+aside = Console(stderr=True)
 
 
 def _print_version(value: bool) -> None:
@@ -117,8 +121,8 @@ def _suite(name: str, salt_file: Path | None) -> Suite:
     except (OSError, ValueError) as failure:
         raise typer.BadParameter(f"{salt_file}: {failure}") from None
     if suite.salt_sha256 != HIDDEN_SALT_SHA256:
-        console.print("This salt is not the published one: the tasks are a hidden suite of yours.")
-    console.print("The files in episodes/ show the hidden forms. Share summary.json only.")
+        aside.print("This salt is not the published one: the tasks are a hidden suite of yours.")
+    aside.print("The files in episodes/ and traces/ show hidden forms. Share summary.json only.")
     return suite
 
 
@@ -298,6 +302,40 @@ def run(
     console.print(f"Results: {out / 'summary.json'}")
     if not summary.agents:
         raise typer.Exit(1)
+
+
+def _agent_name(name: str) -> str:
+    if not re.fullmatch(AGENT_NAME, name):
+        raise typer.BadParameter(f"{name!r} is too long or has characters a name cannot have")
+    return name
+
+
+@app.command()
+def mcp(
+    name: Annotated[
+        str, typer.Option(callback=_agent_name, help="What your agent is called in the results.")
+    ],
+    out: Annotated[
+        Path,
+        typer.Option(help="Directory for the result bundle. A run in it that is not over goes on."),
+    ],
+    suite_name: SuiteName = "smoke",
+    salt_file: SaltFile = None,
+    time_limit: Annotated[
+        float, typer.Option(min=1, help="Seconds your agent has for one form.")
+    ] = TIME_LIMIT,
+) -> None:
+    """Serve a suite to an MCP client, so that an agent of yours can take part."""
+    suite = _suite(suite_name, salt_file)
+
+    async def begin(desk: Desk) -> None:
+        await run_suite(
+            suite.name, suite.refs, {name: lambda: desk}, out, on_result=desk.note,
+            salt_sha256=suite.salt_sha256, time_limit=time_limit, resume=True, pace=desk.pace,
+            channel="mcp",
+        )  # fmt: skip
+
+    asyncio.run(serve(begin))
 
 
 @app.command()

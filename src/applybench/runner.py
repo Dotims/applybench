@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 from collections import Counter, deque
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Mapping
 from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import uvicorn
@@ -545,8 +545,13 @@ async def run_suite(
     time_limit: float = TIME_LIMIT,
     stop_after: float = math.inf,
     resume: bool = False,
+    pace: Callable[[int], Awaitable[None]] | None = None,
+    channel: Literal["run", "mcp"] = "run",
 ) -> RunSummary:
-    """Runs every agent on every task. With `resume` it goes on with what `out` already holds."""
+    """Runs every agent on every task. With `resume` it goes on with what `out` already holds.
+
+    `pace` is awaited before each run and gets the number of runs that are left.
+    """
     token = secrets.token_urlsafe(24)
     began = time.monotonic()
     attempts = range(1, repeats + 1)
@@ -570,6 +575,7 @@ async def run_suite(
             suite_sha256=measure(refs).suite(refs),
             public_sha256=measure(SUITES["public"]).suite(SUITES["public"]),
             salt_sha256=salt_sha256,
+            channel=channel,
             contestants=list(agents),
             repeats=repeats,
             workers=crew_size,
@@ -590,6 +596,8 @@ async def run_suite(
                 if time.monotonic() - began > stop_after:
                     stopped = f"{stop_after:g} s have passed"
                     return
+                if pace:
+                    await pace(len(waiting))
                 job = waiting.popleft()
                 try:
                     result = await _attempt(harness, job, agents[job.agent])

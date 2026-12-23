@@ -17,6 +17,7 @@ from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
 SCHEMA_VERSION: Literal["6"] = "6"
+AGENT_NAME = r"^[A-Za-z0-9][\w .:/+=@-]{0,119}$"
 _Z95 = 1.959964
 
 
@@ -95,7 +96,7 @@ class ModelSummary(BaseModel):
 
 
 class AgentSummary(BaseModel):
-    agent: str = Field(pattern=r"^[A-Za-z0-9][\w .:/+=@-]{0,119}$")
+    agent: str = Field(pattern=AGENT_NAME)
     runs: int
     tasks: int
     accuracy: float
@@ -140,6 +141,8 @@ class Plan(BaseModel):
     public_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     # Only a hidden suite has a salt.
     salt_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
+    # Whether the harness ran the agents or an agent from outside came over MCP.
+    channel: Literal["run", "mcp"] = "run"
     contestants: list[str]
     repeats: int
     workers: int

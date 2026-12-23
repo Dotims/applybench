@@ -257,14 +257,19 @@ def test_the_markdown_report_has_the_other_two_shares_the_specification_promises
 
 def test_the_command_in_the_report_repeats_the_run() -> None:
     names = ("oracle", "loop@ollama/qwen3.5:2b+seed=1", "loop@anthropic/claude-haiku-5-5")
-    rows = [summarise(name, [episode("classic-en-1")]) for name in names]
     limits = {"time_limit": 60.0, "calls_per_run": 40, "usd_per_run": Decimal("0.05")}
-    text = render(finished().model_copy(update={"agents": rows, **limits}))
+    text = render(finished().model_copy(update={"contestants": list(names), **limits}))
 
     assert (
         "--agents oracle,loop --model ollama/qwen3.5:2b+seed=1,anthropic/claude-haiku-5-5 "
         "--repeats 1 --workers 1 --time-limit 60 --max-calls 40 --max-usd-per-run 0.05`" in text
     )
+
+
+def test_the_report_of_an_agent_from_outside_names_the_server_it_used() -> None:
+    summary = finished().model_copy(update={"channel": "mcp", "contestants": ["my agent"]})
+
+    assert "Command: `uv run applybench mcp --suite smoke --name 'my agent'`" in render(summary)
 
 
 @pytest.mark.parametrize(

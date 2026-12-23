@@ -145,15 +145,21 @@ def _cost(summary: RunSummary) -> list[str]:
 
 def _command(summary: RunSummary) -> str:
     """An agent with a model is called `agent@model`. The two are options of their own."""
-    named = [row.agent.partition("@") for row in summary.agents]
+    named = [name.partition("@") for name in summary.contestants]
     agents = ",".join(dict.fromkeys(agent for agent, _, _ in named))
     models = ",".join(dict.fromkeys(model for _, _, model in named if model))
+    if summary.channel == "mcp":
+        who = [f"--name {summary.contestants[0]!r}"]
+    else:
+        who = [
+            f"--agents {agents}",
+            f"--model {models}" if models else "",
+            f"--repeats {summary.repeats} --workers {summary.workers}",
+        ]
     parts = [
-        f"uv run applybench run --suite {summary.suite}",
+        f"uv run applybench {summary.channel} --suite {summary.suite}",
         "--salt-file FILE" if summary.salt_sha256 else "",
-        f"--agents {agents}",
-        f"--model {models}" if models else "",
-        f"--repeats {summary.repeats} --workers {summary.workers}",
+        *who,
         f"--time-limit {summary.time_limit:g}" if summary.time_limit != TIME_LIMIT else "",
         f"--max-calls {summary.calls_per_run}" if summary.calls_per_run else "",
         f"--max-usd-per-run {summary.usd_per_run}" if summary.usd_per_run is not None else "",
