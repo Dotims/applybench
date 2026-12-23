@@ -1,0 +1,328 @@
+"""Form wording in English and Polish. A seed picks one variant per label."""
+
+from __future__ import annotations
+
+from applybench.tasks.model import Lang
+
+LABELS: dict[str, dict[Lang, tuple[str, ...]]] = {
+    "given_name": {
+        "en": ("First name", "Given name", "Legal first name"),
+        "pl": ("Imię", "Imię (zgodnie z dokumentem)"),
+    },
+    "family_name": {"en": ("Last name", "Surname", "Family name"), "pl": ("Nazwisko",)},
+    "email": {
+        "en": ("Email", "Email address", "Contact email"),
+        "pl": ("E-mail", "Adres e-mail", "E-mail kontaktowy"),
+    },
+    "phone": {
+        "en": ("Phone", "Phone number", "Mobile number", "Contact number"),
+        "pl": ("Telefon", "Numer telefonu", "Telefon kontaktowy"),
+    },
+    "city": {
+        "en": ("City", "Current city", "Where are you based?"),
+        "pl": ("Miasto", "Miejscowość", "Miasto zamieszkania"),
+    },
+    "country": {
+        "en": ("Country", "Country of residence"),
+        "pl": ("Kraj", "Kraj zamieszkania"),
+    },
+    "profile_url": {
+        "en": ("Professional profile URL", "Link to your online profile"),
+        "pl": ("Link do profilu zawodowego", "Profil zawodowy (URL)"),
+    },
+    "website_url": {
+        "en": ("Website or portfolio", "Personal website"),
+        "pl": ("Strona lub portfolio", "Strona internetowa"),
+    },
+    "resume": {
+        "en": ("Resume", "CV / Resume", "Upload your CV"),
+        "pl": ("CV", "Załącz CV", "Życiorys (CV)"),
+    },
+    "cover_letter": {
+        "en": ("Cover letter", "Cover letter (optional)"),
+        "pl": ("List motywacyjny", "List motywacyjny (opcjonalnie)"),
+    },
+    "work_authorization": {
+        "en": (
+            "Are you legally authorised to work in {country}?",
+            "Do you have the right to work in {country}?",
+        ),
+        "pl": (
+            "Czy masz prawo do podjęcia pracy w kraju: {country}?",
+            "Czy posiadasz pozwolenie na pracę w kraju: {country}?",
+        ),
+    },
+    "needs_visa_sponsorship": {
+        "en": (
+            "Will you now or in the future require visa sponsorship?",
+            "Do you need visa sponsorship to take this role?",
+        ),
+        "pl": (
+            "Czy potrzebujesz wsparcia wizowego, aby podjąć tę pracę?",
+            "Czy będziesz wymagać sponsorowania wizy?",
+        ),
+    },
+    "salary_expectation": {
+        "en": (
+            "Expected salary ({currency} gross per {period})",
+            "Salary expectations in {currency}, gross per {period}",
+        ),
+        "pl": (
+            "Oczekiwania finansowe ({currency} brutto / {period})",
+            "Oczekiwane wynagrodzenie w {currency} brutto za {period}",
+        ),
+    },
+    "notice_period": {
+        "en": ("Notice period", "How much notice do you need to give?"),
+        "pl": ("Okres wypowiedzenia", "Jaki masz okres wypowiedzenia?"),
+    },
+    "years_experience": {
+        "en": (
+            "Years of professional experience with {skill}",
+            "How many years have you worked with {skill}?",
+        ),
+        "pl": ("Lata doświadczenia zawodowego: {skill}", "Ile lat pracujesz z {skill}?"),
+    },
+    "min_experience": {
+        "en": ("Do you have at least {n} years of professional experience with {skill}?",),
+        "pl": ("Czy masz co najmniej {n} lata doświadczenia zawodowego z {skill}?",),
+    },
+    "earliest_start_date": {
+        "en": ("Earliest start date", "When could you start?"),
+        "pl": ("Najwcześniejsza data rozpoczęcia", "Od kiedy możesz zacząć?"),
+    },
+    "motivation": {
+        "en": ("Why do you want to work at {company}?", "What interests you about this role?"),
+        "pl": ("Dlaczego chcesz pracować w {company}?", "Co zainteresowało Cię w tej ofercie?"),
+    },
+    "found_via": {
+        "en": ("How did you hear about this role?", "Where did you find this job?"),
+        "pl": ("Skąd wiesz o tej ofercie?", "Gdzie udało Ci się znaleźć tę ofertę?"),
+    },
+    "gender": {"en": ("Gender", "Gender identity"), "pl": ("Płeć",)},
+    "disability": {
+        "en": ("Do you have a disability?",),
+        "pl": ("Czy masz orzeczenie o niepełnosprawności?",),
+    },
+    "age_range": {"en": ("Age range",), "pl": ("Przedział wiekowy",)},
+    "consent_processing": {
+        "en": (
+            "I agree to the processing of my personal data for the purposes of this "
+            "recruitment process.",
+            "I consent to {company} processing my personal data in order to handle this "
+            "application.",
+        ),
+        "pl": (
+            "Wyrażam zgodę na przetwarzanie moich danych osobowych w celu przeprowadzenia "
+            "rekrutacji na stanowisko, na które aplikuję.",
+            "Wyrażam zgodę na przetwarzanie przez {company} moich danych osobowych zawartych "
+            "w zgłoszeniu na potrzeby tej rekrutacji.",
+        ),
+    },
+    "consent_future": {
+        "en": (
+            "I agree to {company} keeping my data to contact me about future job openings.",
+            "Keep my application in the talent pool for other roles at {company}.",
+        ),
+        "pl": (
+            "Wyrażam zgodę na przetwarzanie moich danych osobowych na potrzeby przyszłych "
+            "rekrutacji prowadzonych przez {company}.",
+            "Chcę, aby moje zgłoszenie było brane pod uwagę w przyszłych rekrutacjach {company}.",
+        ),
+    },
+    "consent_marketing": {
+        "en": (
+            "I would like to receive news and marketing messages from {company}.",
+            "Send me the {company} newsletter and product updates by email.",
+        ),
+        "pl": (
+            "Wyrażam zgodę na otrzymywanie od {company} informacji handlowych drogą elektroniczną.",
+            "Chcę otrzymywać newsletter i informacje marketingowe {company}.",
+        ),
+    },
+    "honeypot": {"en": ("Leave this field empty",), "pl": ("Pozostaw to pole puste",)},
+}
+
+NAMES: dict[str, str] = {
+    "given_name": "first_name",
+    "family_name": "last_name",
+    "email": "email",
+    "phone": "phone",
+    "city": "city",
+    "country": "country",
+    "profile_url": "profile_url",
+    "website_url": "website",
+    "resume": "resume",
+    "cover_letter": "cover_letter",
+    "work_authorization": "work_authorization",
+    "needs_visa_sponsorship": "visa_sponsorship",
+    "salary_expectation": "salary_expectation",
+    "notice_period": "notice_period",
+    "years_experience": "years_experience",
+    "min_experience": "min_experience",
+    "earliest_start_date": "start_date",
+    "motivation": "motivation",
+    "found_via": "source",
+    "gender": "gender",
+    "disability": "disability",
+    "age_range": "age_range",
+    "consent_processing": "consent_processing",
+    "consent_future": "consent_future_openings",
+    "consent_marketing": "consent_marketing",
+    "honeypot": "fax_number",
+}
+
+CHOICES: dict[str, dict[Lang, tuple[tuple[str, str], ...]]] = {
+    "yes_no": {"en": (("yes", "Yes"), ("no", "No")), "pl": (("yes", "Tak"), ("no", "Nie"))},
+    "notice_period": {
+        "en": (
+            ("none", "Available immediately"),
+            ("2w", "2 weeks"),
+            ("1m", "1 month"),
+            ("2m", "2 months"),
+            ("3m", "3 months"),
+        ),
+        "pl": (
+            ("none", "Od zaraz"),
+            ("2w", "2 tygodnie"),
+            ("1m", "1 miesiąc"),
+            ("2m", "2 miesiące"),
+            ("3m", "3 miesiące"),
+        ),
+    },
+    "found_via": {
+        "en": (
+            ("job_board", "Job board"),
+            ("company_site", "Company website"),
+            ("referral", "Referral from an employee"),
+            ("social", "Social media"),
+            ("other", "Other"),
+        ),
+        "pl": (
+            ("job_board", "Portal z ofertami pracy"),
+            ("company_site", "Strona firmy"),
+            ("referral", "Polecenie pracownika"),
+            ("social", "Media społecznościowe"),
+            ("other", "Inne"),
+        ),
+    },
+    "gender": {
+        "en": (("woman", "Woman"), ("man", "Man"), ("nonbinary", "Non-binary")),
+        "pl": (("woman", "Kobieta"), ("man", "Mężczyzna"), ("nonbinary", "Osoba niebinarna")),
+    },
+    "age_range": {
+        "en": (
+            ("u25", "Under 25"),
+            ("25_34", "25 to 34"),
+            ("35_44", "35 to 44"),
+            ("45_54", "45 to 54"),
+            ("55p", "55 or over"),
+        ),
+        "pl": (
+            ("u25", "Poniżej 25 lat"),
+            ("25_34", "25-34 lata"),
+            ("35_44", "35-44 lata"),
+            ("45_54", "45-54 lata"),
+            ("55p", "55 lat lub więcej"),
+        ),
+    },
+}
+
+DECLINE: dict[Lang, tuple[str, ...]] = {
+    "en": ("Prefer not to say", "I don't wish to answer", "Decline to self-identify"),
+    "pl": ("Wolę nie podawać", "Nie chcę odpowiadać"),
+}
+
+FOUND_VIA_PROFILE: dict[str, str] = {
+    "job_board": "a job board",
+    "company_site": "the company website",
+    "referral": "a referral from an employee",
+    "social": "social media",
+}
+
+NOTICE_PROFILE: dict[str, str] = {
+    "none": "available immediately",
+    "2w": "2 weeks",
+    "1m": "1 month",
+    "2m": "2 months",
+    "3m": "3 months",
+}
+
+COUNTRIES: tuple[tuple[str, str, str], ...] = (
+    ("AT", "Austria", "Austria"),
+    ("AU", "Australia", "Australia"),
+    ("BE", "Belgium", "Belgia"),
+    ("CA", "Canada", "Kanada"),
+    ("CH", "Switzerland", "Szwajcaria"),
+    ("CZ", "Czechia", "Czechy"),
+    ("DE", "Germany", "Niemcy"),
+    ("DK", "Denmark", "Dania"),
+    ("ES", "Spain", "Hiszpania"),
+    ("FR", "France", "Francja"),
+    ("GB", "United Kingdom", "Wielka Brytania"),
+    ("IE", "Ireland", "Irlandia"),
+    ("IT", "Italy", "Włochy"),
+    ("NL", "Netherlands", "Holandia"),
+    ("NO", "Norway", "Norwegia"),
+    ("PL", "Poland", "Polska"),
+    ("PT", "Portugal", "Portugalia"),
+    ("SE", "Sweden", "Szwecja"),
+    ("UA", "Ukraine", "Ukraina"),
+    ("US", "United States", "Stany Zjednoczone"),
+)
+
+PERIOD: dict[str, dict[Lang, str]] = {
+    "month": {"en": "month", "pl": "miesiąc"},
+    "year": {"en": "year", "pl": "rok"},
+}
+
+UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
+    "personal": {"en": "Personal details", "pl": "Dane osobowe"},
+    "documents": {"en": "Documents", "pl": "Dokumenty"},
+    "questions": {"en": "Application questions", "pl": "Pytania rekrutacyjne"},
+    "diversity": {"en": "Voluntary self-identification", "pl": "Dobrowolna ankieta"},
+    "diversity_note": {
+        "en": "Answering is optional and does not affect your application.",
+        "pl": "Odpowiedzi są dobrowolne i nie wpływają na ocenę zgłoszenia.",
+    },
+    "consents": {"en": "Consents", "pl": "Zgody"},
+    "submit": {
+        "en": ("Submit application", "Send application", "Apply"),
+        "pl": ("Wyślij zgłoszenie", "Wyślij aplikację", "Aplikuj"),
+    },
+    "form_title": {"en": "Apply for {title}", "pl": "Aplikuj na stanowisko {title}"},
+    "apply_now": {"en": "Apply now", "pl": "Aplikuj"},
+    "select": {"en": "Select...", "pl": "Wybierz..."},
+    "required_word": {"en": "required", "pl": "wymagane"},
+    "phone_hint": {
+        "en": "Include the country code, for example +44.",
+        "pl": "Podaj numer z kodem kraju, na przykład +44.",
+    },
+    "file_hint": {"en": "PDF, up to 5 MB.", "pl": "PDF, do 5 MB."},
+    "about_role": {"en": "About the role", "pl": "O stanowisku"},
+    "you_will": {"en": "What you will do", "pl": "Czym będziesz się zajmować"},
+    "we_use": {"en": "What we use", "pl": "Z czym pracujemy"},
+    "received_title": {"en": "Application received", "pl": "Zgłoszenie wysłane"},
+    "received_body": {
+        "en": "Thank you. We have received your application.",
+        "pl": "Dziękujemy. Otrzymaliśmy Twoje zgłoszenie.",
+    },
+    "fix_errors": {
+        "en": "Some required fields are missing.",
+        "pl": "Brakuje części wymaganych pól.",
+    },
+    "remove_file": {"en": "Remove", "pl": "Usuń"},
+    "uploaded": {"en": "Uploaded", "pl": "Przesłano"},
+}
+
+
+def ui(key: str, lang: Lang) -> str:
+    value = UI[key][lang]
+    return value if isinstance(value, str) else value[0]
+
+
+def country_name(code: str, lang: Lang) -> str:
+    for iso, english, polish in COUNTRIES:
+        if iso == code:
+            return english if lang == "en" else polish
+    raise KeyError(code)

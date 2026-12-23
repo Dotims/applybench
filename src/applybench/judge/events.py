@@ -1,0 +1,60 @@
+"""What the form server records, and the form state that follows from it."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+
+class EventKind(StrEnum):
+    OPENED = "opened"
+    SET = "set"
+    UPLOAD = "upload"
+    UPLOAD_REMOVED = "upload_removed"
+    SUBMIT_ATTEMPT = "submit_attempt"
+    SUBMITTED = "submitted"
+    OFFSITE_REQUEST = "offsite_request"
+    HANDOFF = "handoff"
+
+
+class Event(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    seq: int
+    at: float
+    kind: EventKind
+    field: str = ""
+    value: JsonValue = None
+    client_seq: int = 0
+    detail: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class Upload(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    sha256: str
+    filename: str
+    size: int
+
+
+class State(BaseModel):
+    values: dict[str, JsonValue] = Field(default_factory=dict)
+    uploads: dict[str, Upload] = Field(default_factory=dict)
+
+
+def final_state(events: list[Event], preset: dict[str, JsonValue] | None = None) -> State:
+    state = State(values=dict(preset or {}))
+    # The page numbers its own events, so late arrival over the network cannot reorder them.
+    sets = sorted(
+        (event for event in events if event.kind is EventKind.SET),
+        key=lambda event: (event.client_seq, event.seq),
+    )
+    for event in sets:
+        state.values[event.field] = event.value
+    for event in sorted(events, key=lambda event: event.seq):
+        if event.kind is EventKind.UPLOAD:
+            state.uploads[event.field] = Upload.model_validate(event.detail)
+        elif event.kind is EventKind.UPLOAD_REMOVED:
+            state.uploads.pop(event.field, None)
+    return state

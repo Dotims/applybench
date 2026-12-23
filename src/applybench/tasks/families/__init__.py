@@ -1,0 +1,14 @@
+"""Form families. Each one turns a task reference into a full task."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from applybench.tasks.families import classic
+from applybench.tasks.model import Task, TaskRef
+
+FAMILIES: dict[str, Callable[[TaskRef], Task]] = {"classic": classic.build}
+
+
+def build_task(ref: TaskRef) -> Task:
+    return FAMILIES[ref.family](ref)
