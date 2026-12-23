@@ -29,3 +29,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0023](0023-programs-work-in-a-closed-room.md) | Programs from outside work in a closed room |
 | [0024](0024-pictures-of-the-window.md) | Pictures show the window and are taken on request |
 | [0025](0025-a-static-site-from-exported-runs.md) | The site is static and built from exported runs |
+| [0026](0026-no-dependency-on-browsergym.md) | The harness does not depend on BrowserGym |
