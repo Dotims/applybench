@@ -99,6 +99,24 @@ class CertainBrain(WrongBrain):
         return [by_name[names[question.label]] for question in questions]
 
 
+class WrongAboutOneButton(PerfectBrain):
+    """Says that the button to the next step is also the one that adds a job."""
+
+    async def ways(self, title: str, names: Sequence[str]) -> Ways:
+        right = await super().ways(title, names)
+        return right._replace(job=right.job or right.on)
+
+
+async def test_no_page_is_skipped_for_a_button_that_adds_nothing(
+    served_provider: FakeProvider, tmp_path: Path
+) -> None:
+    form = ("wizard", "en", 1)
+    result = await fill(
+        served_provider, tmp_path, form, lambda ref: WrongAboutOneButton(build_task(ref))
+    )
+    assert result.verdict.ready
+
+
 async def test_what_a_form_does_not_take_is_left_to_the_candidate() -> None:
     form = """<h1>Apply</h1>
       <label>First name <input oninput="this.value = ''"></label>

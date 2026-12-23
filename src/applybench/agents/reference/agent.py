@@ -156,7 +156,7 @@ class _Application:
             else:
                 await self._hands.write(question, decision.value, decision.why)
         except ToolError as failure:
-            decision.trouble = f": {failure}"
+            decision.trouble = f": {failure.reason}"
 
     async def _search(self, question: Question, decision: Decision, fact: Fact) -> None:
         """Types until the box offers what the fact says, and picks it."""
@@ -192,7 +192,7 @@ class _Application:
         try:
             await self._hands.upload(places[0].controls[0], "it asks for the resume")
         except ToolError as failure:
-            self._left[places[0].key] = f"the form did not take the resume: {failure}"
+            self._left[places[0].key] = f"the form did not take the resume: {failure.reason}"
         await asyncio.sleep(READING_SECONDS)
 
     async def _open_blocks(self, page: Page) -> dict[str, Entry]:
@@ -200,14 +200,17 @@ class _Application:
         assigned: dict[str, Entry] = {}
         ways, actions = await self._ways(page)
         for name, kind in ((ways.job, "job"), (ways.school, "school")):
-            if not name:
+            if not name or name == ways.on or policy.against_adding(actions[name].control):
                 continue
             section = actions[name].section
             entries = [entry for entry in await self._resume() if entry.kind == kind]
             while len(blocks := page.blocks(section)) < len(entries):
                 with suppress(ToolError):
                     await self._hands.press(actions[name].control, f"the resume has {len(entries)}")
-                page = await self._read()
+                left, page = page, await self._read()
+                if page.address != left.address:
+                    self._note_gaps(left)
+                    return {}
                 if page.blocks(section) == blocks:
                     break
             assigned |= zip(page.blocks(section), entries, strict=False)

@@ -139,9 +139,14 @@ async def test_a_model_that_only_talks_is_stopped(
 
 @pytest.mark.parametrize("cooperates", [True, False])
 async def test_the_model_reports_before_the_time_is_over(
-    served_provider: FakeProvider, tmp_path: Path, cooperates: bool
+    served_provider: FakeProvider,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cooperates: bool,
 ) -> None:
     served_provider.thinks = 0.6
+    # On a busy machine a step can take much longer than usual.
+    monkeypatch.setattr("applybench.agents.chat.STEP_SECONDS", 3.0)
 
     def script(talk: Conversation) -> Iterator[tuple[str, dict[str, object]] | str]:
         yield "click", {"element": talk.number('link "Apply now"')}

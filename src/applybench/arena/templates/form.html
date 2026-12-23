@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% macro mark(field) -%}
 {% if field.required and form.required_mark == "asterisk" %} <span class="req" aria-hidden="true">*</span>
+{#- A group and a file field cannot say by themselves that they are required. #}
+{%- if field.kind in ("radio", "buttons", "month", "file") %}<span class="visually-hidden"> ({{ ui.required_word }})</span>{% endif %}
 {%- elif field.required and form.required_mark == "word" %} <span class="req-word">({{ ui.required_word }})</span>
 {%- endif %}
 {%- endmacro %}

@@ -22,7 +22,7 @@ from pydantic import JsonValue
 
 from applybench import __version__
 from applybench.agents.base import Context, Handback
-from applybench.agents.loop import FINISH, briefing, handback_of
+from applybench.agents.loop import FINISH, HOW_TO, briefing, handback_of
 from applybench.agents.tools import TOOLS, BrowserTools, Tool, ToolError
 from applybench.report import EpisodeResult
 
@@ -72,8 +72,9 @@ class Desk:
         tools = BrowserTools(context)
         await context.page.goto(context.brief.start_url)
         told = (
-            f"You have {context.time_limit / 60:g} minutes.\n\n{briefing(context.brief, HAND_BACK)}"
-            f"\n\n# The open page\n{await tools.read_page()}"
+            f"You have {context.time_limit / 60:g} minutes.\n\n"
+            f"{briefing(context.brief, HOW_TO.format(finish=HAND_BACK.name))}\n\n"
+            f"# The open page\n{await tools.read_page()}"
         )
         report: asyncio.Future[Handback] = asyncio.get_running_loop().create_future()
         self._form = _Form(tools, told, report, copy_context())

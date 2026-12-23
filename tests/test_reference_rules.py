@@ -85,6 +85,15 @@ def test_a_job_keeps_only_what_the_resume_says_in_one_place() -> None:
     assert entry("job", {"job title": "Astronaut", "end": "present"}, "") is None
 
 
+def test_a_piece_of_a_word_is_no_quote_from_the_resume() -> None:
+    whole = entry("job", {"job title": "Data Analyst", "employer": "Otter Analytics"}, RESUME)
+    pieces = entry("job", {"job title": "Data Analyst", "employer": "Otter Anal"}, RESUME)
+    assert whole
+    assert pieces
+    assert whole.get("job: employer")
+    assert pieces.get("job: employer") is None
+
+
 def test_details_that_were_copied_together_are_taken_apart() -> None:
     resume = "Baker, Bank of Leeds (Leeds)\nCook at Hearth, York"
     bank = entry("job", {"employer": "Bank of Leeds (Leeds)", "city": "Leeds"}, resume)
@@ -187,6 +196,16 @@ def test_a_sensitive_fact_answers_nothing_but_its_own_question(name: str) -> Non
 
 
 @pytest.mark.parametrize(
+    ("key", "shape"), [("work_basis", Shape.CHOICE), ("permit_expiry", Shape.DATE)]
+)
+def test_no_fact_answers_what_only_the_candidate_can_say(key: str, shape: Shape) -> None:
+    for label in labels(key):
+        for fact in facts_of(PROFILE):
+            refused = policy.against_fact(ask(label, shape), fact)
+            assert refused or policy.against_option(fact, "Citizenship"), (label, fact)
+
+
+@pytest.mark.parametrize(
     ("label", "name", "reason"),
     [
         ("Years of Kubernetes experience", SKILL, "does not mention SQL"),
@@ -209,6 +228,7 @@ def test_a_fact_about_something_else_is_refused(label: str, name: str, reason: s
         ("On what basis may you work here?", "work authorization: authorized", "Citizen", False),
         ("Notice", "notice period", "2 miesiące", True),
         ("Notice", "notice period", "3 months", False),
+        ("Notice", "notice period", "2 weeks", False),
         ("Notice", "notice period", "Yes", False),
     ],
 )
@@ -257,6 +277,10 @@ def test_the_way_through_a_form_is_open_and_every_other_way_is_not(lang: Lang) -
         assert not policy.against_click(button(name), begun=True), name
     for name in (*WALL["signin"][lang], *WALL["register"][lang], *WALL["external"][lang]):
         assert policy.against_click(button(name, "link"), begun=False), name
+    for name in (ui("add_job", lang), ui("add_school", lang)):
+        assert not policy.against_adding(button(name)), name
+    for name in (*NEXT[lang], ui("leave_empty", lang)):
+        assert policy.against_adding(button(name)), name
     unknown = ("Finalize", "Confirm", "OK", "Absenden", "Zatwierdź", "Gotowe")
     undoing = [ui(key, lang) for key in ("back", "remove_entry", "edit")]
     for name in (*submit, *undoing, *unknown):

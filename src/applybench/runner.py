@@ -369,7 +369,6 @@ class Harness:
                 headless=True, proxy=sinkhole.settings(), args=args, slow_mo=pace
             )
             try:
-                await _note_local_files(browser, left)
                 yield browser, left
             finally:
                 with suppress(TimeoutError, BrowserError):
@@ -395,14 +394,20 @@ class Harness:
         return Finished.model_validate(answer.json())
 
 
-async def _note_local_files(browser: Browser, left: set[str]) -> None:
+async def _note_local_files(browser: Browser, page: Page, left: set[str]) -> None:
     """Local files never reach the proxy, in contexts of the agent's own not even the guard."""
+    own = await page.context.new_cdp_session(page)
+    guarded = (await own.send("Target.getTargetInfo"))["targetInfo"]["browserContextId"]
+    await own.detach()
     session = await browser.new_browser_cdp_session()
 
     def look(event: dict[str, Any]) -> None:
         target = event["targetInfo"]
         if site(target["url"]) == LOCAL_FILE:
             left.add(LOCAL_FILE)
+            # The guard has refused this one, and the agent may still need its tab.
+            if target.get("browserContextId") == guarded:
+                return
             closing = asyncio.ensure_future(
                 session.send("Target.closeTarget", {"targetId": target["targetId"]})
             )
@@ -497,15 +502,14 @@ async def run_episode(
             browser, left = await stage.enter_async_context(opened)
             context = await _guarded(browser, harness, job.ref.lang, left)
             page = await context.new_page()
+            await _note_local_files(browser, page, left)
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
         traffic = Traffic(context)
         camera = Camera(harness.bundle.frames(job), trace.run) if harness.filmed else None
         if camera:
             camera.watch(context)
-        session = harness.models.session(
-            job.agent, job.attempt, harness.time_limit, _lasting_names(episode, resume_path)
-        )
         if session:
+            session.names = _lasting_names(episode, resume_path)
             session.listener = trace.listen
         clock = _clock(session)
         async with harness.models.opened(session) as model:

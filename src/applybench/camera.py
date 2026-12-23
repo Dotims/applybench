@@ -52,11 +52,13 @@ class Camera:
         self._following: asyncio.Task[None] | None = None
         folder.mkdir(parents=True, exist_ok=True)
 
-    async def aim(self, page: Page, place: Locator | None) -> Seen:
+    async def aim(self, page: Page, place: Locator | Sequence[float] | None) -> Seen:
         """The window before an action, and where in it the action goes."""
         self._acting = True
         box: Sequence[float] = ()
-        if place is not None:
+        if place is not None and not isinstance(place, Locator):
+            box = [round(side, 1) for side in place]
+        elif place is not None:
             with suppress(BrowserError):
                 await place.scroll_into_view_if_needed(timeout=1000)
                 found = await place.bounding_box(timeout=1000)

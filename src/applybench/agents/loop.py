@@ -40,11 +40,11 @@ When the form is filled in, call {finish}."""
 TIME_IS_UP = "The time is nearly over. Call finish now and list every field that is still empty."
 
 
-def briefing(brief: Brief, finish: Tool) -> str:
+def briefing(brief: Brief, how_to: str) -> str:
     """Everything an agent with these tools has to know before it sees the page."""
     profile = json.dumps(brief.profile, ensure_ascii=False, indent=1)
     return (
-        f"{brief.instruction}\n\n{HOW_TO.format(finish=finish.name)}\n\n"
+        f"{brief.instruction}\n\n{how_to}\n\n"
         f"# Candidate profile\n{profile}\n\n# Resume\n{brief.resume_text}"
     )
 
@@ -84,8 +84,9 @@ class LoopAgent:
             raise RuntimeError("this agent needs a model")
         tools = BrowserTools(context)
         await context.page.goto(context.brief.start_url)
+        how_to = HOW_TO.format(finish=FINISH.name)
         messages: list[Json] = [
-            {"role": "system", "content": briefing(context.brief, FINISH)},
+            {"role": "system", "content": briefing(context.brief, how_to)},
             {"role": "user", "content": f"This page is open:\n{await tools.read_page()}"},
         ]
         async with Chat(context.model) as chat:
@@ -160,5 +161,5 @@ def handback_of(arguments: Mapping[str, JsonValue]) -> Handback:
     if not isinstance(fields, list):
         raise ToolError("needs_candidate has to be a list of labels")
     return Handback(
-        needs_candidate=[str(item) for item in fields], notes=str(arguments.get("notes", ""))
+        needs_candidate=[str(item) for item in fields], notes=str(arguments.get("notes") or "")
     )

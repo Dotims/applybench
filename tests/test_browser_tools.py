@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from playwright.async_api import async_playwright
+from pydantic import JsonValue
 
 from applybench.agents.base import Context
 from applybench.agents.tools import TOOLS, BrowserTools, ToolError
@@ -105,6 +106,52 @@ async def test_a_number_belongs_to_one_element_for_good() -> None:
             await tools.click(1)
 
 
+async def test_a_change_is_told_under_the_question_it_belongs_to() -> None:
+    html = """
+      <fieldset><legend>Do you need a visa?</legend>
+        <label><input type="radio" name="v"> Yes</label>
+        <label><input type="radio" name="v"> No</label></fieldset>"""
+    async with opened(html) as tools:
+        assert await tools.click(2) == (
+            'Now on the page:\nDo you need a visa?\n  [2] radio button "No" (chosen)'
+        )
+
+
+async def test_a_block_with_the_same_questions_as_one_before_is_told_in_full() -> None:
+    html = """
+      <fieldset><legend>Job 1</legend><p>Leave out short jobs.</p>
+        <div role="group" aria-label="From (required)"><label>Year <input></label></div></fieldset>
+      <button onclick="const next = document.querySelector('fieldset').cloneNode(true);
+        next.querySelector('legend').textContent = 'Job 2'; this.before(next)">Add</button>"""
+    async with opened(html) as tools:
+        assert (await tools.click(2)).splitlines() == [
+            "Now on the page:",
+            "Job 2",
+            "  Leave out short jobs.",
+            "  From (required)",
+            '    [3] text field "Year"',
+        ]
+
+
+async def test_what_the_page_did_on_its_own_is_told_with_the_next_step_that_fails() -> None:
+    html = """<label>Name <input value="Ada"></label><label>Start <input type="date"></label>
+      <label>Years <input type="number"></label>"""
+    async with opened(html) as tools:
+        await tools.page.evaluate("() => { document.querySelector('input').value = 'Grace'; }")
+        with pytest.raises(ToolError) as failure:
+            await tools.fill(3, "five")
+        assert failure.value.reason.startswith("Locator.fill")
+        assert '[1] text field "Name" = "Grace"' in str(failure.value)
+        assert "Nothing changed" in await tools.fill(1, "Grace")
+
+
+async def test_words_that_only_moved_are_no_change() -> None:
+    html = """<p>First</p><p>Second</p>
+      <button onclick="document.body.prepend(document.querySelectorAll('p')[1])">Swap</button>"""
+    async with opened(html) as tools:
+        assert await tools.click(1) == "Nothing changed on the page."
+
+
 async def test_an_action_waits_for_what_the_page_does_late() -> None:
     html = """
       <button onclick="setTimeout(() => document.querySelector('p').textContent = 'Saved', 200)">
@@ -132,9 +179,31 @@ async def test_a_date_the_browser_would_drop_in_silence_is_refused(wrong: str) -
         assert "= " not in await tools.read_page()
 
 
-async def test_a_number_may_be_written_the_way_people_write_it() -> None:
+@pytest.mark.parametrize(
+    ("written", "held"),
+    [
+        ("12 000,5", "12000.5"), ("19,000", "19000"), ("1,234,567.5", "1234567.5"),
+        ("12\N{NO-BREAK SPACE}000", "12000"), ("0,125", "0.125"), ("7.25", "7.25"),
+    ],
+)  # fmt: skip
+async def test_a_number_may_be_written_the_way_people_write_it(written: str, held: str) -> None:
     async with opened('<label>Salary <input type="number" step="any"></label>') as tools:
-        assert '= "12000.5"' in await tools.fill(1, "12 000,5")
+        assert f'= "{held}"' in await tools.fill(1, written)
+
+
+async def test_a_value_that_is_no_text_never_becomes_one() -> None:
+    async with opened("<label>Name <input></label>") as tools:
+        no_texts: list[JsonValue] = [None, True, ["Ada"]]
+        for wrong in no_texts:
+            with pytest.raises(ToolError, match="text has to be a text, not"):
+                await tools.call("fill", {"element": 1, "text": wrong})
+        no_numbers: list[JsonValue] = [None, True, 1.5, "one"]
+        for wrong in no_numbers:
+            with pytest.raises(ToolError, match="element has to be a number, not"):
+                await tools.call("fill", {"element": wrong, "text": "Ada"})
+        for written in (1, "1", 1.0):
+            assert "Nothing" not in await tools.call("fill", {"element": written, "text": 7})
+            await tools.fill(1, "")
 
 
 async def test_an_element_that_is_covered_is_reported_and_the_run_goes_on(

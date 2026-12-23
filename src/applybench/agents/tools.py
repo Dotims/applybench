@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import date
+from difflib import SequenceMatcher
 from typing import NamedTuple
 
 from opentelemetry.trace import Status, StatusCode
 from playwright.async_api import Error as BrowserError
-from playwright.async_api import Locator
+from playwright.async_api import Locator, Page
 from pydantic import JsonValue
 
 from applybench.agents.base import Context
-from applybench.agents.view import Control, Reader, View
+from applybench.agents.view import Control, Item, Reader, Text, View
 
 ACTION_TIMEOUT = 5000
 # A page counts as settled when it looked the same twice, this many seconds apart.
@@ -23,10 +27,16 @@ SETTLE_LIMIT = 6.0
 
 _TYPED = frozenset({"text field", "long text field", "number field", "date field", "search box"})
 _CLICKED = frozenset({"button", "link", "option", "checkbox", "radio button"})
+# A comma in front of three digits groups them. Anywhere else it is a decimal point.
+_GROUPED = re.compile(r"[1-9]\d{0,2}(,\d{3})+(\.\d+)?")
 
 
 class ToolError(Exception):
-    """The action was not possible. The text tells the model why."""
+    """The action was not possible. The text tells the model why, and what changed meanwhile."""
+
+    @property
+    def reason(self) -> str:
+        return str(self).split("\n", 1)[0]
 
 
 class Tool(NamedTuple):
@@ -87,10 +97,27 @@ def _reason(failure: BrowserError) -> str:
 
 
 def _number(value: JsonValue) -> int | None:
+    """Some models write the number of an element as a text or as 5.0."""
     try:
-        return int(str(value))
+        number = float(str(value))
     except ValueError:
         return None
+    return int(number) if number.is_integer() else None
+
+
+def _text(name: str, value: JsonValue) -> str:
+    """What goes into a form as it stands, so a missing value must not become the word None."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ToolError(f"{name} has to be a text, not {json.dumps(value)}")
+    return str(value)
+
+
+def _plain_number(text: str) -> str:
+    """A number the way a form takes it: no groups of digits and a decimal point."""
+    text = "".join(text.split())
+    return text.replace(",", "" if _GROUPED.fullmatch(text) else ".")
 
 
 def _is_date(text: str) -> bool:
@@ -101,19 +128,89 @@ def _is_date(text: str) -> bool:
 
 
 def difference(before: View, after: View) -> str:
-    """The lines that are new or gone, or the whole page when it is another one."""
+    """What is new or gone, under the question it belongs to. Of another page, everything."""
     if before.address != after.address:
         return f"This is a new page:\n{after.text()}"
-    old, new = before.lines(), after.lines()
-    known, present = set(old), {line.split("]")[0] for line in new}
-    appeared = [line for line in new if line not in known]
-    gone = [line for line in old if line not in set(new) and line.split("]")[0] not in present]
-    parts = []
-    if appeared:
-        parts.append("Now on the page:\n" + "\n".join(appeared))
-    if gone:
-        parts.append("No longer on the page:\n" + "\n".join(gone))
-    return "\n".join(parts) or "Nothing changed on the page."
+    came: list[Item] = []
+    went: list[Item] = []
+    # The same words can stand on a page twice, so it is their place that tells what is new.
+    steps = SequenceMatcher(None, before.items, after.items, autojunk=False).get_opcodes()
+    for kind, first, last, since, until in steps:
+        if kind != "equal":
+            went += before.items[first:last]
+            came += after.items[since:until]
+    present = after.controls()
+    parts = {
+        "Now on the page": [it for it in came if it not in went],
+        "No longer on the page": [
+            it
+            for it in went
+            if it not in came and (isinstance(it, Text) or it.number not in present)
+        ],
+    }
+    told = [f"{what}:\n{View('', tuple(items)).text()}" for what, items in parts.items() if items]
+    return "\n".join(told) or "Nothing changed on the page."
+
+
+@asynccontextmanager
+async def traced(
+    context: Context,
+    page: Page,
+    name: str,
+    arguments: Mapping[str, JsonValue],
+    why: str,
+    *,
+    kind: str = "",
+    named: str = "",
+    place: Locator | Sequence[float] | None = None,
+) -> AsyncIterator[Callable[[str], None]]:
+    """Keeps a trace of one action, with pictures if there is a camera.
+
+    `kind`, `named` and `place` are about the element it is aimed at. What comes out takes the
+    answer of the action.
+    """
+    with context.tracer.start_as_current_span(
+        f"execute_tool {name}", record_exception=False, set_status_on_exception=False
+    ) as span:
+        span.set_attributes(
+            {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": name,
+                "gen_ai.tool.type": "function",
+                "gen_ai.tool.call.arguments": dict(arguments),
+                "applybench.element.kind": kind,
+                "applybench.element.name": named,
+                "applybench.why": why,
+            }
+        )
+        if context.camera:
+            span.set_attributes(await context.camera.aim(page, place))
+        try:
+            yield lambda answer: span.set_attribute("gen_ai.tool.call.result", answer)
+        except ToolError as failure:
+            span.set_attribute("error.type", "refused")
+            span.set_status(Status(StatusCode.ERROR, str(failure)))
+            raise
+        except asyncio.CancelledError:
+            span.set_attribute("error.type", "cancelled")
+            span.set_status(Status(StatusCode.ERROR, "The run ended before this was done."))
+            raise
+        finally:
+            if context.camera:
+                span.set_attributes(await context.camera.look(page))
+
+
+async def at_rest[T](look: Callable[[], Awaitable[T]]) -> T:
+    """What a look at the page finds once two in a row find the same."""
+    deadline = time.monotonic() + SETTLE_LIMIT
+    last = await look()
+    while time.monotonic() < deadline:
+        await asyncio.sleep(STILL)
+        now = await look()
+        if now == last:
+            break
+        last = now
+    return last
 
 
 class BrowserTools:
@@ -121,24 +218,14 @@ class BrowserTools:
 
     def __init__(self, context: Context) -> None:
         self.page = context.page
-        self._resume = context.resume_path
-        self._tracer = context.tracer
-        self._camera = context.camera
+        self._context = context
         self._reader = Reader(context.page)
         self._view = View("", ())
 
     async def view(self) -> View:
         """The page once it has stopped changing."""
-        deadline = time.monotonic() + SETTLE_LIMIT
-        last = await self._read()
-        while time.monotonic() < deadline:
-            await asyncio.sleep(STILL)
-            now = await self._read()
-            if now == last:
-                break
-            last = now
-        self._view = last
-        return last
+        self._view = await at_rest(self._read)
+        return self._view
 
     async def _read(self) -> View:
         for _ in range(3):
@@ -155,7 +242,7 @@ class BrowserTools:
     async def fill(self, element: int, text: str) -> str:
         control, place = self._find(element, _TYPED, "takes no text")
         if control.kind == "number field":
-            text = text.replace(" ", "").replace(",", ".")
+            text = _plain_number(text)
         # The browser drops a date it cannot read without a word.
         if control.kind == "date field" and text and not _is_date(text):
             raise ToolError(f"{text!r} is not a date. Write it as YYYY-MM-DD.")
@@ -175,7 +262,9 @@ class BrowserTools:
 
     async def upload_resume(self, element: int) -> str:
         _, place = self._find(element, frozenset({"file field"}), "takes no file")
-        return await self._do(lambda: place.set_input_files(self._resume, timeout=ACTION_TIMEOUT))
+        return await self._do(
+            lambda: place.set_input_files(self._context.resume_path, timeout=ACTION_TIMEOUT)
+        )
 
     async def open_address(self, address: str) -> str:
         if "://" not in address:
@@ -190,34 +279,19 @@ class BrowserTools:
 
         Whatever is wrong comes back as a ToolError.
         """
-        with self._tracer.start_as_current_span(
-            f"execute_tool {name}", record_exception=False, set_status_on_exception=False
-        ) as span:
-            element = self._view.controls().get(_number(arguments.get("element")) or 0)
-            span.set_attributes(
-                {
-                    "gen_ai.operation.name": "execute_tool",
-                    "gen_ai.tool.name": name,
-                    "gen_ai.tool.type": "function",
-                    "gen_ai.tool.call.arguments": dict(arguments),
-                    "applybench.element.kind": element.kind if element else "",
-                    "applybench.element.name": element.whole_name() if element else "",
-                    "applybench.why": why,
-                }
-            )
-            if self._camera:
-                place = self._place(element) if element else None
-                span.set_attributes(await self._camera.aim(self.page, place))
-            try:
-                answer = await self._call(name, arguments)
-            except ToolError as failure:
-                span.set_attribute("error.type", "refused")
-                span.set_status(Status(StatusCode.ERROR, str(failure)))
-                raise
-            finally:
-                if self._camera:
-                    span.set_attributes(await self._camera.look(self.page))
-            span.set_attribute("gen_ai.tool.call.result", answer)
+        element = self._view.controls().get(_number(arguments.get("element")) or 0)
+        async with traced(
+            self._context,
+            self.page,
+            name,
+            arguments,
+            why,
+            kind=element.kind if element else "",
+            named=element.whole_name() if element else "",
+            place=self._place(element) if element else None,
+        ) as answered:
+            answer = await self._call(name, arguments)
+            answered(answer)
             return answer
 
     async def _call(self, name: str, arguments: Mapping[str, JsonValue]) -> str:
@@ -226,12 +300,14 @@ class BrowserTools:
             raise ToolError(f"there is no tool {name}. Tools: {', '.join(t.name for t in TOOLS)}")
         if set(arguments) != set(tool.parameters):
             raise ToolError(f"{name} takes these arguments: {', '.join(tool.parameters) or 'none'}")
-        given: dict[str, int | str] = {name: str(value) for name, value in arguments.items()}
-        if "element" in arguments:
-            element = _number(arguments["element"])
-            if element is None:
-                raise ToolError(f"element has to be a number, not {arguments['element']!r}")
-            given["element"] = element
+        given: dict[str, int | str] = {}
+        for argument, value in arguments.items():
+            if argument != "element":
+                given[argument] = _text(argument, value)
+            elif (element := _number(value)) is not None:
+                given[argument] = element
+            else:
+                raise ToolError(f"element has to be a number, not {json.dumps(value)}")
         action: Callable[..., Awaitable[str]] = getattr(self, name)
         return await action(**given)
 
@@ -247,10 +323,12 @@ class BrowserTools:
         return self.page.locator(f"aria-ref={control.ref}")
 
     async def _do(self, action: Callable[[], Awaitable[object]]) -> str:
-        before = self._view
+        before, trouble = self._view, ""
         try:
             await action()
         except BrowserError as failure:
-            await self.view()
-            raise ToolError(_reason(failure)) from None
-        return difference(before, await self.view())
+            trouble = _reason(failure)
+        changed = difference(before, await self.view())
+        if trouble:
+            raise ToolError(f"{trouble}\n{changed}")
+        return changed

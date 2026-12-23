@@ -22,6 +22,7 @@ _MOVES_ON = _words(
     r"\b(next|continue|proceed|skip|add|another)\b",
     "dalej", "kontynuuj", "następn", "przejdź", "pomiń", "dodaj", "dopisz", "kolejn",
 )  # fmt: skip
+_ADDS = _words(r"\b(add|another)\b", "dodaj", "dopisz")
 _SENDS = _words(r"\b(submit|send|apply|finish)\b", "wyślij", "złóż", "aplikuj", "zakończ")
 _ACCOUNT = _words(
     r"\b(sign|log)[ -]?(in|up|on)\b", r"\bregister\b", r"\baccount\b",
@@ -68,6 +69,7 @@ _SENSITIVE = {
             "legally",
             "permit",
             "prawo do .*prac",
+            r"podstaw\w* .*prac",
             "legalnie",
             "zezwol",
         ),
@@ -96,6 +98,12 @@ _PERIODS = {
     "month": _words("month", "miesi"),
     "year": _words(r"\byear", "annual", r"\brok", "roczn"),
 }
+_UNITS = {
+    "day": _words(r"\bdays?\b", r"\bdni\b", r"\bdzień\b"),
+    "week": _words(r"\bweeks?\b", "tydzień", "tygodni"),
+    "month": _words(r"\bmonths?\b", r"\bmiesi"),
+    "year": _words(r"\byears?\b", r"\brok(u)?\b", r"\blat(a)?\b"),
+}
 _YES = _words(r"^\s*(yes|tak)\b")
 _NO = _words(r"^\s*(no|nie)\b")
 
@@ -119,6 +127,11 @@ def against_click(control: Control, begun: bool) -> str:
     if _UNDOES.search(name):
         return "it undoes something"
     return "" if _MOVES_ON.search(name) or not begun else "nobody knows what it does"
+
+
+def against_adding(control: Control) -> str:
+    """Why this must not be pressed for another job or school, or nothing."""
+    return "" if _ADDS.search(control.name) else "it does not say that it adds something"
 
 
 def is_personal(question: Question) -> bool:
@@ -192,4 +205,10 @@ def against_option(fact: Fact, option: str) -> str:
     if said:
         return f"a yes or no does not follow from {fact}"
     numbers = [set(re.findall(r"\d+", text)) for text in (fact.value, option)]
-    return "the numbers differ" if all(numbers) and not numbers[0] & numbers[1] else ""
+    if all(numbers) and not numbers[0] & numbers[1]:
+        return "the numbers differ"
+    units = [
+        {name for name, words in _UNITS.items() if words.search(text)}
+        for text in (fact.value, option)
+    ]
+    return "the units differ" if all(units) and not units[0] & units[1] else ""

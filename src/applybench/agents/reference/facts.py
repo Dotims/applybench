@@ -92,10 +92,16 @@ def entry(kind: Literal["job", "school"], found: Mapping[str, str], resume: str)
 
 def _quoted(found: Mapping[str, str], resume: str) -> dict[str, str]:
     lines = [_plain(line) for line in resume.splitlines()]
+    # Whole words only: "an" stands in every resume.
+    quotes = {
+        name: re.compile(rf"(?<!\w){re.escape(_plain(text))}(?!\w)")
+        for name, text in found.items()
+        if text.strip()
+    }
     best: dict[str, str] = {}
     for first in range(len(lines)):
         place = " \n ".join(lines[first : first + NEARBY_LINES])
-        here = {name: text for name, text in found.items() if text and _plain(text) in place}
+        here = {name: found[name] for name, quote in quotes.items() if quote.search(place)}
         if len(here) > len(best):
             best = here
     return best
