@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 from collections.abc import Collection
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
@@ -23,8 +24,10 @@ from applybench.agents import AGENTS, MODEL_AGENTS
 from applybench.agents.base import TIME_LIMIT
 from applybench.agents.program import Program
 from applybench.boundary import obstacle
-from applybench.bundle import OtherRunError
+from applybench.bundle import Bundle, OtherRunError
+from applybench.estimate import bases, offer
 from applybench.gateway.access import Access
+from applybench.gateway.prices import price_table
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
 from applybench.gateway.recording import Mode
 from applybench.markdown import render
@@ -434,6 +437,67 @@ def report(
     (out / f"{stem}.md").write_text(f"{text}\nRaw data: [{stem}.json]({stem}.json)\n")
     (out / f"{stem}.json").write_text(summary.model_dump_json(indent=2) + "\n")
     console.print(f"Report: {out / stem}.md")
+
+
+def _tokens(count: int) -> str:
+    return f"{count / 1_000_000:.2f} M"
+
+
+@app.command()
+def estimate(
+    run_dir: Annotated[
+        Path, typer.Argument(help="A run whose agents used a model, for example a local one.")
+    ],
+    suite_name: SuiteName = "public",
+    repeats: Annotated[int, typer.Option(min=1, help="Attempts per task.")] = 3,
+    model: Annotated[
+        str, typer.Option(help="Comma-separated models.", show_default="all in the price table")
+    ] = "",
+    reasoning_tokens: Annotated[
+        int, typer.Option(min=0, help="Tokens a model thinks before each answer, on top.")
+    ] = 0,
+    max_usd_per_run: Annotated[
+        str | None, typer.Option(help="Also show the most it can cost with this limit per run.")
+    ] = None,
+) -> None:
+    """Say what a suite would cost with other models. Calls nobody."""
+    known = bases(Bundle(run_dir).results())
+    if not known:
+        raise typer.BadParameter(f"{run_dir} has no finished run of an agent with a model")
+    prices, day = price_table(), date.today()
+    names = [ref.priced for ref in _models(model)] or prices.models(day)
+    families = [ref.family for ref in _suite(suite_name, None).refs] * repeats
+    try:
+        offers = [
+            offer(basis, families, name, prices, day, reasoning_tokens)
+            for basis in known
+            for name in names
+        ]
+    except LookupError as failure:
+        raise typer.BadParameter(str(failure)) from None
+    table = Table(
+        title=f"{len(families)} runs of {suite_name}, prices of {prices.version}",
+        title_justify="left",
+    )
+    for column in ("agent", "model", "calls", "input", "output", "USD", "PLN"):
+        table.add_column(column, justify="left" if column in {"agent", "model"} else "right")
+    for row in sorted(offers, key=lambda row: (row.contestant, row.usd)):
+        table.add_row(
+            row.contestant.split("@")[0], row.model, str(row.calls),
+            _tokens(row.usage.input_tokens), _tokens(row.usage.output_tokens),
+            f"{row.usd:.2f}", f"{row.zloty:.2f}",
+        )  # fmt: skip
+    console.print(table)
+    for basis in known:
+        console.print(
+            f"Counted in {basis.runs} runs of {basis.contestant}, {basis.left_out} left out "
+            "because they ended early.",
+            soft_wrap=True,
+        )
+    if max_usd_per_run is not None:
+        most = _usd(max_usd_per_run) * len(families)
+        console.print(f"At most, for each line: {most:.2f} USD, "
+                      f"{most * prices.zloty.per_usd:.2f} PLN.")  # fmt: skip
 
 
 _COLOURS = {"model": "magenta", "tool": "cyan", "form": "green", "text": "dim"}

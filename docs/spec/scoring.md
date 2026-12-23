@@ -178,3 +178,15 @@ A run writes everything into one directory (`--out`).
 | `summary.json` | The plan and the numbers of each agent. It is written after the last run, because numbers over a part of the tasks would be biased |
 
 A run that was interrupted goes on with `--resume`. It keeps every finished form, tries lost ones again and refuses to start when anything in the plan has changed.
+
+## The cost of a run that has not been made
+
+`applybench estimate <run dir>` takes the tokens that agents used in a run that exists, for example with a small model on this machine, and prices the public suite with any model in the price table. Every kind of form counts with its own average. Runs that ended with an error are left out, because they used less than a whole form takes.
+
+Three things make the real bill differ:
+
+- Models cut the same text into different numbers of tokens. The estimate uses the count of the model that was measured.
+- A model that thinks before it answers writes more. `--reasoning-tokens` adds a number of tokens to every answer.
+- A provider that keeps the start of a prompt in a cache charges less for it. The estimate counts every prompt in full.
+
+What a paid run can cost at most is set by `--max-usd` and `--max-usd-per-run`, which the gateway enforces before each call.

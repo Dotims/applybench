@@ -89,6 +89,10 @@ class PriceTable(Strict):
                 return row
         raise LookupError(f"no price for {model} on {day} in the table of {self.version}")
 
+    def models(self, day: date) -> list[str]:
+        """Everything that can be paid for on this day."""
+        return list(dict.fromkeys(row.model for row in self.prices if row.holds(day, 0)))
+
     def cost(self, model: str, usage: Usage, day: date) -> Decimal:
         return self.price(model, day, usage.input_tokens).cost(usage)
 

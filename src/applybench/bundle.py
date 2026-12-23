@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -72,6 +72,11 @@ class Bundle:
                 if not result.lost:
                     done[job] = result
         return done
+
+    def results(self) -> Iterator[EpisodeResult]:
+        """Everything that is there, whether or not the run is over."""
+        for place in sorted((self._out / "episodes").glob("*.json")):
+            yield EpisodeResult.model_validate_json(place.read_text())
 
     def _episode(self, job: Job) -> Path:
         return self._out / "episodes" / f"{job.file_name}.json"
