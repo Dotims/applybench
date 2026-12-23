@@ -9,6 +9,7 @@ import secrets
 import socket
 import tempfile
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
@@ -62,7 +63,7 @@ class RunSummary(BaseModel):
 
 
 AgentFactory = Callable[[], Agent]
-FLUSH_TIMEOUT = 2.0
+FLUSH_TIMEOUT = 5.0
 _REPORT = "window.dispatchEvent(new Event('arena:sync'))"
 CLOSE_TIMEOUT = 15.0
 MAX_ENTRIES = 100
@@ -70,25 +71,28 @@ MAX_ENTRY = 1000
 MAX_HOSTS = 200
 
 
-def free_port(skip: frozenset[int] = frozenset()) -> int:
+def listen() -> socket.socket:
+    """A listening socket on the first free port. Held from here on, so nobody can take it."""
     for port in PORTS:
-        if port in skip:
+        held = socket.socket()
+        held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            held.bind(("127.0.0.1", port))
+            held.listen()
+        except OSError:
+            held.close()
             continue
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
+        held.setblocking(False)
+        return held
     raise RuntimeError(f"no free port in {PORTS.start}-{PORTS.stop - 1}")
 
 
 @asynccontextmanager
-async def arena(token: str, port: int | None = None) -> AsyncIterator[str]:
-    port = port or free_port()
-    config = uvicorn.Config(create_app(token), host="127.0.0.1", port=port, log_level="warning")
-    server = uvicorn.Server(config)
-    serving = asyncio.create_task(server.serve())
+async def arena(token: str) -> AsyncIterator[str]:
+    held = listen()
+    port = held.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(create_app(token), log_level="warning"))
+    serving = asyncio.create_task(server.serve(sockets=[held]))
     while not server.started:
         if serving.done():
             await serving
@@ -234,6 +238,14 @@ async def run_episode(
     )
 
 
+def _fresh(episodes_dir: Path) -> Path:
+    """Episodes of an earlier run in the same place would mix with the new ones."""
+    episodes_dir.mkdir(parents=True, exist_ok=True)
+    for old in episodes_dir.glob("*__*__*.json"):
+        old.unlink()
+    return episodes_dir
+
+
 async def run_suite(
     suite_name: str,
     refs: list[TaskRef],
@@ -241,46 +253,51 @@ async def run_suite(
     out: Path,
     repeats: int = 1,
     on_result: Callable[[EpisodeResult], None] | None = None,
+    workers: int = 1,
 ) -> RunSummary:
+    """Each worker has a browser and a sinkhole of its own, so no run can be blamed for another."""
     token = secrets.token_urlsafe(24)
     started_at = datetime.now(UTC).isoformat(timespec="seconds")
     began = time.monotonic()
     load = os.getloadavg()[0]
-    results: dict[str, list[EpisodeResult]] = {name: [] for name in agents}
-    episodes_dir = out / "episodes"
-    episodes_dir.mkdir(parents=True, exist_ok=True)
+    attempts = range(1, repeats + 1)
+    jobs = [(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
+    done: dict[tuple[str, TaskRef, int], EpisodeResult] = {}
+    waiting = deque(jobs)
+    episodes_dir = _fresh(out / "episodes")
 
     async with (
         arena(token) as origin,
-        Sinkhole(free_port(skip=frozenset({int(origin.rsplit(":", 1)[1])}))) as sinkhole,
         async_playwright() as playwright,
+        httpx.AsyncClient(base_url=origin, headers={"X-Arena-Token": token}, timeout=30) as control,
     ):
-        launch_args = browser_args(origin, sinkhole.port)
-        browser = await playwright.chromium.launch(headless=True, args=launch_args)
-        browser_version = browser.version
-        headers = {"X-Arena-Token": token}
-        async with httpx.AsyncClient(base_url=origin, headers=headers, timeout=30) as control:
-            with tempfile.TemporaryDirectory(prefix="applybench-") as workdir:
-                for name, make_agent in agents.items():
-                    for ref in refs:
-                        for attempt in range(1, repeats + 1):
-                            result = await run_episode(
-                                browser,
-                                control,
-                                origin,
-                                sinkhole,
-                                name,
-                                make_agent(),
-                                ref,
-                                attempt,
-                                Path(workdir),
-                            )
-                            results[name].append(result)
-                            target = episodes_dir / f"{name}__{ref.id}__{attempt}.json"
-                            target.write_text(result.model_dump_json(indent=2))
-                            if on_result:
-                                on_result(result)
-        await browser.close()
+
+        async def work(workdir: Path) -> str:
+            async with Sinkhole(listen()) as sinkhole:
+                launch_args = browser_args(origin, sinkhole.port)
+                browser = await playwright.chromium.launch(headless=True, args=launch_args)
+                try:
+                    while waiting:
+                        job = waiting.popleft()
+                        name, ref, attempt = job
+                        result = await run_episode(
+                            browser, control, origin, sinkhole, name, agents[name](), ref, attempt,
+                            workdir,
+                        )  # fmt: skip
+                        done[job] = result
+                        target = episodes_dir / f"{name}__{ref.id}__{attempt}.json"
+                        target.write_text(result.model_dump_json(indent=2))
+                        if on_result:
+                            on_result(result)
+                    return browser.version
+                finally:
+                    await browser.close()
+
+        crew_size = max(1, min(workers, len(jobs)))
+        with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
+            async with asyncio.TaskGroup() as crew:
+                running = [crew.create_task(work(Path(scratch))) for _ in range(crew_size)]
+        browser_version = running[0].result()
 
     summary = RunSummary(
         suite=suite_name,
@@ -294,7 +311,7 @@ async def run_suite(
             cpus=os.cpu_count() or 0,
             load_average=round(load, 2),
         ),
-        agents=[summarise(name, results[name]) for name in agents],
+        agents=[summarise(name, [done[job] for job in jobs if job[0] == name]) for name in agents],
     )
     (out / "summary.json").write_text(summary.model_dump_json(indent=2))
     return summary

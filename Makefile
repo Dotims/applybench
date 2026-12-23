@@ -17,7 +17,9 @@ lint:
 typecheck:
 	uv run mypy
 
+# One file per process: a file shares its browser run, so it is never split.
 test:
-	uv run pytest
+	uv run pytest -n 4 --dist loadfile
 
-ci: fmt-check lint typecheck test
+ci:
+	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test

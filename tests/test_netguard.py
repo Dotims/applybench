@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from applybench.netguard import Sinkhole, browser_args, inside, site
-from applybench.runner import free_port
+from applybench.runner import listen
 
 ORIGIN = "http://127.0.0.1:19150"
 
@@ -75,7 +75,7 @@ async def ask(port: int, request: bytes) -> bytes:
 
 
 async def test_the_sinkhole_refuses_every_request_and_remembers_the_host() -> None:
-    async with Sinkhole(free_port()) as sinkhole:
+    async with Sinkhole(listen()) as sinkhole:
         tunnel = await ask(sinkhole.port, b"CONNECT careers.example.com:443 HTTP/1.1\r\n\r\n")
         plain = await ask(sinkhole.port, b"GET http://192.0.2.1:8080/x HTTP/1.1\r\n\r\n")
         noise = await ask(sinkhole.port, b"\x16\x03\x01 not http\r\n")

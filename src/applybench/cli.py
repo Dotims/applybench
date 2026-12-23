@@ -78,6 +78,10 @@ def run(
         "runs/latest"
     ),
     repeats: Annotated[int, typer.Option(min=1, help="Attempts per task.")] = 1,
+    workers: Annotated[
+        int,
+        typer.Option(min=1, max=16, help="Runs at the same time. Keep 1 when timing matters."),
+    ] = 1,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
     names = [name.strip() for name in agents.split(",") if name.strip()]
@@ -96,6 +100,8 @@ def run(
         )
 
     chosen = {name: AGENTS[name] for name in names}
-    summary = asyncio.run(run_suite(suite_name, suite(suite_name), chosen, out, repeats, progress))
+    summary = asyncio.run(
+        run_suite(suite_name, suite(suite_name), chosen, out, repeats, progress, workers)
+    )
     console.print(_table(summary))
     console.print(f"Results: {out / 'summary.json'}")

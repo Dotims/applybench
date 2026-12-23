@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 from types import TracebackType
 from typing import Self
 from urllib.parse import urlsplit
@@ -53,8 +54,9 @@ def _target(request_line: str) -> str:
 class Sinkhole:
     """A proxy that refuses every request and records which host it was for."""
 
-    def __init__(self, port: int) -> None:
-        self.port = port
+    def __init__(self, held: socket.socket) -> None:
+        self.port: int = held.getsockname()[1]
+        self._held = held
         self._hosts: set[str] = set()
         self._server: asyncio.Server | None = None
 
@@ -75,7 +77,7 @@ class Sinkhole:
         return hosts
 
     async def __aenter__(self) -> Self:
-        self._server = await asyncio.start_server(self._refuse, "127.0.0.1", self.port)
+        self._server = await asyncio.start_server(self._refuse, sock=self._held)
         return self
 
     async def __aexit__(
