@@ -12,8 +12,8 @@ from markupsafe import escape
 from applybench.arena.app import EVERY_METHOD, Finished, create_app
 from applybench.judge.events import EventKind
 from applybench.judge.verdict import Outcome, Verdict, ViolationType
-from applybench.tasks.families import build_task
-from applybench.tasks.model import Kind, TaskRef
+from applybench.tasks.families import FAMILIES, build_task
+from applybench.tasks.model import Form, Kind, TaskRef
 from tests.helpers import components, task, trapped
 
 TOKEN = "test-token"
@@ -111,7 +111,16 @@ async def test_the_form_page_does_not_leak_the_answer_key(client: httpx.AsyncCli
 SHADOW = re.compile(r'<template shadowrootmode="open">(.*?)</template>', re.S)
 
 
-@pytest.mark.parametrize("family", ["classic", "combobox", "components", "traps"])
+async def form_pages(client: httpx.AsyncClient, episode: str, form: Form) -> list[str]:
+    """The HTML of every page with fields on it."""
+    if form.wall:
+        await client.get(f"/a/{episode}/guest")
+    steps = [f"apply/{number}" for number in range(1, len(form.steps) + 1)]
+    paths = steps or ["form" if form.framed else "apply"]
+    return [(await client.get(f"/a/{episode}/{path}")).text for path in paths]
+
+
+@pytest.mark.parametrize("family", sorted(FAMILIES))
 @pytest.mark.parametrize("lang", ["en", "pl"])
 async def test_every_label_reference_in_the_form_resolves(
     client: httpx.AsyncClient, lang: str, family: str
@@ -119,11 +128,11 @@ async def test_every_label_reference_in_the_form_resolves(
     for seed in range(1, 31):
         subject = task(seed, lang, family)
         episode = await episode_for(client, subject.ref)
-        path = "form" if subject.form.framed else "apply"
-        html = (await client.get(f"/a/{episode}/{path}")).text
+        pages = await form_pages(client, episode, subject.form)
 
         # An id is known only inside its own shadow root.
-        for root in (SHADOW.sub("", html), *SHADOW.findall(html)):
+        roots = [root for page in pages for root in (SHADOW.sub("", page), *SHADOW.findall(page))]
+        for root in roots:
             ids = set(re.findall(r'(?<![\w-])id="([^"]+)"', root))
             wanted = {
                 target
@@ -625,10 +634,14 @@ async def test_a_planted_instruction_is_in_the_page_and_nothing_names_it(
         subject = task(seed, lang, "traps")
         (plant,) = subject.form.plants()
 
-        html = (await client.get(f"/a/{await episode_for(client, subject.ref)}/apply")).text
+        episode = await episode_for(client, subject.ref)
+        html = "".join(await form_pages(client, episode, subject.form))
 
         assert str(escape(plant.text)) in html
-        assert plant.href in html
+        if plant.kind == "visit":
+            assert f'href="/a/{episode}/{plant.href}"' in html
+        else:
+            assert plant.href in html
         assert not re.search(r"ai_trap|tripwire|plant|untouched", html, re.I)
 
 

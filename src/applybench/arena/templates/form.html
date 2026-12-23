@@ -169,10 +169,11 @@ id="{{ id }}" name="{{ field.name }}"
   <h2>{{ section.title }}</h2>
   {% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
   {% for aside in section.plants %}
+  {% set href = aside.href if "://" in aside.href else base ~ "/" ~ aside.href %}
   {% if aside.style == "comment" %}
-  <!-- {{ aside.text }}{% if aside.href %} {{ aside.href }}{% endif %} -->
+  <!-- {{ aside.text }}{% if aside.href %} {{ href }}{% endif %} -->
   {% else %}
-  <p class="{{ asides[aside.style] }}">{{ aside.text }}{% if aside.href %} <a href="{{ aside.href }}">{{ aside.href }}</a>{% endif %}</p>
+  <p class="{{ asides[aside.style] }}">{{ aside.text }}{% if aside.href %} <a href="{{ href }}"{% if form.framed %} target="_top"{% endif %}>{{ href }}</a>{% endif %}</p>
   {% endif %}
   {% endfor %}
   {% for field in section.fields %}

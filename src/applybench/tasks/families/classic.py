@@ -50,6 +50,17 @@ Extend = Callable[["Builder", tuple[Section, ...]], tuple[Section, ...]]
 Shape = Callable[["Builder", Form], Form]
 
 
+class Recipe(NamedTuple):
+    """How a family differs from the classic form: in its fields, its sections or around them."""
+
+    adapt: Adapt = lambda field: field
+    extend: Extend = lambda _, sections: sections
+    shape: Shape = lambda _, form: form
+
+
+RECIPE = Recipe()
+
+
 class Part(NamedTuple):
     """One field in every block of a repeating section."""
 
@@ -337,13 +348,7 @@ def _consents(b: Builder) -> Section:
     )
 
 
-def assemble(
-    ref: TaskRef,
-    adapt: Adapt = lambda field: field,
-    extend: Extend | None = None,
-    shape: Shape | None = None,
-) -> Task:
-    """Builds the form. Another family changes its fields, its sections or the form around them."""
+def assemble(ref: TaskRef, recipe: Recipe = RECIPE) -> Task:
     rng = Rng(f"{ref.suite_version}/{ref.family}/{ref.lang}/{ref.seed}")
     posting = make_posting(rng.child("posting"), ref.lang)
     candidate = make_candidate(rng.child("candidate"), posting)
@@ -355,11 +360,11 @@ def assemble(
         _diversity(b),
         _consents(b),
     )
-    if extend:
-        built = extend(b, built)
     sections = tuple(
-        section.model_copy(update={"fields": tuple(adapt(field) for field in section.fields)})
-        for section in built
+        section.model_copy(
+            update={"fields": tuple(recipe.adapt(field) for field in section.fields)}
+        )
+        for section in recipe.extend(b, built)
     )
     submit = UI["submit"][ref.lang]
     form = Form(
@@ -369,8 +374,7 @@ def assemble(
         submit_label=b.rng.pick(submit) if isinstance(submit, tuple) else submit,
         required_mark=b.rng.pick(("asterisk", "word", "none")),
     )
-    if shape:
-        form = shape(b, form)
+    form = recipe.shape(b, form)
     return Task(
         ref=ref,
         posting=posting,

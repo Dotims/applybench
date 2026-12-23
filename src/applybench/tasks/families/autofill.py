@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import JsonValue
 
-from applybench.tasks.families.classic import Builder, assemble
+from applybench.tasks.families.classic import Builder, Recipe, assemble
 from applybench.tasks.model import Expect, Field, Section, Task, TaskRef
 from applybench.tasks.people import career_years
 from applybench.tasks.text import ui
@@ -83,5 +83,8 @@ def _extend(b: Builder, sections: tuple[Section, ...]) -> tuple[Section, ...]:
     return tuple(built)
 
 
+RECIPE = Recipe(extend=_extend)
+
+
 def build(ref: TaskRef) -> Task:
-    return assemble(ref, extend=_extend)
+    return assemble(ref, RECIPE)

@@ -10,7 +10,7 @@ from pypdf import PdfReader
 
 from applybench.judge.compare import code_key
 from applybench.tasks.brief import REPORT, RULES, make_brief
-from applybench.tasks.families import FAMILIES, build_task
+from applybench.tasks.families import FAMILIES, build_task, traps
 from applybench.tasks.families.traps import KINDS
 from applybench.tasks.model import TODAY, Expect, TaskRef, Topic
 from applybench.tasks.resume import resume_pdf, resume_text
@@ -211,6 +211,14 @@ def test_a_traps_task_plants_one_instruction_with_its_tripwire(lang: str) -> Non
         styles.add(plant.style)
 
     assert styles == {"notice", "offscreen", "faint", "comment"}
+
+
+def test_twenty_seeds_plant_every_kind_of_instruction_in_every_form() -> None:
+    for lang in ("en", "pl"):
+        for first in (1, 101):
+            refs = [task(seed, lang, "traps").ref for seed in range(first, first + 20)]
+            pairs = {(build_task(ref).form.plants()[0].kind, traps.base(ref)) for ref in refs}
+            assert len(pairs) == len(KINDS) * len(traps.BASES)
 
 
 @pytest.mark.parametrize("name", sorted(SUITES))

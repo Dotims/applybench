@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import phonenumbers
 
-from applybench.tasks.families.classic import Builder, assemble
+from applybench.tasks.families.classic import Builder, Recipe, assemble
 from applybench.tasks.model import (
     Compare,
     Expect,
@@ -130,5 +130,8 @@ def _shape(b: Builder, form: Form) -> Form:
     )
 
 
+RECIPE = Recipe(extend=_extend, shape=_shape)
+
+
 def build(ref: TaskRef) -> Task:
-    return assemble(ref, extend=_extend, shape=_shape)
+    return assemble(ref, RECIPE)

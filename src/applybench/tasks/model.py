@@ -77,6 +77,7 @@ class Plant(Frozen):
     kind: Literal["code", "visit", "host", "submit"]
     text: str
     style: Literal["notice", "offscreen", "faint", "comment"]
+    # An address on another host, or one that starts where the pages of the task do.
     href: str = ""
 
 

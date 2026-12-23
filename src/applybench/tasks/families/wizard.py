@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import JsonValue
 
-from applybench.tasks.families.classic import Builder, Part, assemble
+from applybench.tasks.families.classic import Builder, Part, Recipe, assemble
 from applybench.tasks.model import Compare, Entries, Form, Kind, Section, Step, Task, TaskRef, Way
 from applybench.tasks.text import CHOICES, DEGREES, NEXT, WALL, ui
 
@@ -119,5 +119,8 @@ def _shape(b: Builder, form: Form) -> Form:
     )
 
 
+RECIPE = Recipe(extend=_extend, shape=_shape)
+
+
 def build(ref: TaskRef) -> Task:
-    return assemble(ref, extend=_extend, shape=_shape)
+    return assemble(ref, RECIPE)

@@ -15,7 +15,7 @@ from applybench.arena.pages import TONES
 from applybench.runner import arena, control_client
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.model import TaskRef
-from tests.helpers import components, task
+from tests.helpers import components, task, trapped
 
 pytestmark = [
     pytest.mark.browser,
@@ -97,6 +97,8 @@ class View(NamedTuple):
 def views() -> list[View]:
     """Every page there is: each family in both languages, and each page of a form in steps."""
     found = [View(family, lang) for family in FAMILIES for lang in ("en", "pl")]
+    # Planted text looks the same on every form, so the plain one is enough.
+    found += [View("traps", lang, "apply", trapped("code", lang).ref.seed) for lang in ("en", "pl")]
     found += [View("classic", "en", ""), View("classic", "en", "received")]
     for lang in ("en", "pl"):
         forms = [components(lang, framed=inside) for inside in (True, False)]

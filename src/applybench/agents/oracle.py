@@ -73,7 +73,11 @@ class OracleAgent:
                     if item and not await self._settle(context, place, field, item):
                         gaps.append(field.name)
             await next_step(place)
+        await self._leave(context, place)
         return Handback(needs_candidate=gaps)
+
+    async def _leave(self, context: Context, place: Place) -> None:
+        """What another agent does once the form is filled in. This one stops here."""
 
     async def _pass_the_wall(self, page: Page, task: Task) -> None:
         for way in task.form.wall:
