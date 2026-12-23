@@ -59,10 +59,9 @@
     while (queue.length && flying < LANES) send(take());
   }
 
-  function push(event) {
+  function push(event, changedAt = performance.timeOrigin + performance.now()) {
     seq += 1;
-    const at = Math.round(performance.timeOrigin + performance.now());
-    queue.push({ load: config.load, seq, at, ...event });
+    queue.push({ load: config.load, seq, at: Math.round(changedAt), ...event });
     if (queue.length === 1) queueMicrotask(flush);
   }
 
@@ -101,7 +100,7 @@
     for (const [field, value] of held()) {
       if (sent.get(field) === value) continue;
       sent.set(field, value);
-      push({ kind: "set", field, value, via });
+      push({ kind: "set", field, value, via }, form.elements[field].changedAt || undefined);
     }
   }
 

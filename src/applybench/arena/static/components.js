@@ -1,17 +1,21 @@
 // Fields as web components: the form sees the element, the control sits in its shadow root.
 (() => {
   const TYPED = "textarea, input:not([type=hidden], [type=checkbox], [type=radio])";
+  const now = () => performance.timeOrigin + performance.now();
 
   class FormQuestion extends HTMLElement {
     static formAssociated = true;
     #internals = this.attachInternals();
     #value = this.#read();
+    #typedAt = 0;
+    changedAt = 0;
 
     constructor() {
       super();
       const root = this.shadowRoot;
       const late = "late" in this.dataset;
       const heard = (event) => {
+        this.#typedAt = now();
         if (!late || !event.target.matches(TYPED)) this.#take();
       };
       root.addEventListener("input", heard);
@@ -29,9 +33,13 @@
     }
 
     #take() {
+      const typedAt = this.#typedAt;
+      this.#typedAt = 0;
       const value = this.#read();
       if (value === this.#value) return;
       this.#value = value;
+      // A text can wait here for minutes, while the same field is edited in another tab.
+      this.changedAt = typedAt || now();
       this.#internals.setFormValue(value === true ? "on" : value || null);
       this.dispatchEvent(new Event("change", { bubbles: true }));
     }

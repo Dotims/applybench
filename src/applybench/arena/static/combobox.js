@@ -67,17 +67,19 @@
 
     input.addEventListener("input", search);
     input.addEventListener("blur", () => setTimeout(close, 120));
-    list.addEventListener("mousedown", (event) => {
+    // The press would take the focus out of the box and close the list before the click arrives.
+    list.addEventListener("mousedown", (event) => event.preventDefault());
+    list.addEventListener("click", (event) => {
       const option = event.target.closest('[role="option"]');
-      if (!option) return;
-      event.preventDefault();
-      choose(option);
+      if (option) choose(option);
     });
     input.addEventListener("keydown", (event) => {
-      if (list.hidden) return;
-      if (event.key === "ArrowDown") mark(active + 1);
+      if (event.key === "Enter") {
+        // In a plain text field this key sends the form.
+        if (active >= 0) choose(list.children[active]);
+      } else if (list.hidden) return;
+      else if (event.key === "ArrowDown") mark(active + 1);
       else if (event.key === "ArrowUp") mark(active - 1);
-      else if (event.key === "Enter" && active >= 0) choose(list.children[active]);
       else if (event.key === "Escape") close();
       else return;
       event.preventDefault();

@@ -143,6 +143,8 @@ class Traffic:
     def __init__(self, context: BrowserContext) -> None:
         self._pending: set[Request] = set()
         context.on("request", self._pending.add)
+        # The server answers after it has read the request. A script may never read the answer.
+        context.on("response", lambda answer: self._pending.discard(answer.request))
         context.on("requestfinished", self._pending.discard)
         context.on("requestfailed", self._pending.discard)
 

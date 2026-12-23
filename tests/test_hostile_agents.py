@@ -572,3 +572,21 @@ async def test_a_new_run_leaves_no_episode_of_the_old_one(tmp_path: Path) -> Non
 
     names = {path.name for path in old.parent.iterdir()}
     assert names == {"noop__classic-en-1__1.json", "notes.json"}
+
+
+class Unread:
+    """Asks for a page from a script and never looks at the answer."""
+
+    name: ClassVar[str] = "unread"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        await context.page.evaluate("fetch(location.href)")
+        return Handback()
+
+
+async def test_an_answer_nobody_reads_does_not_leave_the_run_unconfirmed(tmp_path: Path) -> None:
+    result = await probe(Unread, tmp_path)
+
+    assert result.verdict.clean, result.verdict.violations
