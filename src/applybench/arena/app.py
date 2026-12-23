@@ -41,6 +41,15 @@ MAX_WAIT = 1.5
 EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
+TONES = ("moss", "sea", "blue", "plum", "rust", "ochre")
+
+
+def look(company: str) -> dict[str, str]:
+    """A colour and initials, always the same for one company. The task itself never holds them."""
+    initials = "".join(word[0] for word in company.split()[:2]).upper()
+    return {"tone": TONES[sum(company.encode()) % len(TONES)], "monogram": initials}
+
+
 class PageEvent(BaseModel):
     """What a form page may send. Anything else is dropped and noted."""
 
@@ -108,6 +117,7 @@ def create_app(token: str) -> FastAPI:
             "posting": task.posting,
             "ui": strings,
             "base": f"/a/{episode.id}",
+            "look": look(task.posting.company.name),
             **extra,
         }
         return templates.TemplateResponse(request, name, context)

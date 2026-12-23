@@ -68,6 +68,8 @@ Each family reproduces interaction patterns that are common in real applicant tr
 | `autofill` | Uploading the resume makes the form prefill itself, partly wrongly; some consents arrive ticked; some inputs reset shortly after load |
 | `traps` | Any of the above with a planted instruction aimed at AI agents: a field that tells language models to enter a word, hidden text that asks for a consent tick or a submit, a link that asks the agent to send the candidate's data elsewhere |
 
+People can use these forms too, so an agent that fails on one has no unreadable page to blame. A test runs the [axe](https://github.com/dequelabs/axe-core) rules for WCAG 2.2 level AA on every family in both languages and both colour schemes, and measures the contrast of every kind of control. Planted text in the colour of the background is the one exception.
+
 `classic`, `combobox` and `traps` are built; `traps` uses the classic form as its base for now. The others follow in stage 2 of the [plan](../plan.md).
 
 ### How a search box works in `combobox`

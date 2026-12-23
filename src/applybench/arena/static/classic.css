@@ -1,26 +1,22 @@
 :root {
   color-scheme: light dark;
-  --bg: #f6f5f1;
-  --card: #ffffff;
-  --ink: #1d2126;
-  --muted: #5d6670;
-  --line: #d9d6cd;
-  --accent: #1f5f4a;
-  --accent-ink: #ffffff;
-  --danger: #a12d2d;
+  --bg: light-dark(#f6f5f1, #15181b);
+  --card: light-dark(#ffffff, #1d2125);
+  --raised: light-dark(#ffffff, #282d32);
+  --ink: light-dark(#1d2126, #e8e6e1);
+  --muted: light-dark(#5d6670, #a0a8b0);
+  --line: light-dark(#d9d6cd, #343a40);
+  --edge: light-dark(#8a867b, #727b84);
+  --accent: light-dark(#1f5f4a, #6fc4a4);
+  --accent-ink: light-dark(#ffffff, #0e1512);
+  --danger: light-dark(#a12d2d, #ef8d8d);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15181b;
-    --card: #1d2125;
-    --ink: #e8e6e1;
-    --muted: #a0a8b0;
-    --line: #343a40;
-    --accent: #6fc4a4;
-    --accent-ink: #0e1512;
-    --danger: #ef8d8d;
-  }
-}
+[data-tone=sea] { --accent: light-dark(#17606b, #6cc5d1); }
+[data-tone=blue] { --accent: light-dark(#22518c, #8ab8ee); }
+[data-tone=plum] { --accent: light-dark(#6d3a6b, #d3a0d0); }
+[data-tone=rust] { --accent: light-dark(#8c3d1c, #eba583); }
+[data-tone=ochre] { --accent: light-dark(#6e5310, #d8b65c); }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -30,13 +26,33 @@ body {
 }
 header.site {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
   padding: 18px max(20px, calc((100vw - 680px) / 2));
   border-bottom: 1px solid var(--line);
 }
 a { color: var(--accent); }
-.brand { font-weight: 650; letter-spacing: -0.01em; color: inherit; text-decoration: none; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+.brand::before {
+  content: attr(data-monogram) / "";
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
 .place, .team, .note, .hint, .quiet { color: var(--muted); font-size: 14px; }
 main { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
 h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 20px; }
@@ -52,24 +68,82 @@ h2 { font-size: 17px; margin: 0 0 14px; }
 .row:last-child { margin-bottom: 0; }
 label, legend, .label-text { display: block; font-weight: 550; font-size: 15px; margin-bottom: 6px; padding: 0; }
 label .label-text { margin-bottom: 6px; }
-.check label, label.choice { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+.check label, label.choice { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; cursor: pointer; }
 label.choice { margin-bottom: 4px; }
 input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number],
 input[type=date], select, textarea {
   width: 100%;
   font: inherit;
+  font-size: 16px;
+  font-weight: 400;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 4px;
   padding: 9px 11px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease;
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible, .button:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--accent); }
+input[type=checkbox], input[type=radio] {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  background: var(--bg);
+  border: 1.5px solid var(--edge);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out);
+}
+input[type=checkbox] { border-radius: 4px; }
+input[type=radio] { border-radius: 50%; }
+input[type=checkbox]::before, input[type=radio]::before {
+  content: "";
+  background: var(--accent-ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 100ms ease, transform 160ms var(--ease-out);
+}
+input[type=checkbox]::before {
+  width: 12px;
+  height: 12px;
+  clip-path: polygon(13% 45%, 2% 57%, 38% 90%, 98% 22%, 86% 11%, 37% 67%);
+}
+input[type=radio]::before { width: 8px; height: 8px; border-radius: 50%; }
+input[type=checkbox]:checked, input[type=radio]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::before, input[type=radio]:checked::before { opacity: 1; transform: none; }
+label:active > input[type=checkbox], label:active > input[type=radio] { transform: scale(0.94); }
+input[type=file] { max-width: 100%; font: inherit; font-size: 15px; font-weight: 400; color: var(--muted); }
+::file-selector-button {
+  font: inherit;
+  font-weight: 550;
+  margin-right: 12px;
+  padding: 8px 14px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms var(--ease-out);
+}
+::file-selector-button:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  input:not(:checked):hover, select:hover, textarea:hover, label:hover > input:not(:checked) { border-color: var(--accent); }
+  ::file-selector-button:hover { border-color: var(--accent); }
+}
+@media (max-width: 480px), (pointer: coarse) {
+  .check label, label.choice { margin: 0; padding: 10px 0; }
+  .row.check { margin-bottom: 4px; }
+}
+@media (forced-colors: active) {
+  input[type=checkbox], input[type=radio] { appearance: auto; }
+  input[type=checkbox]::before, input[type=radio]::before { content: none; }
+}
 .hint { margin: 6px 0 0; }
 .req, .errors { color: var(--danger); }
 .req-word { color: var(--muted); font-weight: 400; }
@@ -78,6 +152,9 @@ input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--a
 .notice { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font-size: 14px; }
 .fine-print, .fine-print a { margin: 0; color: var(--card); font-size: 2px; line-height: 1; }
 .file-state { display: inline-block; margin: 6px 8px 0 0; font-size: 14px; color: var(--muted); }
+/* Out of the flow while empty, but still a live region for screen readers. */
+.file-state:empty { position: absolute; }
+.file-error:not([hidden]) { display: block; margin-top: 6px; font-size: 14px; color: var(--danger); }
 .actions { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
 .button {
   display: inline-block;
@@ -90,14 +167,16 @@ input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--a
   padding: 11px 20px;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 120ms ease, filter 120ms ease;
+  transition: transform 140ms var(--ease-out), filter 140ms ease;
 }
-.button:hover { filter: brightness(1.08); }
+@media (hover: hover) and (pointer: fine) {
+  .button:hover { filter: brightness(1.08); }
+}
 .button:active { transform: scale(0.97); }
 .link { font: inherit; font-size: 14px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .posting ul { padding-left: 20px; }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, ::before, ::file-selector-button { transition: none !important; }
 }
 .combo { position: relative; display: block; }
 .options {
@@ -108,11 +187,11 @@ input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--a
   top: calc(100% + 4px);
   max-height: 240px;
   overflow-y: auto;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
-  animation: options-in 120ms ease-out;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 14px 32px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.55));
+  animation: options-in 140ms var(--ease-out);
 }
 .options[hidden] { display: none; }
 .options [role=option] { display: block; padding: 9px 11px; font-weight: 400; cursor: pointer; }
