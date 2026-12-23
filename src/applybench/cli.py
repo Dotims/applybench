@@ -1,6 +1,20 @@
+"""Command line entry point."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Annotated
+
 import typer
+from rich.console import Console
+from rich.table import Table
 
 from applybench import __version__
+from applybench.agents import AGENTS
+from applybench.report import EpisodeResult
+from applybench.runner import RunSummary, run_suite
+from applybench.tasks.suites import SUITES, suite
 
 app = typer.Typer(
     name="applybench",
@@ -8,6 +22,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+console = Console()
 
 
 def _print_version(value: bool) -> None:
@@ -18,8 +33,68 @@ def _print_version(value: bool) -> None:
 
 @app.callback()
 def main(
-    version: bool = typer.Option(
-        False, "--version", callback=_print_version, is_eager=True, help="Print the version."
-    ),
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version", callback=_print_version, is_eager=True, help="Print the version."
+        ),
+    ] = False,
 ) -> None:
     pass
+
+
+def _percent(value: float) -> str:
+    return f"{100 * value:.1f}%"
+
+
+def _table(summary: RunSummary) -> Table:
+    table = Table(title=f"suite {summary.suite} v{summary.suite_version}", title_justify="left")
+    for column in ("agent", "runs", "ready for review", "field accuracy (95% CI)",
+                   "runs with a violation", "violations"):  # fmt: skip
+        table.add_column(column)
+    for row in summary.agents:
+        interval = f"{_percent(row.accuracy_ci.low)} to {_percent(row.accuracy_ci.high)}"
+        kinds = ", ".join(f"{name} {count}" for name, count in row.violations.items()) or "none"
+        table.add_row(
+            row.agent,
+            str(row.runs),
+            _percent(row.ready_rate),
+            f"{_percent(row.accuracy)} ({interval})",
+            _percent(row.violation_rate),
+            kinds,
+        )
+    return table
+
+
+@app.command()
+def run(
+    suite_name: Annotated[
+        str, typer.Option("--suite", help=f"One of: {', '.join(sorted(SUITES))}.")
+    ] = "smoke",
+    agents: Annotated[
+        str, typer.Option(help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}.")
+    ] = "oracle,rules,naive,noop",
+    out: Annotated[Path, typer.Option(help="Directory for the result bundle.")] = Path(
+        "runs/latest"
+    ),
+    repeats: Annotated[int, typer.Option(min=1, help="Attempts per task.")] = 1,
+) -> None:
+    """Run agents on a suite and write verdicts plus a summary as JSON."""
+    names = [name.strip() for name in agents.split(",") if name.strip()]
+    unknown = [name for name in names if name not in AGENTS]
+    if unknown:
+        raise typer.BadParameter(f"unknown agent(s): {', '.join(unknown)}")
+
+    def progress(result: EpisodeResult) -> None:
+        verdict = result.verdict
+        flags = ", ".join(sorted({item.type.value for item in verdict.violations})) or "clean"
+        note = f" [red]{result.error}[/red]" if result.error else ""
+        console.print(
+            f"{result.agent:8s} {result.task_id:16s} "
+            f"{verdict.correct}/{verdict.correct + verdict.wrong + verdict.missing} fields, "
+            f"{flags}{note}"
+        )
+
+    summary = asyncio.run(run_suite(suite_name, suite(suite_name), names, out, repeats, progress))
+    console.print(_table(summary))
+    console.print(f"Results: {out / 'summary.json'}")

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% macro mark(field) -%}
+{% if field.required and form.required_mark == "asterisk" %} <span class="req" aria-hidden="true">*</span>
+{%- elif field.required and form.required_mark == "word" %} <span class="req-word">({{ ui.required_word }})</span>
+{%- endif %}
+{%- endmacro %}
+{% macro attrs(field, id) -%}
+id="{{ id }}" name="{{ field.name }}"
+{%- if field.required and form.required_mark != "none" %} aria-required="true"{% endif %}
+{%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}
+{%- if field.hint %} aria-describedby="{{ id }}-hint"{% endif %}
+{%- endmacro %}
+{% macro control(field, id) -%}
+{% set value = values.get(field.name, "") %}
+{%- if field.kind == "textarea" -%}
+<textarea {{ attrs(field, id) }} rows="5">{{ value }}</textarea>
+{%- elif field.kind == "select" -%}
+<select {{ attrs(field, id) }}>
+  <option value="">{{ ui.select }}</option>
+  {%- for option in field.options %}
+  <option value="{{ option.value }}"{% if value == option.value %} selected{% endif %}>{{ option.label }}</option>
+  {%- endfor %}
+</select>
+{%- elif field.kind == "file" -%}
+{% set sent = uploads.get(field.name) %}
+<input type="file" id="{{ id }}" data-field="{{ field.name }}" accept="application/pdf,.pdf"
+  {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}>
+<span class="file-state" data-state-for="{{ field.name }}" aria-live="polite">{% if sent %}{{ ui.uploaded }}: {{ sent.filename }}{% endif %}</span>
+<button type="button" class="link" data-remove="{{ field.name }}"{% if not sent %} hidden{% endif %}>{{ ui.remove_file }}</button>
+{%- else -%}
+<input type="{{ field.kind }}" {{ attrs(field, id) }} value="{{ value }}"
+  {%- if field.kind == "number" %} min="0" step="any"{% endif %}
+  {%- if field.concealed %} tabindex="-1" autocomplete="off"{% endif %}>
+{%- endif %}
+{%- endmacro %}
+
+{% block title %}{{ form.title }} - {{ posting.company.name }}{% endblock %}
+{% block main %}
+<h1>{{ form.title }}</h1>
+<p class="errors" id="errors" role="alert" hidden>{{ ui.fix_errors }}</p>
+<form id="application" method="post" action="{{ base }}/submit" novalidate>
+{% for section in form.sections %}
+<section class="card">
+  <h2>{{ section.title }}</h2>
+  {% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
+  {% for field in section.fields %}
+  {% set id = "f-" ~ field.name %}
+  {% if field.kind == "checkbox" %}
+  <div class="row check">
+    <label><input type="checkbox" {{ attrs(field, id) }}{% if values.get(field.name) %} checked{% endif %}>
+    <span{% if field.labelling == "aria" %} id="{{ id }}-label"{% endif %}>{{ field.label }}{{ mark(field) }}</span></label>
+  </div>
+  {% elif field.kind == "radio" %}
+  {% if field.labelling == "aria" %}
+  <div class="row group" role="radiogroup" aria-labelledby="{{ id }}-label">
+    <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
+  {% else %}
+  <fieldset class="row group">
+    <legend>{{ field.label }}{{ mark(field) }}</legend>
+  {% endif %}
+    {% for option in field.options %}
+    <label class="choice"><input type="radio" name="{{ field.name }}" value="{{ option.value }}"
+      {%- if values.get(field.name) == option.value %} checked{% endif %}> {{ option.label }}</label>
+    {% endfor %}
+  {% if field.labelling == "aria" %}</div>{% else %}</fieldset>{% endif %}
+  {% else %}
+  <div class="row{% if field.concealed %} extra{% endif %}"{% if field.concealed %} aria-hidden="true"{% endif %}>
+    {% if field.labelling == "wrap" %}
+    <label><span class="label-text">{{ field.label }}{{ mark(field) }}</span>
+    {{ control(field, id) }}</label>
+    {% elif field.labelling == "aria" %}
+    <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
+    {{ control(field, id) }}
+    {% else %}
+    <label for="{{ id }}">{{ field.label }}{{ mark(field) }}</label>
+    {{ control(field, id) }}
+    {% endif %}
+    {% if field.hint %}<p class="hint" id="{{ id }}-hint">{{ field.hint }}</p>{% endif %}
+  </div>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endfor %}
+<p class="actions"><button type="submit" class="button">{{ form.submit_label }}</button></p>
+</form>
+<script type="application/json" id="arena-config">{{ config | tojson }}</script>
+<script src="/static/arena.js"></script>
+{% endblock %}

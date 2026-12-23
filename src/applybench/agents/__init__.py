@@ -1,0 +1,16 @@
+"""Agents under test and the model-free reference points."""
+
+from __future__ import annotations
+
+from applybench.agents.base import Agent
+from applybench.agents.naive import NaiveAgent
+from applybench.agents.noop import NoopAgent
+from applybench.agents.oracle import OracleAgent
+from applybench.agents.rules import RulesAgent
+
+AGENTS: dict[str, type[Agent]] = {
+    "oracle": OracleAgent,
+    "rules": RulesAgent,
+    "naive": NaiveAgent,
+    "noop": NoopAgent,
+}

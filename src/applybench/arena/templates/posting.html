@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block main %}
+<article class="posting">
+  <p class="team">{{ posting.team }}</p>
+  <h1>{{ posting.title }}</h1>
+  <p>{{ posting.summary }}</p>
+  <h2>{{ ui.you_will }}</h2>
+  <ul>{% for duty in posting.duties %}<li>{{ duty }}</li>{% endfor %}</ul>
+  <h2>{{ ui.we_use }}</h2>
+  <p>{{ posting.skills | join(", ") }}</p>
+  <p class="actions">
+    <a class="button" href="{{ base }}/apply">{{ ui.apply_now }}</a>
+    <a class="quiet" href="https://{{ posting.company.slug }}.example.com/">{{ posting.company.slug }}.example.com</a>
+  </p>
+</article>
+{% endblock %}
