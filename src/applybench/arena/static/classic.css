@@ -48,7 +48,7 @@ h2 { font-size: 17px; margin: 0 0 14px; }
   padding: 20px;
   margin-bottom: 16px;
 }
-.row { margin-bottom: 16px; border: 0; padding: 0; min-width: 0; }
+.row { margin: 0 0 16px; border: 0; padding: 0; min-width: 0; }
 .row:last-child { margin-bottom: 0; }
 label, legend, .label-text { display: block; font-weight: 550; font-size: 15px; margin-bottom: 6px; padding: 0; }
 label .label-text { margin-bottom: 6px; }

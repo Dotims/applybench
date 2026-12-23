@@ -17,9 +17,9 @@ lint:
 typecheck:
 	uv run mypy
 
-# One file per process: a file shares its browser run, so it is never split.
+# Tests that share a browser run carry an xdist group, all others go to whichever process is free.
 test:
-	uv run pytest -n 4 --dist loadfile
+	uv run pytest -n 4 --dist loadgroup --durations=15
 
 ci:
 	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test

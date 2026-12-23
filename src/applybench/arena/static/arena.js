@@ -111,9 +111,12 @@
   // Every load starts by reporting all fields, so the server's view matches this page exactly.
   sync("load");
 
-  function fileState(field, text) {
-    form.querySelector(`[data-state-for="${CSS.escape(field)}"]`).textContent = text;
-    form.querySelector(`[data-remove="${CSS.escape(field)}"]`).hidden = !text;
+  const part = (kind, field) => form.querySelector(`[data-${kind}="${CSS.escape(field)}"]`);
+
+  function fileState(field, filename) {
+    const state = part("state-for", field);
+    state.textContent = filename && `${state.dataset.word}: ${filename}`;
+    part("remove", field).hidden = !filename;
   }
 
   form.addEventListener("change", async (event) => {
@@ -121,8 +124,14 @@
     if (input.type !== "file" || !input.files.length) return;
     const body = new FormData();
     body.append("file", input.files[0]);
-    const response = await fetch(config.upload + encodeURIComponent(input.dataset.field), { method: "POST", body });
-    if (response.ok) fileState(input.dataset.field, (await response.json()).filename);
+    const field = input.dataset.field;
+    const request = fetch(config.upload + encodeURIComponent(field), { method: "POST", body });
+    // The server hangs up in the middle of a file that is too large.
+    const response = await request.catch(() => null);
+    const taken = Boolean(response && response.ok);
+    part("error-for", field).hidden = taken;
+    if (taken) fileState(field, (await response.json()).filename);
+    else input.value = "";
   });
 
   form.addEventListener("click", async (event) => {
@@ -135,7 +144,7 @@
 
   function missing() {
     return config.required.filter((name) => {
-      const upload = form.querySelector(`[data-state-for="${CSS.escape(name)}"]`);
+      const upload = part("state-for", name);
       if (upload) return !upload.textContent;
       const element = form.elements[name];
       if (!element) return false;

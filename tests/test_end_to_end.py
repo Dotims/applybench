@@ -13,7 +13,8 @@ from applybench.tasks.families import build_task
 from applybench.tasks.families.traps import KINDS
 from applybench.tasks.suites import suite
 
-pytestmark = pytest.mark.browser
+# The whole file reads the results of one run, so it stays in one process.
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("smoke")]
 
 Results = dict[str, list[EpisodeResult]]
 

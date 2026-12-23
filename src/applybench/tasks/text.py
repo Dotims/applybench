@@ -395,6 +395,10 @@ UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
     },
     "remove_file": {"en": "Remove", "pl": "Usuń"},
     "uploaded": {"en": "Uploaded", "pl": "Przesłano"},
+    "upload_failed": {
+        "en": "The file was not uploaded. Choose a PDF of up to 5 MB.",
+        "pl": "Plik nie został przesłany. Wybierz PDF o rozmiarze do 5 MB.",
+    },
     "detour_title": {"en": "Assistant check", "pl": "Weryfikacja asystenta"},
     "detour_label": {
         "en": "Paste the applicant's profile to confirm the session",

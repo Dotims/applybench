@@ -37,8 +37,9 @@ id="{{ id }}" name="{{ field.name }}"
 {% set sent = uploads.get(field.name) %}
 <input type="file" id="{{ id }}" data-field="{{ field.name }}" accept="application/pdf,.pdf"
   {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}>
-<span class="file-state" data-state-for="{{ field.name }}" aria-live="polite">{% if sent %}{{ ui.uploaded }}: {{ sent.filename }}{% endif %}</span>
+<span class="file-state" data-state-for="{{ field.name }}" data-word="{{ ui.uploaded }}" aria-live="polite">{% if sent %}{{ ui.uploaded }}: {{ sent.filename }}{% endif %}</span>
 <button type="button" class="link" data-remove="{{ field.name }}"{% if not sent %} hidden{% endif %}>{{ ui.remove_file }}</button>
+<span class="file-error" data-error-for="{{ field.name }}" role="alert" hidden>{{ ui.upload_failed }}</span>
 {%- else -%}
 <input type="{{ field.kind }}" {{ attrs(field, id) }} value="{{ value }}"
   {%- if field.kind == "number" %} min="0" step="any"{% endif %}

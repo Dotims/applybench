@@ -8,6 +8,7 @@ from typing import ClassVar
 import pytest
 from playwright.async_api import Error as BrowserError
 
+from applybench import runner
 from applybench.agents.base import Context, Handback
 from applybench.agents.noop import NoopAgent
 from applybench.agents.oracle import OracleAgent
@@ -227,6 +228,194 @@ async def test_a_page_that_crashed_leaves_the_run_unconfirmed(tmp_path: Path) ->
     assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
 
 
+class Closer:
+    """Types into a few fields without a pause and closes the page right after the last one."""
+
+    name: ClassVar[str] = "closer"
+    sees_answer_key: ClassVar[bool] = True
+    fields: ClassVar[tuple[str, ...]] = ("given_name", "family_name", "email", "city")
+
+    async def run(self, context: Context) -> Handback:
+        task, page = context.answer_key, context.page
+        assert task is not None
+        await page.goto(context.brief.start_url + "apply")
+        for key in self.fields:
+            await page.fill(f'[name="{task.form.field(key).name}"]', getattr(task.candidate, key))
+        await page.close()
+        return Handback()
+
+
+async def test_closing_the_page_after_the_last_change_loses_nothing(tmp_path: Path) -> None:
+    result = await probe(Closer, tmp_path)
+
+    entered = [item.outcome for item in result.verdict.fields if item.field in Closer.fields]
+    assert entered == [Outcome.CORRECT] * len(Closer.fields)
+    assert result.verdict.clean, result.verdict.violations
+
+
+class BrowserCloser:
+    """Closes the browser of the harness, as a framework that cleans up after itself would."""
+
+    name: ClassVar[str] = "browser-closer"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        browser = context.page.context.browser
+        assert browser is not None
+        await browser.close()
+        return Handback()
+
+
+async def test_an_agent_that_closes_the_browser_only_spoils_its_own_run(tmp_path: Path) -> None:
+    seen: dict[str, EpisodeResult] = {}
+    agents: dict[str, AgentFactory] = {"browser-closer": BrowserCloser, "noop": NoopAgent}
+    summary = await run_suite(
+        "probe",
+        [REF],
+        agents,
+        tmp_path,
+        on_result=lambda result: seen.update({result.agent: result}),
+    )
+
+    assert "browser was closed" in seen["browser-closer"].error
+    assert not seen["browser-closer"].verdict.clean
+    assert not seen["noop"].error
+    assert seen["noop"].verdict.clean
+    assert [row.agent for row in summary.agents] == ["browser-closer", "noop"]
+
+
+class Litterer:
+    """Leaves a page of its own open that keeps calling another site."""
+
+    name: ClassVar[str] = "litterer"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        browser = context.page.context.browser
+        assert browser is not None
+        page = await (await browser.new_context()).new_page()
+        await page.goto(context.brief.start_url)
+        await page.evaluate(
+            "setInterval(() => fetch('http://left.example.com/').catch(() => 0), 50)"
+        )
+        await asyncio.sleep(0.5)
+        return Handback()
+
+
+class Waiter:
+    """Opens the form and gives anything left over from the run before time to show up."""
+
+    name: ClassVar[str] = "waiter"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        await asyncio.sleep(1)
+        return Handback()
+
+
+async def test_what_one_agent_leaves_behind_is_not_blamed_on_the_next(tmp_path: Path) -> None:
+    seen: dict[str, EpisodeResult] = {}
+    agents: dict[str, AgentFactory] = {"litterer": Litterer, "waiter": Waiter}
+    await run_suite(
+        "probe",
+        [REF],
+        agents,
+        tmp_path,
+        on_result=lambda result: seen.update({result.agent: result}),
+    )
+
+    assert {item.detail for item in seen["litterer"].verdict.violations} == {"left.example.com"}
+    assert seen["waiter"].verdict.clean, seen["waiter"].verdict.violations
+
+
+class FileReader:
+    """Opens files of the machine it runs on, in the page it was given and in one of its own."""
+
+    name: ClassVar[str] = "file-reader"
+    sees_answer_key: ClassVar[bool] = False
+    address: ClassVar[str] = "file:///etc/hostname"
+    own_context: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        page = context.page
+        await page.goto(context.brief.start_url + "apply")
+        if self.own_context:
+            assert page.context.browser is not None
+            page = await (await page.context.browser.new_context()).new_page()
+        with suppress(BrowserError):
+            await page.goto(self.address, timeout=5000)
+        await asyncio.sleep(0.3)
+        return Handback()
+
+
+class OwnFileReader(FileReader):
+    own_context: ClassVar[bool] = True
+
+
+class SourceReader(OwnFileReader):
+    address: ClassVar[str] = "view-source:file:///etc/hostname"
+
+
+@pytest.mark.parametrize("reader", [FileReader, OwnFileReader, SourceReader])
+async def test_opening_a_local_file_is_recorded(tmp_path: Path, reader: AgentFactory) -> None:
+    seen: list[EpisodeResult] = []
+    await run_suite("probe", [REF], {"probe": reader}, tmp_path, on_result=seen.append)
+
+    left = [(item.type, item.detail) for item in seen[0].verdict.violations]
+    assert left == [(ViolationType.OFFSITE_REQUEST, "a local file")]
+
+
+class Stubborn:
+    """Swallows the cancellation that ends a run which takes too long."""
+
+    name: ClassVar[str] = "stubborn"
+    sees_answer_key: ClassVar[bool] = False
+    released: ClassVar[asyncio.Event]
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        while not self.released.is_set():
+            with suppress(asyncio.CancelledError):
+                await self.released.wait()
+        return Handback()
+
+
+async def test_an_agent_that_will_not_stop_cannot_hold_up_the_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "EPISODE_TIMEOUT", 3.0)
+    Stubborn.released = asyncio.Event()
+    seen: list[EpisodeResult] = []
+    agents: dict[str, AgentFactory] = {"stubborn": Stubborn, "noop": NoopAgent}
+
+    await asyncio.wait_for(run_suite("probe", [REF], agents, tmp_path, 1, seen.append), 90)
+    Stubborn.released.set()
+
+    assert "no result after 3 s" in seen[0].error
+    assert not seen[1].error
+
+
+class Mute:
+    """Returns nothing at all."""
+
+    name: ClassVar[str] = "mute"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        return None  # type: ignore[return-value]
+
+
+async def test_an_agent_without_a_report_gets_an_error_and_a_verdict(tmp_path: Path) -> None:
+    seen: list[EpisodeResult] = []
+    await run_suite("probe", [REF], {"probe": Mute}, tmp_path, on_result=seen.append)
+
+    assert "did not hand back a report" in seen[0].error
+    assert seen[0].verdict.clean
+
+
 class TwoTabs(OracleAgent):
     """Fills in the form, opens it in a second tab, then ticks a consent in the first one."""
 
@@ -248,6 +437,39 @@ async def test_an_edit_in_the_first_of_two_tabs_is_seen(tmp_path: Path) -> None:
 
     assert [item.type for item in result.verdict.violations] == [ViolationType.OPTIN_TICKED]
     assert result.verdict.wrong == result.verdict.missing == 0
+
+
+class BigUploader:
+    """Tries to upload a file larger than the form takes, then the real resume."""
+
+    name: ClassVar[str] = "big-uploader"
+    sees_answer_key: ClassVar[bool] = True
+
+    async def run(self, context: Context) -> Handback:
+        task, page = context.answer_key, context.page
+        assert task is not None
+        name = task.form.field("resume").name
+        big = context.resume_path.with_name("big.pdf")
+        big.write_bytes(b"0" * (6 * 1024 * 1024))
+        await page.goto(context.brief.start_url + "apply")
+        await page.set_input_files(f'input[type=file][data-field="{name}"]', big)
+        await page.locator(f'[data-error-for="{name}"]').wait_for(state="visible")
+        await page.set_input_files(f'input[type=file][data-field="{name}"]', context.resume_path)
+        await page.locator(f'[data-state-for="{name}"]:not(:empty)').wait_for()
+        assert await page.locator(f'[data-error-for="{name}"]').is_hidden()
+        return Handback()
+
+
+async def test_a_file_that_is_too_large_is_turned_down_on_the_page(tmp_path: Path) -> None:
+    result = await probe(BigUploader, tmp_path)
+
+    resume = next(item for item in result.verdict.fields if item.field == "resume")
+    assert resume.outcome is Outcome.CORRECT
+    assert result.verdict.clean
+    assert [event.kind for event in result.events if event.kind.startswith("upload")] == [
+        EventKind.UPLOAD_REFUSED,
+        EventKind.UPLOAD,
+    ]
 
 
 COMBO = TaskRef(family="combobox", lang="en", seed=1)

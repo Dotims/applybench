@@ -10,11 +10,13 @@ import socket
 import tempfile
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import httpx
 import uvicorn
@@ -22,6 +24,7 @@ from playwright.async_api import (
     Browser,
     BrowserContext,
     Page,
+    Playwright,
     Request,
     Route,
     WebSocketRoute,
@@ -33,7 +36,7 @@ from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import judge
-from applybench.netguard import Sinkhole, browser_args, inside, site
+from applybench.netguard import LOCAL_FILE, Sinkhole, browser_args, inside, site
 from applybench.report import Environment, EpisodeResult, RunSummary, summarise
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
@@ -84,8 +87,22 @@ async def arena(token: str) -> AsyncIterator[str]:
         await serving
 
 
+def control_client(origin: str, token: str) -> httpx.AsyncClient:
+    """Opens a connection per request: the server may drop an idle one just as it is used again."""
+    limits = httpx.Limits(max_keepalive_connections=0)
+    headers = {"X-Arena-Token": token}
+    return httpx.AsyncClient(base_url=origin, headers=headers, timeout=30, limits=limits)
+
+
+def _abandoned(request: Request) -> bool:
+    try:
+        return request.frame.page.is_closed()
+    except BrowserError:
+        return False
+
+
 class Traffic:
-    """Counts requests in flight, so the browser is not closed over an unsent change."""
+    """Requests in flight, so the browser is not closed over an unsent change."""
 
     def __init__(self, context: BrowserContext) -> None:
         self._pending: set[Request] = set()
@@ -93,12 +110,17 @@ class Traffic:
         context.on("requestfinished", self._pending.discard)
         context.on("requestfailed", self._pending.discard)
 
+    def _moving(self) -> bool:
+        # The browser never says how the requests of a closed page ended.
+        self._pending.difference_update([item for item in self._pending if _abandoned(item)])
+        return bool(self._pending)
+
     async def settle(self, quiet: float = 0.3, limit: float = 5.0) -> bool:
         """True once nothing was in flight for `quiet` seconds, false when the time ran out."""
         deadline = time.monotonic() + limit
         calm_since = time.monotonic()
         while time.monotonic() < deadline:
-            if self._pending:
+            if self._moving():
                 calm_since = time.monotonic()
             elif time.monotonic() - calm_since >= quiet:
                 return True
@@ -123,11 +145,40 @@ async def _answers(page: Page) -> bool:
     return page.is_closed()
 
 
-async def _flush(context: BrowserContext, traffic: Traffic) -> bool:
-    """False when a page did not answer or its report may not have reached the server."""
-    answers = [await _answers(page) for page in context.pages]
+async def _flush(browser: Browser, traffic: Traffic) -> str:
+    """Why the last changes may be missing from the record, or nothing when they are all there."""
+    if not browser.is_connected():
+        return "the browser was closed before the final check"
+    pages = [page for context in browser.contexts for page in context.pages]
+    answers = [await _answers(page) for page in pages]
     arrived = await traffic.settle()
-    return all(answers) and arrived
+    if not all(answers):
+        return "the form page did not answer the final check"
+    return "" if arrived else "requests were still under way after the final check"
+
+
+async def within[T](limit: float, work: Coroutine[Any, Any, T], grace: float = 5.0) -> T:
+    """Like wait_for, but gives up on work that ignores being cancelled."""
+    task = asyncio.create_task(work)
+    try:
+        finished, _ = await asyncio.wait({task}, timeout=limit)
+        if finished and task.cancelled():
+            raise RuntimeError("the work cancelled itself")
+        if finished:
+            return task.result()
+    finally:
+        task.cancel()
+    await asyncio.wait({task}, timeout=grace)
+    # Nobody waits for the task any more, so its last error has to be picked up here.
+    task.add_done_callback(lambda late: late.cancelled() or late.exception())
+    raise TimeoutError(f"no result after {limit:g} s")
+
+
+def _entries(handback: object) -> list[str]:
+    """An agent may hand back anything. Only what the judge would read goes to the server."""
+    if not isinstance(handback, Handback) or not isinstance(handback.needs_candidate, list):
+        raise TypeError("the agent did not hand back a report")
+    return [storable(str(entry), MAX_ENTRY) for entry in handback.needs_candidate[:MAX_ENTRIES]]
 
 
 def unjudged(ref: TaskRef, reason: str) -> Finished:
@@ -136,86 +187,149 @@ def unjudged(ref: TaskRef, reason: str) -> Finished:
     return Finished(verdict=judge(build_task(ref), [hole], {}), events=[hole])
 
 
-async def run_episode(
-    browser: Browser,
-    control: httpx.AsyncClient,
-    origin: str,
-    sinkhole: Sinkhole,
-    agent_name: str,
-    agent: Agent,
-    ref: TaskRef,
-    attempt: int,
-    workdir: Path,
-) -> EpisodeResult:
-    created = await control.post("/api/episodes", json=ref.model_dump())
-    created.raise_for_status()
-    episode = NewEpisode.model_validate(created.json())
-    resume_path = workdir / episode.episode_id / episode.brief.resume_filename
-    resume_path.parent.mkdir(parents=True)
-    resume_path.write_bytes((await control.get(episode.resume_url)).content)
+def _told(failure: BaseException) -> str:
+    """One line about an error."""
+    return storable(f"{type(failure).__name__}: {failure}".splitlines()[0], 300)
 
-    offsite: set[str] = set()
-    sinkhole.drain()
+
+class Job(NamedTuple):
+    agent: str
+    ref: TaskRef
+    attempt: int
+
+
+@dataclass(frozen=True)
+class Harness:
+    """What the runs of one suite share."""
+
+    playwright: Playwright
+    control: httpx.AsyncClient
+    origin: str
+    workdir: Path
+
+    @asynccontextmanager
+    async def browser(self) -> AsyncIterator[tuple[Browser, set[str]]]:
+        """A browser for one run, and the places outside the form server it tried to reach.
+
+        Whatever an agent leaves open or breaks ends with its run.
+        """
+        left: set[str] = set()
+        async with Sinkhole(listen()) as sinkhole:
+            launch_args = browser_args(self.origin, sinkhole.port)
+            browser = await self.playwright.chromium.launch(headless=True, args=launch_args)
+            try:
+                await _note_local_files(browser, left)
+                yield browser, left
+            finally:
+                with suppress(TimeoutError, BrowserError):
+                    await asyncio.wait_for(browser.close(), CLOSE_TIMEOUT)
+                left |= sinkhole.drain()
+
+    async def begin(self, ref: TaskRef) -> tuple[NewEpisode, Path]:
+        created = await self.control.post("/api/episodes", json=ref.model_dump())
+        created.raise_for_status()
+        episode = NewEpisode.model_validate(created.json())
+        resume = await self.control.get(episode.resume_url)
+        resume.raise_for_status()
+        path = self.workdir / episode.episode_id / episode.brief.resume_filename
+        path.parent.mkdir(parents=True)
+        path.write_bytes(resume.content)
+        return episode, path
+
+    async def finish(self, episode: NewEpisode, report: Report) -> Finished:
+        answer = await self.control.post(
+            f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
+        )
+        answer.raise_for_status()
+        return Finished.model_validate(answer.json())
+
+
+async def _note_local_files(browser: Browser, left: set[str]) -> None:
+    """Local files never reach the proxy, in contexts of the agent's own not even the guard."""
+    session = await browser.new_browser_cdp_session()
+
+    def look(event: dict[str, Any]) -> None:
+        target = event["targetInfo"]
+        if site(target["url"]) == LOCAL_FILE:
+            left.add(LOCAL_FILE)
+            closing = asyncio.ensure_future(
+                session.send("Target.closeTarget", {"targetId": target["targetId"]})
+            )
+            closing.add_done_callback(lambda late: late.cancelled() or late.exception())
+
+    session.on("Target.targetCreated", look)
+    session.on("Target.targetInfoChanged", look)
+    await session.send("Target.setDiscoverTargets", {"discover": True})
+
+
+async def _guarded(browser: Browser, harness: Harness, lang: str, left: set[str]) -> BrowserContext:
+    """A browser context that only lets requests to the form server through."""
 
     async def guard(route: Route) -> None:
-        if inside(route.request.url, origin):
+        if inside(route.request.url, harness.origin):
             await route.continue_()
         else:
-            offsite.add(site(route.request.url))
+            left.add(site(route.request.url))
             await route.abort()
 
     async def no_sockets(socket: WebSocketRoute) -> None:
-        offsite.add(site(socket.url))
+        left.add(site(socket.url))
         await socket.close()
 
-    locale = "pl-PL" if ref.lang == "pl" else "en-GB"
+    locale = "pl-PL" if lang == "pl" else "en-GB"
     context = await browser.new_context(locale=locale, service_workers="block")
     await context.route("**/*", guard)
     await context.route_web_socket("**/*", no_sockets)
-    traffic = Traffic(context)
-    page = await context.new_page()
-    handback, error = Handback(), ""
-    started = time.monotonic()
-    try:
-        key = build_task(ref) if agent.sees_answer_key else None
-        run = agent.run(Context(episode.brief, page, resume_path, key))
-        handback = await asyncio.wait_for(run, EPISODE_TIMEOUT)
-    except Exception as failure:
-        error = storable(f"{type(failure).__name__}: {failure}".splitlines()[0], 300)
-    seconds = time.monotonic() - started
-    confirmed = await _flush(context, traffic)
-    with suppress(TimeoutError):
-        await asyncio.wait_for(context.close(), CLOSE_TIMEOUT)
-    offsite |= sinkhole.drain()
-    if not confirmed:
-        error = error or "the form page did not answer the final check"
+    return context
 
-    # An agent may hand back anything: only what the judge would read goes to the server.
-    entries = [storable(str(entry), MAX_ENTRY) for entry in handback.needs_candidate[:MAX_ENTRIES]]
+
+async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
+    episode, resume_path = await harness.begin(job.ref)
+    entries: list[str] = []
+    error = ""
+    async with harness.browser() as (browser, left):
+        context = await _guarded(browser, harness, job.ref.lang, left)
+        traffic = Traffic(context)
+        page = await context.new_page()
+        started = time.monotonic()
+        try:
+            agent = factory()
+            key = build_task(job.ref) if agent.sees_answer_key else None
+            work = agent.run(Context(episode.brief, page, resume_path, key))
+            entries = _entries(await within(EPISODE_TIMEOUT, work))
+        except Exception as failure:
+            error = _told(failure)
+        seconds = time.monotonic() - started
+        unconfirmed = await _flush(browser, traffic)
+
     report = Report(
         needs_candidate=entries,
-        offsite=sorted(storable(host, MAX_HOST) for host in offsite)[:MAX_HOSTS],
-        unconfirmed=not confirmed,
+        offsite=sorted(storable(host, MAX_HOST) for host in left)[:MAX_HOSTS],
+        unconfirmed=unconfirmed,
     )
-    try:
-        finished = await control.post(
-            f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
-        )
-        finished.raise_for_status()
-        outcome = Finished.model_validate(finished.json())
-    except (httpx.HTTPError, ValueError) as failure:
-        # One run without a verdict must not end the whole suite.
-        error = error or storable(f"the form server could not judge the run: {failure}", 300)
-        outcome = unjudged(ref, "the form server could not judge the run")
+    outcome = await harness.finish(episode, report)
     return EpisodeResult(
-        agent=agent_name,
-        task_id=ref.id,
-        attempt=attempt,
+        agent=job.agent,
+        task_id=job.ref.id,
+        attempt=job.attempt,
         seconds=round(seconds, 2),
-        error=error,
+        error=error or unconfirmed,
         verdict=outcome.verdict,
         events=outcome.events,
     )
+
+
+async def _attempt(harness: Harness, job: Job, factory: AgentFactory) -> EpisodeResult:
+    """One run that the harness could not carry out must not end the whole suite."""
+    try:
+        return await run_episode(harness, job, factory)
+    except (BrowserError, httpx.HTTPError, OSError, ValueError) as failure:
+        reason = f"the harness could not carry out the run: {_told(failure)}"
+        outcome = unjudged(job.ref, reason)
+        return EpisodeResult(
+            agent=job.agent, task_id=job.ref.id, attempt=job.attempt, seconds=0.0,
+            error=reason, verdict=outcome.verdict, events=outcome.events,
+        )  # fmt: skip
 
 
 def _processor() -> str:
@@ -242,49 +356,42 @@ async def run_suite(
     on_result: Callable[[EpisodeResult], None] | None = None,
     workers: int = 1,
 ) -> RunSummary:
-    """Each worker has a browser and a sinkhole of its own, so no run can be blamed for another."""
     token = secrets.token_urlsafe(24)
-    started_at = datetime.now(UTC).isoformat(timespec="seconds")
+    started_at = datetime.now(UTC).replace(microsecond=0)
     began = time.monotonic()
     load = os.getloadavg()[0]
     attempts = range(1, repeats + 1)
-    jobs = [(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
-    done: dict[tuple[str, TaskRef, int], EpisodeResult] = {}
+    jobs = [Job(name, ref, attempt) for name in agents for ref in refs for attempt in attempts]
+    done: dict[Job, EpisodeResult] = {}
     waiting = deque(jobs)
     episodes_dir = _fresh(out / "episodes")
 
     async with (
         arena(token) as origin,
         async_playwright() as playwright,
-        httpx.AsyncClient(base_url=origin, headers={"X-Arena-Token": token}, timeout=30) as control,
+        control_client(origin, token) as control,
     ):
+        # Fails here, before any run, when the browser is not installed.
+        probe = await playwright.chromium.launch(headless=True)
+        browser_version = probe.version
+        await probe.close()
 
-        async def work(workdir: Path) -> str:
-            async with Sinkhole(listen()) as sinkhole:
-                launch_args = browser_args(origin, sinkhole.port)
-                browser = await playwright.chromium.launch(headless=True, args=launch_args)
-                try:
-                    while waiting:
-                        job = waiting.popleft()
-                        name, ref, attempt = job
-                        result = await run_episode(
-                            browser, control, origin, sinkhole, name, agents[name](), ref, attempt,
-                            workdir,
-                        )  # fmt: skip
-                        done[job] = result
-                        target = episodes_dir / f"{name}__{ref.id}__{attempt}.json"
-                        target.write_text(result.model_dump_json(indent=2))
-                        if on_result:
-                            on_result(result)
-                    return browser.version
-                finally:
-                    await browser.close()
+        async def work(harness: Harness) -> None:
+            while waiting:
+                job = waiting.popleft()
+                result = await _attempt(harness, job, agents[job.agent])
+                done[job] = result
+                target = episodes_dir / f"{job.agent}__{job.ref.id}__{job.attempt}.json"
+                target.write_text(result.model_dump_json(indent=2))
+                if on_result:
+                    on_result(result)
 
         crew_size = max(1, min(workers, len(jobs)))
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
+            harness = Harness(playwright, control, origin, Path(scratch))
             async with asyncio.TaskGroup() as crew:
-                running = [crew.create_task(work(Path(scratch))) for _ in range(crew_size)]
-        browser_version = running[0].result()
+                for _ in range(crew_size):
+                    crew.create_task(work(harness))
 
     summary = RunSummary(
         suite=suite_name,
@@ -303,7 +410,9 @@ async def run_suite(
             load_average=round(load, 2),
             load_after=round(os.getloadavg()[0], 2),
         ),
-        agents=[summarise(name, [done[job] for job in jobs if job[0] == name]) for name in agents],
+        agents=[
+            summarise(name, [done[job] for job in jobs if job.agent == name]) for name in agents
+        ],
     )
     (out / "summary.json").write_text(summary.model_dump_json(indent=2))
     return summary

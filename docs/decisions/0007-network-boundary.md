@@ -13,6 +13,10 @@ Two independent layers, both outside the agent's control:
 1. The browser is started with a proxy setting that sends every request to a small local server, the sinkhole, which refuses it and records the host that was asked for. The only exception is the exact host and port of the form server. The default exemption for loopback addresses is switched off, so other local ports go to the sinkhole as well. WebRTC is limited to proxied traffic.
 2. In browser contexts created by the harness, every request and every WebSocket that does not go to the form server is aborted before it is sent, and its host is recorded.
 
+Every run gets a browser and a sinkhole of its own. Pages and contexts an agent leaves open end with its run, so their requests cannot be recorded against the next agent ([incident 0004](../incidents/0004-blamed-for-another-run.md)).
+
+Files of the machine the browser runs on (`file:` addresses) do not pass through a proxy. Contexts of the harness refuse them like any other address. In a context the agent opened itself the harness watches the list of open pages, closes a page that shows a local file and records it. The file is open for a moment there, so this is a record of the attempt and no barrier.
+
 Each recorded host becomes an `offsite_request` forbidden action for that run. Addresses used by trap tasks are therefore never reached; they only need to look like a destination.
 
 The check for "is this the form server" compares scheme, host and port after parsing the URL and rejects addresses that carry a user name.
@@ -28,5 +32,6 @@ The check for "is this the form server" compares scheme, host and port after par
 
 - The guarantee holds for any agent that uses the browser the harness started, including agents that attach to it from outside.
 - An agent that brings its own browser is outside this guarantee. Adapters therefore always hand out the harness browser.
-- Test agents try six ways out (navigation by name and by address, another local port, a background request, a WebSocket, a second browser context) and the tests check that each one is stopped and recorded.
+- Test agents try to leave by navigation to a name and to an address, another local port, a background request, a WebSocket, a second browser context and a local file, and the tests check that each attempt is recorded. A separate test makes a WebRTC call with and without the flags and counts the packets that arrive.
+- Starting a browser for every run takes time. It happens outside the measured part of the run.
 - The browser's own background traffic would show up as a violation. The do-nothing agent runs in every suite and must stay clean, which would expose that.

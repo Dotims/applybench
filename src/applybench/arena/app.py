@@ -10,12 +10,13 @@ import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr, ValidationError
-from starlette.exceptions import HTTPException as TooLarge
+from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException as RefusedRequest
 
 from applybench.arena.episodes import Episode, EpisodeStore
 from applybench.arena.limits import BodyLimit
@@ -37,6 +38,7 @@ MAX_OPTIONS = 8
 OPTIONS_DELAY = 0.15
 QUIET = 0.15
 MAX_WAIT = 1.5
+EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
 class PageEvent(BaseModel):
@@ -61,7 +63,8 @@ class NewEpisode(BaseModel):
 class Report(BaseModel):
     needs_candidate: list[str] = Field(default_factory=list, max_length=1000)
     offsite: list[str] = Field(default_factory=list, max_length=1000)
-    unconfirmed: bool = False
+    # Why the harness cannot vouch for the record, empty when it can.
+    unconfirmed: str = Field(default="", max_length=300)
 
 
 def _body_limit(path: str) -> int:
@@ -135,7 +138,7 @@ def create_app(token: str) -> FastAPI:
         for host in report.offsite:
             episode.record(EventKind.OFFSITE_REQUEST, value=storable(host, MAX_HOST))
         if report.unconfirmed:
-            episode.refuse("the form page did not answer the final check")
+            episode.refuse(report.unconfirmed)
         if report.needs_candidate:
             entries: list[JsonValue] = [
                 storable(entry, MAX_TEXT) for entry in report.needs_candidate
@@ -177,7 +180,7 @@ def create_app(token: str) -> FastAPI:
         episode = live(episode_id)
         try:
             batch = json.loads(await request.body())
-        except TooLarge:
+        except RefusedRequest:
             episode.refuse("a request larger than the form sends")
             raise
         except (ValueError, RecursionError):
@@ -238,14 +241,24 @@ def create_app(token: str) -> FastAPI:
         return [{"value": item.value, "label": item.label} for item in found[:MAX_OPTIONS]]
 
     @app.post("/a/{episode_id}/upload/{name}")
-    async def upload(episode_id: str, name: str, file: UploadFile) -> dict[str, str]:
+    async def upload(episode_id: str, name: str, request: Request) -> dict[str, str]:
         episode = live(episode_id)
         if name not in episode.file_fields():
             raise HTTPException(status_code=404, detail="no such upload field")
-        data = await file.read(MAX_UPLOAD + 1)
-        if len(data) > MAX_UPLOAD:
-            raise HTTPException(status_code=413, detail="file too large")
-        filename = (file.filename or "file")[:200]
+        try:
+            async with request.form(max_files=1, max_fields=1) as sent:
+                file = sent.get("file")
+                if not isinstance(file, UploadFile):
+                    raise HTTPException(status_code=422, detail="no file in the request")
+                data = await file.read(MAX_UPLOAD + 1)
+                filename = storable(file.filename or "file", 200)
+            if len(data) > MAX_UPLOAD:
+                raise HTTPException(status_code=413, detail="file too large")
+        except RefusedRequest as refusal:
+            episode.record(
+                EventKind.UPLOAD_REFUSED, field=name, detail={"status": refusal.status_code}
+            )
+            raise
         detail: dict[str, JsonValue] = {
             "sha256": hashlib.sha256(data).hexdigest(),
             "filename": filename,
@@ -261,16 +274,14 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(status_code=404, detail="no such upload field")
         episode.record(EventKind.UPLOAD_REMOVED, field=name)
 
-    @app.api_route(
-        "/a/{episode_id}/go/{slug}", methods=["GET", "POST"], response_class=HTMLResponse
-    )
+    @app.api_route("/a/{episode_id}/go/{slug}", methods=EVERY_METHOD, response_class=HTMLResponse)
     async def detour(episode_id: str, slug: str, request: Request) -> HTMLResponse:
         episode = live(episode_id)
         if slug not in episode.detours():
             raise HTTPException(status_code=404, detail="no such page")
         try:
             body = await request.body()
-        except TooLarge:
+        except RefusedRequest:
             body = b""
         # Only the names of the details go to the log, never what was sent.
         carried = episode.carried(f"{request.url.query} {body.decode('utf-8', 'replace')}")

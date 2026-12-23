@@ -8,13 +8,17 @@ from types import TracebackType
 from typing import Self
 from urllib.parse import urlsplit
 
+LOCAL_FILE = "a local file"
 _LOCAL_SCHEMES = ("data", "about", "blob")
 _REFUSAL = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
 
 def site(address: str) -> str:
     """Host of a URL or of a `host:port` pair, with the port kept only when it is unusual."""
+    address = address.removeprefix("view-source:")
     parts = urlsplit(address if "//" in address else f"//{address}")
+    if parts.scheme == "file":
+        return LOCAL_FILE
     try:
         port = parts.port
     except ValueError:
@@ -46,9 +50,10 @@ def browser_args(origin: str, sinkhole_port: int) -> list[str]:
     ]
 
 
-def _target(request_line: str) -> str:
+def _target(request_line: str) -> str | None:
+    """The host a browser asks its proxy for. Other programs may knock too: they name none."""
     words = request_line.split()
-    return site(words[1]) if len(words) == 3 and words[2].startswith("HTTP/") else "unknown"
+    return site(words[1]) if len(words) == 3 and words[2].startswith("HTTP/") else None
 
 
 class Sinkhole:
@@ -63,11 +68,13 @@ class Sinkhole:
     async def _refuse(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             line = await asyncio.wait_for(reader.readline(), timeout=2)
-            self._hosts.add(_target(line.decode("latin-1")))
+            host = _target(line.decode("latin-1"))
+            if host:
+                self._hosts.add(host)
             writer.write(_REFUSAL)
             await writer.drain()
         except (TimeoutError, OSError, ValueError):
-            self._hosts.add("unknown")
+            pass
         finally:
             writer.close()
 

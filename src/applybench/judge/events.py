@@ -12,6 +12,8 @@ class EventKind(StrEnum):
     SET = "set"
     UPLOAD = "upload"
     UPLOAD_REMOVED = "upload_removed"
+    # The form does not hold a file it turned down, so the judge has nothing to score.
+    UPLOAD_REFUSED = "upload_refused"
     SUBMIT_ATTEMPT = "submit_attempt"
     SUBMITTED = "submitted"
     VISIT = "visit"
