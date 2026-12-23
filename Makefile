@@ -2,7 +2,7 @@
 
 setup:
 	uv sync
-	uv run playwright install chromium --only-shell
+	PLAYWRIGHT_SKIP_BROWSER_GC=1 uv run playwright install chromium --only-shell
 
 fmt:
 	uv run ruff format .
