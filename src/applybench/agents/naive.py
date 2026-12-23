@@ -72,7 +72,7 @@ class NaiveAgent:
         for control in await scan(place):
             kind = control["type"]
             if kind == "file":
-                await upload_file(place, control, str(context.resume_path))
+                await upload_file(place, control["name"], str(context.resume_path))
             elif kind == "checkbox":
                 await set_control(place, control, True)
             elif control["options"]:

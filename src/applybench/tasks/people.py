@@ -122,7 +122,7 @@ def _resume(rng: Rng, posting: Posting, home_city: str) -> Resume:
     return Resume(summary=summary, jobs=tuple(jobs), schools=(school,), skills=posting.skills)
 
 
-def _career_years(resume: Resume) -> int:
+def career_years(resume: Resume) -> int:
     """Full years since the first job. The profile never claims more experience than this."""
     return LAST_FULL_YEAR - min(int(job.start[:4]) for job in resume.jobs)
 
@@ -146,7 +146,7 @@ def make_candidate(rng: Rng, posting: Posting) -> Candidate:
         "earliest_start_date": f"{TODAY[:4]}-{start_month:02d}-{rng.pick(('01', '15'))}",
     }
     resume = _resume(rng, posting, city)
-    career = _career_years(resume)
+    career = career_years(resume)
     years: dict[str, JsonValue] = {
         asked_skill: rng.between(1, career),
         threshold_skill: rng.between(1, career),

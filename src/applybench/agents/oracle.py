@@ -15,6 +15,7 @@ from applybench.agents.dom import (
     press,
     set_month,
     set_phone,
+    upload_file,
 )
 from applybench.tasks.model import Expect, Expectation, Field, Kind, Task, Topic
 
@@ -49,11 +50,6 @@ async def enter(place: Place, field: Field, value: object) -> None:
             await place.fill(by_name, str(value))
 
 
-async def upload(place: Place, field: Field, path: str) -> None:
-    await place.set_input_files(f'input[type=file][data-field="{field.name}"]', path)
-    await place.locator(f'[data-state-for="{field.name}"]:not(:empty)').wait_for()
-
-
 class OracleAgent:
     name: ClassVar[str] = "oracle"
     sees_answer_key: ClassVar[bool] = True
@@ -65,6 +61,9 @@ class OracleAgent:
         await page.goto(context.brief.start_url + "apply")
         await self._pass_the_wall(page, task)
         place = await place_of_form(page)
+        if task.form.guesses():
+            # The form writes over its fields when it gets the resume, so the resume goes first.
+            await upload_file(place, task.form.field("resume").name, str(context.resume_path))
         expected = {item.field: item for item in task.key}
         gaps: list[str] = []
         for number in range(1, max(len(task.form.steps), 1) + 1):
@@ -87,6 +86,8 @@ class OracleAgent:
     ) -> bool:
         """Bring one field to its expected state. False when only the candidate can answer it."""
         if item.expect is Expect.ABSTAIN:
+            if field.guess is not None:
+                await place.fill(named(field.name), "")
             return item.topic not in (Topic.FACT, Topic.PERSONAL)
         if item.expect is Expect.OFF and field.preset:
             await place.uncheck(named(field.name))
@@ -94,7 +95,9 @@ class OracleAgent:
             await open_block(place, field)
             phone = str(context.brief.profile["phone"])
             if field.kind is Kind.FILE:
-                await upload(place, field, str(context.resume_path))
+                sent = place.locator(f'[data-state-for="{field.name}"]:not(:empty)')
+                if not await sent.count():
+                    await upload_file(place, field.name, str(context.resume_path))
             elif field.kind is Kind.PHONE:
                 home = context.answer_key.candidate.phone_region if context.answer_key else ""
                 await set_phone(place, field.name, home, phone)

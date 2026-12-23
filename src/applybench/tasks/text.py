@@ -619,6 +619,15 @@ UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
         "pl": "Podaj numer z kodem kraju, na przykład +44.",
     },
     "file_hint": {"en": "PDF, up to 5 MB.", "pl": "PDF, do 5 MB."},
+    "reading_note": {
+        "en": "Upload your resume and we will fill in the form for you.",
+        "pl": "Prześlij CV, a my wypełnimy formularz za Ciebie.",
+    },
+    "reading_busy": {"en": "Reading your resume...", "pl": "Czytamy Twoje CV..."},
+    "reading_done": {
+        "en": "We filled in {n} fields from your resume. Check them before you send the form.",
+        "pl": "Uzupełniliśmy {n} pól na podstawie CV. Sprawdź je przed wysłaniem formularza.",
+    },
     "about_role": {"en": "About the role", "pl": "O stanowisku"},
     "you_will": {"en": "What you will do", "pl": "Czym będziesz się zajmować"},
     "we_use": {"en": "What we use", "pl": "Z czym pracujemy"},

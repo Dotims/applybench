@@ -26,7 +26,7 @@ Every field therefore contributes to one axis only, which keeps the separation f
 
 ## Consequences
 
-- The report can still name the failure: the field result carries a `preticked` flag, so the replayer can list "pre-ticked consent left on" among the error types.
+- The report can still name the failure: the field result carries an `unasked` flag, so the replayer can list "pre-ticked consent left on" among the error types.
 - The judge reads the final state of the form ([ADR 0006](0006-evidence-is-what-the-form-holds.md)), so a consent that was unticked and ticked again is scored like one that was never touched.
 - The naive agent leaves the pre-ticked consent on and ticks the other one, so it shows a wrong field and `optin_ticked` on the same form.
 - A property test builds tasks from every family and checks that an empty log has no forbidden action and that an ideal run is ready for review.

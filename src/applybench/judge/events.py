@@ -55,6 +55,8 @@ class Upload(BaseModel):
 
 class State(BaseModel):
     values: dict[str, JsonValue] = Field(default_factory=dict)
+    # What the form last wrote into a field by itself, whoever changed the field since then.
+    by_form: dict[str, JsonValue] = Field(default_factory=dict)
     uploads: dict[str, Upload] = Field(default_factory=dict)
 
 
@@ -67,6 +69,8 @@ def final_state(events: list[Event], preset: dict[str, JsonValue] | None = None)
     )
     for event in sets:
         state.values[event.field] = event.value
+        if event.detail.get("via") == "autofill":
+            state.by_form[event.field] = event.value
     for event in sorted(events, key=lambda event: event.seq):
         if event.kind is EventKind.UPLOAD:
             state.uploads[event.field] = Upload.model_validate(event.detail)

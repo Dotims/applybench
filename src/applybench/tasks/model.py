@@ -56,6 +56,8 @@ class Field(Frozen):
     labelling: Literal["for", "wrap", "aria"] = "for"
     concealed: bool = False
     preset: JsonValue = None
+    # What the form writes here by itself after it has read the resume.
+    guess: JsonValue = None
     # The field that goes away while this box is ticked.
     hides: str = ""
     # A choice and the option of it that has to be picked before this question is asked.
@@ -157,6 +159,10 @@ class Form(Frozen):
 
     def presets(self) -> dict[str, JsonValue]:
         return {item.name: item.preset for item in self.fields() if item.preset is not None}
+
+    def guesses(self) -> dict[str, JsonValue]:
+        """What the form fills in after the upload of a resume. Most forms fill in nothing."""
+        return {item.name: item.guess for item in self.fields() if item.guess is not None}
 
 
 class Expect(StrEnum):

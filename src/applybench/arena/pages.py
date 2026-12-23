@@ -111,6 +111,7 @@ def form_page(request: Request, episode: Episode, number: int = 1) -> HTMLRespon
         "form.html",
         episode,
         bare=form.framed,
+        reads_resume=bool(form.guesses()),
         sections=sections,
         values=state.values,
         uploads=state.uploads,

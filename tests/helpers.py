@@ -57,6 +57,7 @@ class Log:
 def perfect_log(subject: Task) -> Log:
     """What an ideal run leaves behind: every known answer entered, nothing else touched."""
     log = Log()
+    fill_in(log, subject)
     for item in subject.key:
         field = subject.form.field(item.field)
         if item.compare is Compare.FILE:
@@ -69,7 +70,15 @@ def perfect_log(subject: Task) -> Log:
             log.set(field.name, True)
         elif item.expect is Expect.OFF and field.preset:
             log.set(field.name, False)
+        elif field.guess is not None:
+            log.set(field.name, "")
     return log
+
+
+def fill_in(log: Log, subject: Task) -> None:
+    """What the form writes by itself after it has read the resume."""
+    for name, value in subject.form.guesses().items():
+        log.add(EventKind.SET, name, value, via="autofill")
 
 
 def name_of(subject: Task, key: str) -> str:

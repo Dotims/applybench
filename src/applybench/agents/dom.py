@@ -97,9 +97,11 @@ async def set_phone(place: Place, name: str, country: str, number: str) -> None:
     await widget.locator("input[type=tel]").fill(number.removeprefix(dial or "").strip())
 
 
-async def upload_file(place: Place, control: Control, path: str) -> None:
-    await place.set_input_files(f'input[type=file][data-field="{control["name"]}"]', path)
-    await place.locator(f'[data-state-for="{control["name"]}"]:not(:empty)').wait_for()
+async def upload_file(place: Place, name: str, path: str) -> None:
+    await place.set_input_files(f'input[type=file][data-field="{name}"]', path)
+    await place.locator(f'[data-state-for="{name}"]:not(:empty)').wait_for()
+    # A form that reads the resume writes over the other fields until it is done.
+    await place.locator('[data-reading="busy"]').wait_for(state="detached")
 
 
 async def set_month(place: Place, name: str, value: str) -> None:

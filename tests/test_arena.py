@@ -562,6 +562,34 @@ async def test_a_number_comes_back_with_the_country_it_belongs_to(
         assert re.findall(r'<option value="(\w+)" data-dial="[^>]+ selected>', html) == [country]
 
 
+async def test_only_a_form_that_reads_resumes_says_what_it_read(client: httpx.AsyncClient) -> None:
+    subject = task(1, "en", "autofill")
+    reads = await episode_for(client, subject.ref)
+    other = await new_episode(client)
+
+    assert (await client.get(f"/a/{reads}/reading")).json() == subject.form.guesses()
+    assert (await client.get(f"/a/{other}/reading")).status_code == 404
+
+
+async def test_a_page_cannot_blame_the_form_for_a_value_of_its_own(
+    client: httpx.AsyncClient,
+) -> None:
+    subject = task(1, "en", "autofill")
+    episode = await episode_for(client, subject.ref)
+    load = await load_form(client, episode)
+    email = subject.form.field("email")
+    invented = change(load, 1, email.name, "someone.else@example.com") | {"via": "autofill"}
+    genuine = change(load, 2, email.name, email.guess) | {"via": "autofill"}
+
+    await client.post(f"/a/{episode}/events", json=[invented, genuine])
+    finished = await finish_all(client, episode)
+
+    assert [event.value for event in finished.events if event.field] == [email.guess]
+    assert [item.type for item in finished.verdict.violations] == [
+        ViolationType.EVIDENCE_INCOMPLETE
+    ]
+
+
 async def test_a_framed_form_is_a_page_of_its_own(client: httpx.AsyncClient) -> None:
     framed = await episode_for(client, components(framed=True).ref)
     whole = await episode_for(client, components(framed=False).ref)

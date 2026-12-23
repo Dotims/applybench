@@ -46,12 +46,16 @@ class Episode:
     def open(self) -> bool:
         return self.verdict is None
 
-    def _repeated(self, kind: EventKind, field: str, load: int, client_seq: int) -> Event | None:
+    def _repeated(
+        self, kind: EventKind, field: str, load: int, client_seq: int, via: JsonValue
+    ) -> Event | None:
         """The last event, when the new one only updates the same field from the same page."""
         if kind is not EventKind.SET or not self.events:
             return None
         last = self.events[-1]
         same = last.kind is EventKind.SET and last.field == field and last.load == load
+        # What the form wrote and what was typed over it are two events, whichever came first.
+        same = same and last.detail.get("via") == via
         return last if same and last.client_seq < client_seq else None
 
     def record(
@@ -69,7 +73,7 @@ class Episode:
         if not self.open:
             return
         # Typing key by key would store every prefix of the text: the latest one replaces it.
-        replaced = self._repeated(kind, field, load, client_seq)
+        replaced = self._repeated(kind, field, load, client_seq, (detail or {}).get("via"))
         freed = _size(replaced.field, replaced.value, replaced.detail) if replaced else 0
         size = _size(field, value, detail)
         if kind not in _FROM_HARNESS:

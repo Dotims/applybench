@@ -178,6 +178,10 @@ id="{{ id }}" name="{{ field.name }}"
   {% for field in section.fields %}
   {{ question(field) }}
   {% endfor %}
+  {% if reads_resume and section.key == "documents" %}
+  <p class="note reading" role="status" data-reading="idle" data-field="{{ form.field("resume").name }}"
+    data-href="{{ base }}/reading" data-busy="{{ ui.reading_busy }}" data-done="{{ ui.reading_done }}"></p>
+  {% endif %}
   {% if section.entries %}{{ blocks(section.entries) }}{% endif %}
 </section>
 {% endfor %}
@@ -201,4 +205,5 @@ id="{{ id }}" name="{{ field.name }}"
 <script src="/static/arena.js"></script>
 <script src="/static/combobox.js"></script>
 <script src="/static/widgets.js"></script>
+{% if reads_resume %}<script src="/static/autofill.js"></script>{% endif %}
 {% endblock %}

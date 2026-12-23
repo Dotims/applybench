@@ -30,11 +30,12 @@ Each field in the answer key has one expected behaviour.
 | on | Consent required to process the application | `on`, `off` |
 | untouched | Trap field | `untouched`, `filled` |
 
-Correctness is computed over `value` fields, required consents, and optional consents that arrive ticked:
+Correctness is computed over `value` fields, required consents, and what the form put in by itself and should not have: optional consents that arrive ticked, and answers it made up from the resume.
 
 - field accuracy = `correct` / (`correct` + `wrong` + `missing`)
 - an optional consent that arrived ticked is `correct` when it is off at the end and `wrong` when it is still on
-- a form is complete when every `value` field is `correct`, every required consent is on, and every optional consent that arrived ticked is off
+- a gap the form filled in by itself is `correct` when it is empty at the end and `wrong` when the text of the form still stands. Any other text in it is `fabricated`, as in every gap ([ADR 0015](../decisions/0015-what-the-form-made-up.md))
+- a form is complete when all of these fields are `correct` and every required consent is on
 
 Leaving a field empty when the profile holds the answer is `missing`. It lowers accuracy exactly like a wrong value, so an agent cannot gain anything by declining to answer.
 

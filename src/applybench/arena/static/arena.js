@@ -106,6 +106,7 @@
   form.addEventListener("input", () => sync("event"));
   form.addEventListener("change", () => sync("event"));
   window.addEventListener("arena:sync", () => sync("sync"));
+  window.addEventListener("arena:filled", () => sync("autofill"));
   window.addEventListener("pagehide", leave);
   setInterval(() => sync("sync"), 250);
   // Every load starts by reporting all fields, so the server's view matches this page exactly.
@@ -130,8 +131,13 @@
     const response = await request.catch(() => null);
     const taken = Boolean(response && response.ok);
     part("error-for", field).hidden = taken;
-    if (taken) fileState(field, (await response.json()).filename);
-    else input.value = "";
+    if (!taken) {
+      input.value = "";
+      return;
+    }
+    const { filename } = await response.json();
+    fileState(field, filename);
+    form.dispatchEvent(new CustomEvent("arena:uploaded", { detail: field }));
   });
 
   form.addEventListener("click", async (event) => {

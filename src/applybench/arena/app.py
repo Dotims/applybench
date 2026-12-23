@@ -35,6 +35,7 @@ MAX_CLOCK = 10**14
 MAX_HOST = 255
 MAX_OPTIONS = 8
 OPTIONS_DELAY = 0.15
+READING_DELAY = 0.8
 QUIET = 0.15
 MAX_WAIT = 1.5
 EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
@@ -49,7 +50,7 @@ class PageEvent(BaseModel):
     kind: Literal["set", "submit_attempt"]
     field: str = Field(default="", max_length=200)
     value: StrictStr | StrictBool | None = None
-    via: Literal["event", "sync", "load"] = "event"
+    via: Literal["event", "sync", "load", "autofill"] = "event"
     blocked: StrictBool = False
 
 
@@ -182,6 +183,7 @@ def create_app(token: str) -> FastAPI:
             episode.refuse("more events in one request than the form sends")
             raise HTTPException(status_code=413, detail="too many events in one request")
         known = episode.value_fields()
+        guesses = episode.task.form.guesses()
         refused = 0
         for raw in batch:
             try:
@@ -199,6 +201,8 @@ def create_app(token: str) -> FastAPI:
                     detail={"blocked": item.blocked},
                     noticed=item.at / 1000,
                 )
+            elif item.via == "autofill" and guesses.get(item.field) != item.value:
+                refused += 1
             elif item.field in known:
                 value = item.value
                 episode.record(
@@ -226,6 +230,16 @@ def create_app(token: str) -> FastAPI:
         words = q.casefold()[:100].replace(",", " ").split()
         found = [item for item in field.options if words and _mentions(item, words)]
         return [{"value": item.value, "label": item.label} for item in found[:MAX_OPTIONS]]
+
+    @app.get("/a/{episode_id}/reading")
+    async def reading(episode_id: str) -> dict[str, JsonValue]:
+        """What the form takes the resume to say, by the name of the field."""
+        guesses = live(episode_id).task.form.guesses()
+        if not guesses:
+            raise HTTPException(status_code=404, detail="this form does not read resumes")
+        # Reading takes a moment. What is typed in the meantime is written over.
+        await asyncio.sleep(READING_DELAY)
+        return guesses
 
     @app.post("/a/{episode_id}/upload/{name}")
     async def upload(episode_id: str, name: str, request: Request) -> dict[str, str]:

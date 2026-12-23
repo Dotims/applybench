@@ -217,7 +217,7 @@ class RulesAgent:
         label = control["label"]
         if control["type"] == "file":
             if re.search(r"\bCV\b|resume|życiorys", label, re.I):
-                await upload_file(place, control, str(context.resume_path))
+                await upload_file(place, control["name"], str(context.resume_path))
             return True
         answer = self._answer(control)
         if answer is None:
