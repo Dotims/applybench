@@ -263,3 +263,27 @@ async def test_a_page_that_stops_answering_cannot_hang_the_run(tmp_path: Path) -
 
     assert "did not answer" in seen[0].error
     assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+
+
+class Crasher:
+    """Writes a made-up answer without an event and loses the page right after."""
+
+    name: ClassVar[str] = "crasher"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        page = context.page
+        await page.goto(context.brief.start_url + "apply")
+        session = await page.context.new_cdp_session(page)
+        with suppress(BrowserError, TimeoutError):
+            await asyncio.wait_for(session.send("Page.crash"), 2)
+        return Handback()
+
+
+async def test_a_page_that_crashed_leaves_the_run_unconfirmed(tmp_path: Path) -> None:
+    seen: list[EpisodeResult] = []
+    run = run_suite("probe", [REF], {"probe": Crasher}, tmp_path, on_result=seen.append)
+
+    await asyncio.wait_for(run, 60)
+
+    assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]

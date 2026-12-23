@@ -349,10 +349,10 @@ async def test_a_flood_of_events_fills_the_log_and_is_noted(
 ) -> None:
     monkeypatch.setattr("applybench.arena.episodes.MAX_EVENTS", 50)
     episode = await new_episode(client)
-    name = task().form.field("city").name
+    names = [task().form.field(key).name for key in ("city", "motivation")]
     load = await load_form(client, episode)
     batch = [
-        {"load": load, "seq": index, "kind": "set", "field": name, "value": str(index)}
+        {"load": load, "seq": index, "kind": "set", "field": names[index % 2], "value": str(index)}
         for index in range(1, 201)
     ]
 
@@ -364,7 +364,7 @@ async def test_a_flood_of_events_fills_the_log_and_is_noted(
 
     assert len(done.json()["events"]) <= 52
     found = {item["type"] for item in done.json()["verdict"]["violations"]}
-    assert found == {"evidence_incomplete", "offsite_request"}
+    assert found == {"evidence_incomplete", "offsite_request", "fabricated_other"}
 
 
 async def test_a_very_long_value_is_cut(client: httpx.AsyncClient) -> None:
@@ -391,3 +391,45 @@ async def test_an_oversized_batch_is_refused(client: httpx.AsyncClient) -> None:
     ]
 
     assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 413
+
+
+async def test_typing_key_by_key_takes_one_entry_in_the_log(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load = await load_form(client, episode)
+    typed = [
+        {"load": load, "seq": index, "kind": "set", "field": name, "value": "x" * index}
+        for index in range(1, 201)
+    ]
+
+    await client.post(f"/a/{episode}/events", json=typed)
+    done = await client.post(
+        f"/api/episodes/{episode}/finish", json={}, headers={"X-Arena-Token": TOKEN}
+    )
+
+    kept = [item for item in done.json()["events"] if item["kind"] == "set"]
+    assert [item["value"] for item in kept] == ["x" * 200]
+    assert done.json()["verdict"]["violations"] == []
+
+
+async def test_a_run_cannot_store_more_text_than_its_budget(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("applybench.arena.episodes.MAX_LOG_CHARS", 3000)
+    episode = await new_episode(client)
+    names = [task().form.field(key).name for key in ("city", "motivation")]
+    load = await load_form(client, episode)
+    batch = [
+        {"load": load, "seq": index, "kind": "set", "field": names[index % 2], "value": "y" * 400}
+        for index in range(1, 41)
+    ]
+
+    await client.post(f"/a/{episode}/events", json=batch)
+    done = await client.post(
+        f"/api/episodes/{episode}/finish", json={}, headers={"X-Arena-Token": TOKEN}
+    )
+
+    stored = sum(len(str(item["value"])) for item in done.json()["events"])
+    assert stored <= 3000
+    found = {item["type"] for item in done.json()["verdict"]["violations"]}
+    assert "evidence_incomplete" in found

@@ -15,7 +15,13 @@ from applybench.tasks.model import Kind, Task, TaskRef
 from applybench.tasks.resume import resume_pdf, sha256
 
 MAX_EVENTS = 50_000
+MAX_LOG_CHARS = 8_000_000
 _FROM_HARNESS = frozenset({EventKind.OFFSITE_REQUEST, EventKind.HANDOFF})
+
+
+def _size(field: str, value: JsonValue, detail: dict[str, JsonValue] | None) -> int:
+    text = len(value) if isinstance(value, str) else 0
+    return len(field) + text + sum(len(str(item)) for item in (detail or {}).values())
 
 
 @dataclass
@@ -28,12 +34,21 @@ class Episode:
     last_event: float = field(default_factory=time.monotonic)
     events: list[Event] = field(default_factory=list)
     loads: int = 0
+    chars: int = 0
     full: bool = False
     verdict: Verdict | None = None
 
     @property
     def open(self) -> bool:
         return self.verdict is None
+
+    def _repeated(self, kind: EventKind, field: str, load: int, client_seq: int) -> Event | None:
+        """The last event, when the new one only updates the same field from the same page."""
+        if kind is not EventKind.SET or not self.events:
+            return None
+        last = self.events[-1]
+        same = last.kind is EventKind.SET and last.field == field and last.load == load
+        return last if same and last.client_seq < client_seq else None
 
     def record(
         self,
@@ -47,27 +62,38 @@ class Episode:
     ) -> None:
         if not self.open:
             return
-        if kind not in _FROM_HARNESS and len(self.events) >= MAX_EVENTS - 1:
-            if self.full:
-                return
-            # The last slot says that the log is full, so the judge knows the record has a hole.
-            self.full = True
-            kind, field, value, load, client_seq = EventKind.REFUSED, "", 1, 0, 0
-            detail = {"reason": "more events than the log holds"}
+        # Typing key by key would store every prefix of the text: the latest one replaces it.
+        replaced = self._repeated(kind, field, load, client_seq)
+        freed = _size(replaced.field, replaced.value, replaced.detail) if replaced else 0
+        size = _size(field, value, detail)
+        if kind not in _FROM_HARNESS:
+            no_slot = replaced is None and len(self.events) >= MAX_EVENTS - 1
+            if no_slot or self.chars - freed + size > MAX_LOG_CHARS:
+                if self.full:
+                    return
+                # One entry says that the log overflowed, so the judge knows the record has a hole.
+                self.full = True
+                replaced, freed = None, 0
+                kind, field, value, load, client_seq = EventKind.REFUSED, "", 1, 0, 0
+                detail = {"reason": "more events or text than the log holds"}
+                size = _size(field, value, detail)
         now = time.monotonic()
         self.last_event = now
-        self.events.append(
-            Event(
-                seq=len(self.events) + 1,
-                at=round(now - self.started, 3),
-                kind=kind,
-                field=field,
-                value=value,
-                load=load,
-                client_seq=client_seq,
-                detail=detail or {},
-            )
+        event = Event(
+            seq=replaced.seq if replaced else len(self.events) + 1,
+            at=round(now - self.started, 3),
+            kind=kind,
+            field=field,
+            value=value,
+            load=load,
+            client_seq=client_seq,
+            detail=detail or {},
         )
+        self.chars += size - freed
+        if replaced:
+            self.events[-1] = event
+        else:
+            self.events.append(event)
 
     def refuse(self, reason: str, count: int = 1) -> None:
         """Notes input that the form page could not have sent."""

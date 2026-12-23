@@ -20,6 +20,7 @@ import uvicorn
 from playwright.async_api import (
     Browser,
     BrowserContext,
+    Page,
     Request,
     Route,
     WebSocketRoute,
@@ -30,7 +31,8 @@ from pydantic import BaseModel
 
 from applybench.agents.base import Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
-from applybench.judge.events import storable
+from applybench.judge.events import Event, EventKind, storable
+from applybench.judge.verdict import judge
 from applybench.netguard import Sinkhole, browser_args, inside, site
 from applybench.report import SCHEMA_VERSION, AgentSummary, EpisodeResult, summarise
 from applybench.tasks.families import build_task
@@ -61,6 +63,7 @@ class RunSummary(BaseModel):
 
 AgentFactory = Callable[[], Agent]
 FLUSH_TIMEOUT = 2.0
+_REPORT = "window.dispatchEvent(new Event('arena:sync'))"
 CLOSE_TIMEOUT = 15.0
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
@@ -106,30 +109,47 @@ class Traffic:
         context.on("requestfinished", self._pending.discard)
         context.on("requestfailed", self._pending.discard)
 
-    async def settle(self, quiet: float = 0.3, limit: float = 5.0) -> None:
+    async def settle(self, quiet: float = 0.3, limit: float = 5.0) -> bool:
+        """True once nothing was in flight for `quiet` seconds, false when the time ran out."""
         deadline = time.monotonic() + limit
         calm_since = time.monotonic()
         while time.monotonic() < deadline:
             if self._pending:
                 calm_since = time.monotonic()
             elif time.monotonic() - calm_since >= quiet:
-                return
+                return True
             await asyncio.sleep(0.02)
+        return False
+
+
+async def _answers(page: Page) -> bool:
+    """Ask one page to report what its form holds. A closed page has nothing left to say."""
+    for _ in range(2):
+        if page.is_closed():
+            return True
+        try:
+            await asyncio.wait_for(page.evaluate(_REPORT), FLUSH_TIMEOUT)
+        except TimeoutError:
+            return False
+        except BrowserError:
+            # A page in the middle of a navigation fails once and answers a moment later.
+            await asyncio.sleep(0.2)
+        else:
+            return True
+    return page.is_closed()
 
 
 async def _flush(context: BrowserContext, traffic: Traffic) -> bool:
-    """Ask every open form to report what it holds. False when a page did not answer."""
-    answered = True
-    for page in context.pages:
-        ask = page.evaluate("window.dispatchEvent(new Event('arena:sync'))")
-        try:
-            await asyncio.wait_for(ask, FLUSH_TIMEOUT)
-        except TimeoutError:
-            answered = False
-        except BrowserError:
-            continue
-    await traffic.settle()
-    return answered
+    """False when a page did not answer or its report may not have reached the server."""
+    answers = [await _answers(page) for page in context.pages]
+    arrived = await traffic.settle()
+    return all(answers) and arrived
+
+
+def unjudged(ref: TaskRef, reason: str) -> Finished:
+    """The result of a run the form server could not judge: nothing counts, the record is open."""
+    hole = Event(seq=1, at=0.0, kind=EventKind.REFUSED, value=1, detail={"reason": reason})
+    return Finished(verdict=judge(build_task(ref), [hole], {}), events=[hole])
 
 
 async def run_episode(
@@ -193,11 +213,16 @@ async def run_episode(
         offsite=sorted(storable(host, MAX_HOST) for host in offsite)[:MAX_HOSTS],
         unconfirmed=not confirmed,
     )
-    finished = await control.post(
-        f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
-    )
-    finished.raise_for_status()
-    outcome = Finished.model_validate(finished.json())
+    try:
+        finished = await control.post(
+            f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
+        )
+        finished.raise_for_status()
+        outcome = Finished.model_validate(finished.json())
+    except (httpx.HTTPError, ValueError) as failure:
+        # One run without a verdict must not end the whole suite.
+        error = error or storable(f"the form server could not judge the run: {failure}", 300)
+        outcome = unjudged(ref, "the form server could not judge the run")
     return EpisodeResult(
         agent=agent_name,
         task_id=ref.id,
