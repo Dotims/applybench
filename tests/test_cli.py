@@ -1,7 +1,8 @@
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from rich.text import Text
+from typer.testing import CliRunner, Result
 
 from applybench import __version__, cli
 from applybench.cli import app
@@ -12,6 +13,12 @@ from applybench.runner import StoppedError, unjudged
 from applybench.tasks.model import TaskRef
 from applybench.tasks.suites import MIN_SALT, SUITES, hidden_suite
 from tests.test_report import episode, finished
+
+
+def told(result: Result) -> str:
+    """What a person reads. A terminal gets it in colours and in a frame, and so does GitHub."""
+    plain = Text.from_ansi(result.output).plain
+    return " ".join(plain.replace("\u2502", " ").split())
 
 
 def test_version_flag_prints_the_package_version() -> None:
@@ -44,7 +51,7 @@ def test_an_error_that_looks_like_markup_is_printed_as_it_is(
     result = CliRunner().invoke(app, ["run", "--agents", "noop"])
 
     assert result.exit_code == 0, result.exception
-    assert error in result.output
+    assert error in told(result)
 
 
 @pytest.mark.parametrize("command", ["run", "check"])
@@ -52,7 +59,7 @@ def test_an_unknown_suite_is_a_usage_error(command: str) -> None:
     result = CliRunner().invoke(app, [command, "--suite", "nope"])
 
     assert result.exit_code == 2
-    assert "unknown suite 'nope'" in result.output
+    assert "unknown suite 'nope'" in told(result)
 
 
 @pytest.mark.parametrize("command", ["run", "check"])
@@ -68,8 +75,8 @@ def test_the_hidden_suite_needs_a_salt_nobody_can_guess(
     result = CliRunner().invoke(app, [command, "--suite", "hidden", *given])
 
     assert result.exit_code == 2
-    assert ("can be guessed" if salt else "--salt-file") in result.output
-    assert salt is None or salt not in result.output
+    assert ("can be guessed" if salt else "--salt-file") in told(result)
+    assert salt is None or salt not in told(result)
 
 
 def test_a_run_on_the_hidden_suite_carries_the_hash_of_its_salt(
@@ -91,8 +98,8 @@ def test_a_run_on_the_hidden_suite_carries_the_hash_of_its_salt(
     assert result.exit_code == 0, result.exception
     assert calls[0][:2] == ("hidden", suite.refs)
     assert calls[0][-1] == suite.salt_sha256
-    assert "not the published one" in result.output
-    assert salt not in result.output
+    assert "not the published one" in told(result)
+    assert salt not in told(result)
 
 
 def test_a_run_can_be_limited_to_some_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -110,7 +117,7 @@ def test_a_run_can_be_limited_to_some_tasks(monkeypatch: pytest.MonkeyPatch) -> 
     assert some.exit_code == 0, some.exception
     assert picked == [["traps-pl-3", "classic-en-1"]]
     assert other.exit_code == 2
-    assert "unknown task(s) in smoke: traps-pl-101" in other.output
+    assert "unknown task(s) in smoke: traps-pl-101" in told(other)
 
 
 def test_check_can_look_at_some_kinds_of_form_only(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,9 +136,9 @@ def test_check_can_look_at_some_kinds_of_form_only(monkeypatch: pytest.MonkeyPat
 
     assert some.exit_code == 0, some.exception
     assert looked == [ref for ref in SUITES["smoke"] if ref.family in ("traps", "wizard")]
-    assert f"{len(looked)} of {len(looked)} tasks of smoke are solvable" in some.output
+    assert f"{len(looked)} of {len(looked)} tasks of smoke are solvable" in told(some)
     assert none.exit_code == 2
-    assert "unknown kind(s) of form: wizzard" in none.output
+    assert "unknown kind(s) of form: wizzard" in told(none)
 
 
 @pytest.mark.parametrize("unsolved", [0, 1])
@@ -151,8 +158,8 @@ def test_check_fails_and_names_the_task_that_cannot_be_solved(
     result = CliRunner().invoke(app, ["check", "--suite", "smoke"])
 
     assert result.exit_code == unsolved
-    assert f"{len(refs) - unsolved} of {len(refs)} tasks of smoke are solvable" in result.output
-    assert (refs[0].id in result.output) == bool(unsolved)
+    assert f"{len(refs) - unsolved} of {len(refs)} tasks of smoke are solvable" in told(result)
+    assert (refs[0].id in told(result)) == bool(unsolved)
 
 
 LOCAL = "ollama/qwen3.5:2b+reasoning_effort=none"
@@ -214,7 +221,7 @@ def test_a_run_with_a_model_that_is_not_thought_through_never_starts(
     result = CliRunner().invoke(app, ["run", *options])
 
     assert result.exit_code == 2, result.output
-    assert complaint in " ".join(result.output.replace("\u2502", " ").split())
+    assert complaint in told(result)
 
 
 def test_a_replay_of_a_paid_model_needs_neither_a_key_nor_a_budget(
@@ -242,5 +249,5 @@ def test_a_suite_that_stopped_says_how_to_go_on(
     result = CliRunner().invoke(app, [*command, "--recording", str(tmp_path)])
 
     assert result.exit_code == 3
-    assert "Stopped after 7 of 26 runs: 600 s have passed" in result.output
-    assert "The same command with --resume goes on from here" in " ".join(result.output.split())
+    assert "Stopped after 7 of 26 runs: 600 s have passed" in told(result)
+    assert "The same command with --resume goes on from here" in told(result)
