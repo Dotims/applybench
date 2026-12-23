@@ -176,9 +176,23 @@ A run writes everything into one directory (`--out`).
 | `episodes/<agent>__<task>__<attempt>.json` | One result: the verdict on every field, the violations, the use of the model and everything the form server recorded |
 | `traces/<agent>__<task>__<attempt>.jsonl` | The same run step by step as OpenTelemetry spans, see [ADR 0019](../decisions/0019-a-trace-of-every-run.md) |
 | `frames/<agent>__<task>__<attempt>/*.webp` | Pictures of the window, only with `--film`, see [ADR 0024](../decisions/0024-pictures-of-the-window.md) |
+| `spending.jsonl` | What each paid call was booked at and what it cost, only when a model has a price. The last line about a call counts |
 | `summary.json` | The plan and the numbers of each agent. It is written after the last run, because numbers over a part of the tasks would be biased |
 
-A run that was interrupted goes on with `--resume`. It keeps every finished form, tries lost ones again and refuses to start when anything in the plan has changed.
+A run that was interrupted goes on with `--resume`. It keeps every finished form, tries lost ones again and refuses to start when anything in the plan has changed. Two processes cannot work in the same directory.
+
+Some numbers in the summary are there to show how much the others can be trusted:
+
+| Field | Meaning |
+| --- | --- |
+| `errors`, `timeouts` | Runs of an agent that ended with an error, and those among them whose time was up |
+| `model.refused` | Runs in which the cap turned a call down |
+| `model.unsettled` | The most that calls can have cost on top whose answer never came |
+| `model.replayed` | Calls that a recording answered. They count with the time and the price they had the first time |
+| `answers` | Whether the models were asked every time, only for what a recording did not hold, or never |
+| `paid_usd` | What all calls together can have cost, also those of tries that count nowhere else |
+| `lost` | Runs of each agent that the machine had spoiled. They are in no other number |
+| `programs` | A digest of each program and of the files in its command |
 
 ## The cost of a run that has not been made
 
@@ -190,7 +204,7 @@ Three things make the real bill differ:
 - A model that thinks before it answers writes more. `--reasoning-tokens` adds a number of tokens to every answer.
 - A provider that keeps the start of a prompt in a cache charges less for it. The estimate counts every prompt in full.
 
-What a paid run can cost at most is set by `--max-usd` and `--max-usd-per-run`, which the gateway enforces before each call.
+What a paid run can cost at most is set by `--max-usd` for the suite, over all its sittings, and by `--max-usd-per-run` for one form. The gateway enforces both before each call.
 
 ## The data of the site
 

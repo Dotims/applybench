@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 from typing import NamedTuple
 
 import pytest
@@ -11,11 +12,13 @@ from axe_playwright_python.async_playwright import Axe
 from playwright.async_api import Error as BrowserError
 from playwright.async_api import Page, async_playwright
 
+from applybench.agents.base import Context
+from applybench.agents.tools import BrowserTools
 from applybench.arena.app import NewEpisode
 from applybench.arena.pages import TONES
 from applybench.runner import DROPPED, arena, control_client
 from applybench.tasks.families import FAMILIES
-from applybench.tasks.model import TaskRef
+from applybench.tasks.model import Brief, TaskRef
 from tests.helpers import components, task, trapped
 
 pytestmark = [
@@ -26,6 +29,7 @@ pytestmark = [
 
 Open = Callable[..., Awaitable[Page]]
 SCHEMES = ("light", "dark")
+BRIEF = Brief(instruction="", profile={}, resume_text="", resume_filename="", start_url="")
 # A form of web components that sits on the page itself. The other families have no frames.
 WHOLE = components(framed=False).ref.seed
 RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
@@ -306,6 +310,32 @@ async def test_a_refused_form_marks_every_empty_required_field(
     assert await marked.count() == len(needed)
     assert contrast(edge, inside) >= 3
     assert await problems(page) == []
+
+
+@pytest.mark.parametrize(
+    ("family", "lang", "seed"),
+    [("classic", "en", 2), ("classic", "pl", 4), ("wizard", "en", 3), ("wizard", "pl", 2)],
+)
+async def test_a_required_question_says_so_without_its_star(
+    visit: Open, family: str, lang: str, seed: int
+) -> None:
+    """The star is for the eye only, and a group or a file field has no attribute in its place."""
+    form = task(seed, lang, family).form
+    assert form.required_mark == "asterisk"
+    said: dict[str, bool] = {}
+    for number in range(1, max(1, len(form.steps)) + 1):
+        path = f"apply/{number}" if form.steps else "apply"
+        page = await visit(family, "light", lang, seed=seed, path=path)
+        view = await BrowserTools(Context(BRIEF, page, Path("cv.pdf"), time_limit=60)).read_page()
+        await page.context.close()
+        fields = [field for section in form.page(number) for field in section.all_fields()]
+        for label in {field.label for field in fields if field.required and not field.after}:
+            # A field has its name in quotes and the word behind them, a group has it below.
+            marked = rf'{re.escape(label)}(?:"[^\n]*|\W+)\((?:required|wymagane)\)'
+            said[label] = bool(re.search(marked, view))
+
+    assert len(said) >= 8
+    assert [label for label, clear in said.items() if not clear] == []
 
 
 # The width that is left in the list next to each country and its code.

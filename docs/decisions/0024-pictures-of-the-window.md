@@ -29,5 +29,5 @@ One picture of a form is about 17 KB and took 120 to 200 ms on a busy laptop. Th
 
 ## Consequences
 
-- A tab that a program opened for itself is not filmed, because the connection of the harness does not see it ([ADR 0023](0023-programs-work-in-a-closed-room.md)). The trace still has every change of the form.
+- A tab that a program opened for itself is not filmed, because the connection of the harness does not see it ([ADR 0023](0023-programs-work-in-a-closed-room.md)). The trace still has every change of the form. Typing in one field counts as one change as long as less than a second lies between two keys. An answer that was replaced later stays in the record.
 - Pictures of a hidden suite show hidden forms, so they stay where the traces of such a run stay.

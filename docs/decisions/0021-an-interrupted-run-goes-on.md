@@ -10,7 +10,11 @@ A suite with a local model takes hours on a laptop, a paid one costs money, and 
 
 A run writes what it is going to do into `plan.json` before the first form, one file for each finished form, and `summary.json` after the last one. With `--resume` the same command keeps the finished forms and does the rest.
 
-The two plans are compared field by field: suite with its hash, agents, attempts, limits, price table, code version and machine. Any difference is named and the run does not go on.
+The two plans are compared field by field: suite with its hash, agents, attempts, limits, price table, code version and machine. Any difference is named and the run does not go on. The code version includes a digest of changes that are in no commit yet, and an agent that is a program has a digest of its command and of the files in it.
+
+A cap on the money is the exception. It is no part of the plan, so it can be raised for the next sitting. What was spent before counts towards it ([ADR 0017](0017-one-gateway-to-every-model.md)).
+
+A run locks its directory while it is at work. A second process that wants the same one stops with a message, because the two would write over each other's results and pay twice.
 
 Forms that were lost to trouble on the machine are tried again. Every result carries the time at which it ended and the load average of the machine, so the summary can say under which conditions all parts of the run took place.
 

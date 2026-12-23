@@ -11,3 +11,5 @@ One file per serious bug found in the benchmark itself: what happened, how it wa
 | [0005](0005-a-container-started.md) | A container started, and a form lost its scripts |
 | [0006](0006-requests-without-a-page.md) | Requests without a page could go anywhere |
 | [0007](0007-a-program-could-write-elsewhere.md) | A program could write outside of its folder |
+| [0009](0009-a-limit-started-again.md) | A limit on the costs started again with every restart |
+| [0010](0010-required-without-a-word.md) | Some required questions did not say so |
