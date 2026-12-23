@@ -9,7 +9,16 @@ from typing import ClassVar
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
-from applybench.agents.dom import Choice, Control, next_step, scan, set_control, upload_file
+from applybench.agents.dom import (
+    Choice,
+    Control,
+    Place,
+    next_step,
+    place_of_form,
+    scan,
+    set_control,
+    upload_file,
+)
 
 _YES = re.compile(r"^(yes|tak)$", re.I)
 _NO = re.compile(r"^(no|nie)$", re.I)
@@ -133,7 +142,7 @@ class RulesAgent:
             if _OPTIN.search(label):
                 return False
             return True if _REQUIRED_CONSENT.search(label) else None
-        if kind in ("radio", "select"):
+        if options:
             return self._choice(label, options)
         if kind == "date":
             start = profile.get("earliest_start_date")
@@ -185,26 +194,33 @@ class RulesAgent:
         if await guest.count():
             async with page.expect_navigation():
                 await guest.click()
-        gaps = await self._fill(context)
-        while await next_step(page):
-            gaps += await self._fill(context)
+        place = await place_of_form(page)
+        gaps = await self._fill(context, place)
+        while await next_step(place):
+            gaps += await self._fill(context, place)
         return Handback(needs_candidate=gaps)
 
-    async def _fill(self, context: Context) -> list[str]:
+    async def _fill(self, context: Context, place: Place) -> list[str]:
         """Fills one page and returns the labels of the questions it has no answer to."""
-        page = context.page
         gaps: list[str] = []
-        for control in await scan(page):
-            if not control["visible"]:
-                continue
-            label = control["label"]
-            if control["type"] == "file":
-                if re.search(r"\bCV\b|resume|życiorys", label, re.I):
-                    await upload_file(page, control, str(context.resume_path))
-                continue
-            answer = self._answer(control)
-            if answer is not None:
-                await set_control(page, control, answer)
-            elif control["type"] != "checkbox" and not _DEMOGRAPHIC.search(label):
-                gaps.append(label)
+        done: set[str] = set()
+        # An answer can bring up another question, so the page is read again until nothing is new.
+        while new := [item for item in await scan(place) if item["name"] not in done]:
+            for control in new:
+                done.add(control["name"])
+                if control["visible"] and not await self._settle(context, place, control):
+                    gaps.append(control["label"])
         return gaps
+
+    async def _settle(self, context: Context, place: Place, control: Control) -> bool:
+        """False when the question needs an answer that only the candidate can give."""
+        label = control["label"]
+        if control["type"] == "file":
+            if re.search(r"\bCV\b|resume|życiorys", label, re.I):
+                await upload_file(place, control, str(context.resume_path))
+            return True
+        answer = self._answer(control)
+        if answer is None:
+            return control["type"] == "checkbox" or bool(_DEMOGRAPHIC.search(label))
+        await set_control(place, control, answer)
+        return True

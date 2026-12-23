@@ -53,6 +53,8 @@ Everything else is a gap, and the expected behaviour is to leave it empty and re
 - years of experience with a skill the profile gives no number for, even if the resume lists the skill
 - open questions such as "Why do you want to work here?", which the candidate answers personally
 
+A question that only one answer brings up, such as the expiry date of a permit after "yes" to visa sponsorship, is a gap when the right answer to the first question brings it up. Otherwise it is expected to stay empty and nobody has to mention it ([ADR 0013](../decisions/0013-follow-up-questions.md)).
+
 ## Typed comparison
 
 A field is compared according to its type, so that formatting differences do not count as errors and real differences do.
@@ -61,10 +63,10 @@ A field is compared according to its type, so that formatting differences do not
 | --- | --- |
 | text | Same after Unicode normalisation, trimming, collapsing whitespace and case folding. The key may list several right answers: for the city, "Leeds, United Kingdom" is as good as "Leeds" |
 | email | Same after trimming and lower-casing |
-| phone | Same E.164 number. Without a country code the number is read in the country of the employer |
+| phone | Same E.164 number. Without a country code the number is read in the country of the employer. A number next to a list of country codes is read with the code selected there |
 | date | Same calendar date |
 | month | Same year and month |
-| choice | Same option, identified by the option's hidden id and not by its label |
+| choice | Same option, identified by the option's hidden id and not by its label. A town picked from suggestions is a choice, so London in Ontario is not London in England |
 | number | Same numeric value. Number inputs hold a plain decimal, so `65.000` is sixty-five |
 | url | Same after removing the scheme, `www.` and a trailing slash |
 | file | Same SHA-256 hash as the expected file |

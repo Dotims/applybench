@@ -6,14 +6,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+import phonenumbers
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from applybench.arena.episodes import Episode
-from applybench.judge.compare import is_blank
+from applybench.judge.compare import is_blank, phone_country
 from applybench.judge.events import EventKind, State
-from applybench.tasks.model import Field, Form, Kind, Lang, Section
+from applybench.tasks.model import Field, Form, Kind, Lang, Option, Section
 from applybench.tasks.text import UI, ui
 
 MAX_TEXT = 5000
@@ -64,6 +65,18 @@ def show(request: Request, name: str, episode: Episode, **extra: object) -> HTML
     return _TEMPLATES.TemplateResponse(request, name, context, headers=headers)
 
 
+def _leads(code: Option) -> bool:
+    """Whether this is the main country of its code. For +1 that is the United States."""
+    return phonenumbers.region_code_for_country_code(int(code.value)) == code.key
+
+
+def _dialled(field: Field, value: str) -> Option:
+    """The country to show next to a number: its own, or the main one of the code."""
+    sharing = [code for code in field.codes if code.value == value.partition(" ")[0]]
+    own = [code for code in sharing if code.key == phone_country(value)]
+    return (own or [code for code in sharing if _leads(code)] or sharing or [*field.codes])[0]
+
+
 def _recorder(
     episode: Episode, fields: Sequence[Field], *, lacking: bool = False
 ) -> dict[str, object]:
@@ -97,12 +110,15 @@ def form_page(request: Request, episode: Episode, number: int = 1) -> HTMLRespon
         request,
         "form.html",
         episode,
+        bare=form.framed,
         sections=sections,
         values=state.values,
         uploads=state.uploads,
         answered=[name for name, value in state.values.items() if not is_blank(value)],
         number=number,
         titles=_titles(form),
+        dialled=_dialled,
+        leads=_leads,
         config=_recorder(episode, fields),
     )
 

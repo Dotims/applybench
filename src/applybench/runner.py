@@ -132,13 +132,18 @@ class Traffic:
         return False
 
 
+async def _report(page: Page) -> None:
+    for frame in page.frames:
+        await frame.evaluate(_REPORT)
+
+
 async def _answers(page: Page) -> bool:
     """Ask one page to report what its form holds. A closed page has nothing left to say."""
     for _ in range(2):
         if page.is_closed():
             return True
         try:
-            await asyncio.wait_for(page.evaluate(_REPORT), FLUSH_TIMEOUT)
+            await asyncio.wait_for(_report(page), FLUSH_TIMEOUT)
         except TimeoutError:
             return False
         except BrowserError:

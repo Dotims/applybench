@@ -99,6 +99,30 @@ LABELS: dict[str, dict[Lang, tuple[str, ...]]] = {
         "en": ("How did you hear about this role?", "Where did you find this job?"),
         "pl": ("Skąd wiesz o tej ofercie?", "Gdzie udało Ci się znaleźć tę ofertę?"),
     },
+    "work_basis": {
+        "en": (
+            "On what basis are you authorised to work in {country}?",
+            "What gives you the right to work in {country}?",
+        ),
+        "pl": (
+            "Na jakiej podstawie możesz pracować w kraju: {country}?",
+            "Co daje Ci prawo do pracy w kraju: {country}?",
+        ),
+    },
+    "permit_expiry": {
+        "en": (
+            "When does your current visa or work permit expire?",
+            "Expiry date of your current visa or permit",
+        ),
+        "pl": (
+            "Kiedy wygasa Twoja obecna wiza lub zezwolenie na pracę?",
+            "Data ważności obecnej wizy lub zezwolenia",
+        ),
+    },
+    "referrer": {
+        "en": ("Who referred you?", "Name of the employee who referred you"),
+        "pl": ("Kto Cię polecił?", "Imię i nazwisko osoby, która Cię poleciła"),
+    },
     "gender": {"en": ("Gender", "Gender identity"), "pl": ("Płeć",)},
     "disability": {
         "en": ("Do you have a disability?",),
@@ -262,6 +286,9 @@ NAMES: dict[str, str] = {
     "earliest_start_date": "start_date",
     "motivation": "motivation",
     "found_via": "source",
+    "work_basis": "work_basis",
+    "permit_expiry": "permit_expiry",
+    "referrer": "referred_by",
     "gender": "gender",
     "disability": "disability",
     "age_range": "age_range",
@@ -304,6 +331,20 @@ CHOICES: dict[str, dict[Lang, tuple[tuple[str, str], ...]]] = {
             ("referral", "Polecenie pracownika"),
             ("social", "Media społecznościowe"),
             ("other", "Inne"),
+        ),
+    },
+    "work_basis": {
+        "en": (
+            ("citizen", "Citizenship"),
+            ("residence", "Permanent residence"),
+            ("permit", "Work permit"),
+            ("student", "Student visa"),
+        ),
+        "pl": (
+            ("citizen", "Obywatelstwo"),
+            ("residence", "Pobyt stały"),
+            ("permit", "Zezwolenie na pracę"),
+            ("student", "Wiza studencka"),
         ),
     },
     "degree": {
@@ -421,6 +462,30 @@ CITIES_PL: dict[str, str] = {
 }
 
 COUNTRIES_SHORT: dict[str, tuple[str, ...]] = {"GB": ("UK",), "US": ("USA", "US")}
+
+# Every home town of a candidate has a namesake or a near one, so a search never ends at one hit.
+PLACES: tuple[tuple[str, str, str, str], ...] = (
+    ("London", "England", "Anglia", "GB"),
+    ("London", "Ontario", "Ontario", "CA"),
+    ("Manchester", "England", "Anglia", "GB"),
+    ("Manchester", "New Hampshire", "New Hampshire", "US"),
+    ("Leeds", "England", "Anglia", "GB"),
+    ("Leeds", "Alabama", "Alabama", "US"),
+    ("Bristol", "England", "Anglia", "GB"),
+    ("Bristol", "Connecticut", "Connecticut", "US"),
+    ("Edinburgh", "Scotland", "Szkocja", "GB"),
+    ("Edinburgh", "Indiana", "Indiana", "US"),
+    ("New York", "New York", "Nowy Jork", "US"),
+    ("New York Mills", "Minnesota", "Minnesota", "US"),
+    ("Chicago", "Illinois", "Illinois", "US"),
+    ("Chicago Heights", "Illinois", "Illinois", "US"),
+    ("Boston", "Massachusetts", "Massachusetts", "US"),
+    ("Boston", "England", "Anglia", "GB"),
+    ("Seattle", "Washington", "Waszyngton", "US"),
+    ("Seattle Hill", "Washington", "Waszyngton", "US"),
+    ("Austin", "Texas", "Teksas", "US"),
+    ("Austin", "Quebec", "Quebec", "CA"),
+)
 
 PERIOD: dict[str, dict[Lang, str]] = {
     "month": {"en": "month", "pl": "miesiąc"},
@@ -547,6 +612,7 @@ UI: dict[str, dict[Lang, str | tuple[str, ...]]] = {
     "apply_now": {"en": "Apply now", "pl": "Aplikuj"},
     "select": {"en": "Select...", "pl": "Wybierz..."},
     "search": {"en": "Type to search", "pl": "Zacznij pisać, aby wyszukać"},
+    "country_code": {"en": "Country code", "pl": "Numer kierunkowy kraju"},
     "required_word": {"en": "required", "pl": "wymagane"},
     "phone_hint": {
         "en": "Include the country code, for example +44.",

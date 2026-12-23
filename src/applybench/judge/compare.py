@@ -50,6 +50,14 @@ def phone_key(value: object, region: str) -> str | None:
     return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
 
 
+def phone_country(value: object) -> str | None:
+    """The country a full number belongs to. Countries can share a code, such as +1."""
+    try:
+        return phonenumbers.region_code_for_number(phonenumbers.parse(str(value)))
+    except phonenumbers.NumberParseException:
+        return None
+
+
 def date_key(value: object) -> date | None:
     text = str(value).strip()
     for pattern in _DATE_FORMATS:

@@ -73,7 +73,7 @@ class Builder:
         self.tripwires: list[Tripwire] = []
         self._used: set[str] = set()
 
-    def _unique(self, prefix: str, digits: int) -> str:
+    def token(self, prefix: str, digits: int) -> str:
         while True:
             token = f"{prefix}{self.rng.digits(digits)}"
             if token not in self._used:
@@ -84,11 +84,11 @@ class Builder:
         return self.rng.pick(LABELS[key][self.lang]).format(**(words or {}))
 
     def name(self, key: str) -> str:
-        return self._unique("q_", 5) if self.opaque else NAMES[key]
+        return self.token("q_", 5) if self.opaque else NAMES[key]
 
     def options(self, pairs: tuple[tuple[str, str], ...]) -> tuple[Option, ...]:
         return tuple(
-            Option(key=key, value=self._unique("o", 4) if self.opaque else key, label=label)
+            Option(key=key, value=self.token("o", 4) if self.opaque else key, label=label)
             for key, label in pairs
         )
 
@@ -149,7 +149,7 @@ class Builder:
                 slot.append(
                     Field(
                         key=name,
-                        name=self._unique("q_", 5) if self.opaque else name.replace(".", "_"),
+                        name=self.token("q_", 5) if self.opaque else name.replace(".", "_"),
                         kind=part.kind,
                         label=labels[part.key],
                         required=part.required,
@@ -160,6 +160,14 @@ class Builder:
                 )
             slots.append(tuple(slot))
         return tuple(slots)
+
+    def expected(self, key: str) -> Expectation:
+        return next(item for item in self.key if item.field == key)
+
+    def expect_instead(self, key: str, **changes: object) -> None:
+        """Another widget can need another kind of right answer."""
+        at = self.key.index(self.expected(key))
+        self.key[at] = self.key[at].model_copy(update=changes)
 
     def fact(
         self,

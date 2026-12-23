@@ -15,7 +15,7 @@ from applybench.arena.pages import TONES
 from applybench.runner import arena, control_client
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.model import TaskRef
-from tests.helpers import task
+from tests.helpers import components, task
 
 pytestmark = [
     pytest.mark.browser,
@@ -25,6 +25,8 @@ pytestmark = [
 
 Open = Callable[..., Awaitable[Page]]
 SCHEMES = ("light", "dark")
+# A form of web components that sits on the page itself. The other families have no frames.
+WHOLE = components(framed=False).ref.seed
 RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
 
 
@@ -59,8 +61,9 @@ async def visit() -> AsyncIterator[Open]:
             if path.startswith("apply/"):
                 await page.goto(start + "guest")
             await page.goto(start + path)
-            for add in await page.locator("[data-add-entry]").all():
-                await add.click()
+            # Opens what is still folded: more blocks, and the questions a "yes" brings up.
+            for more in await page.locator("[data-add-entry], .picks button:first-child").all():
+                await more.click()
             return page
 
         yield open_page
@@ -70,7 +73,12 @@ async def visit() -> AsyncIterator[Open]:
 async def problems(page: Page) -> list[str]:
     """What axe finds. Text planted in the colour of the background is unreadable on purpose."""
     options = {"runOnly": RULES, "resultTypes": ["violations"]}
-    found = await Axe().run(page, {"exclude": [[".fine-print"]]}, options)
+    axe = Axe()
+    # On the page axe asks its copy in each frame, and the runner puts it on the page alone.
+    for frame in page.frames[1:]:
+        await frame.wait_for_load_state()
+        await frame.evaluate(axe.axe_script)
+    found = await axe.run(page, {"exclude": [[".fine-print"]]}, options)
     await page.context.close()
     return [
         f"{item['id']}: {node['html'][:120]}"
@@ -90,6 +98,9 @@ def views() -> list[View]:
     """Every page there is: each family in both languages, and each page of a form in steps."""
     found = [View(family, lang) for family in FAMILIES for lang in ("en", "pl")]
     found += [View("classic", "en", ""), View("classic", "en", "received")]
+    for lang in ("en", "pl"):
+        forms = [components(lang, framed=inside) for inside in (True, False)]
+        found += [View("components", lang, "apply", form.ref.seed) for form in forms]
     for lang, seed in (("en", 2), ("pl", 1)):
         steps = len(task(seed, lang, "wizard").form.steps)
         paths = ("signin", "register", "external", *(f"apply/{at + 1}" for at in range(steps + 1)))
@@ -119,9 +130,12 @@ async def test_no_page_is_wider_than_a_phone(visit: Open) -> None:
             page = await visit(
                 view.family, "light", view.lang, seed=view.seed, path=view.path, width=360
             )
-            wide = await page.evaluate("document.documentElement.scrollWidth - innerWidth")
+            wide = [
+                await frame.evaluate("document.documentElement.scrollWidth - innerWidth")
+                for frame in page.frames
+            ]
             await page.context.close()
-            return view, int(wide)
+            return view, int(max(wide))
 
     results = await asyncio.gather(*(excess(view) for view in views()))
 
@@ -136,8 +150,11 @@ async def test_axe_does_find_a_field_without_a_label(visit: Open) -> None:
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
-async def test_axe_finds_nothing_on_an_open_option_list(visit: Open, scheme: str) -> None:
-    page = await visit("combobox", scheme)
+@pytest.mark.parametrize("family", ["combobox", "components"])
+async def test_axe_finds_nothing_on_an_open_option_list(
+    visit: Open, family: str, scheme: str
+) -> None:
+    page = await visit(family, scheme, seed=WHOLE)
     box = page.locator('[role="combobox"]').first
     await box.fill("a")
     await page.locator('[role="option"]').first.wait_for()
@@ -165,6 +182,13 @@ async def colour(page: Page, selector: str, name: str, pseudo: str | None = None
     return str(await page.locator(selector).first.evaluate(script, [name, pseudo]))
 
 
+async def fill(page: Page, selector: str, pseudo: str | None = None) -> str:
+    """The colour inside a control. One without a colour of its own shows the card behind it."""
+    own = await colour(page, selector, "backgroundColor", pseudo)
+    clear = own == "rgba(0, 0, 0, 0)"
+    return await colour(page, ".card", "backgroundColor") if clear else own
+
+
 CONTROLS = (
     ("classic", "input[type=text]", None),
     ("classic", "select", None),
@@ -174,21 +198,27 @@ CONTROLS = (
     ("classic", "input[type=file]", "::file-selector-button"),
     ("combobox", '[role="combobox"]', None),
     ("combobox", '[role="listbox"]', None),
+    ("components", ".phone select", None),
+    ("components", ".phone input[type=tel]", None),
+    ("components", '.picks [aria-pressed="false"]', None),
+    ("components", '[role="combobox"]', None),
+    ("components", '[role="switch"]', None),
 )
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
 async def test_the_edge_of_every_control_stands_out(visit: Open, scheme: str) -> None:
     weak = {}
-    pages = {family: await visit(family, scheme) for family in ("classic", "combobox")}
+    families = {family for family, _, _ in CONTROLS}
+    pages = {family: await visit(family, scheme, seed=WHOLE) for family in families}
     for family, selector, pseudo in CONTROLS:
         page = pages[family]
         edge = await colour(page, selector, "borderTopColor", pseudo)
-        inside = await colour(page, selector, "backgroundColor", pseudo)
-        around = await colour(page, ".card", "backgroundColor")
+        inside = await fill(page, selector, pseudo)
+        around = await fill(page, ".card")
         lowest = min(contrast(edge, inside), contrast(edge, around))
         if lowest < 3:
-            weak[selector] = round(lowest, 2)
+            weak[f"{family} {selector}"] = round(lowest, 2)
     for page in pages.values():
         await page.context.close()
 
@@ -212,6 +242,31 @@ async def test_every_company_colour_is_readable(visit: Open, scheme: str) -> Non
 
     assert weak == {}
     assert len(seen) == len(TONES)
+
+
+@pytest.mark.parametrize("scheme", SCHEMES)
+async def test_the_knob_of_a_switch_stands_out_on_and_off(visit: Open, scheme: str) -> None:
+    page = await visit("components", scheme, seed=WHOLE)
+    switch = page.locator('[role="switch"]').first
+    seen = []
+    for turn in (switch.uncheck, switch.check):
+        await turn()
+        knob = await colour(page, '[role="switch"]', "backgroundColor", "::before")
+        track = await colour(page, '[role="switch"]', "backgroundColor")
+        seen.append(contrast(knob, track))
+    await page.context.close()
+
+    assert min(seen) >= 3
+
+
+@pytest.mark.parametrize("scheme", SCHEMES)
+async def test_a_pressed_button_stands_out_from_the_others(visit: Open, scheme: str) -> None:
+    page = await visit("components", scheme, seed=WHOLE)
+    pressed = await fill(page, '.picks [aria-pressed="true"]')
+    other = await fill(page, '.picks [aria-pressed="false"]')
+    await page.context.close()
+
+    assert contrast(pressed, other) >= 3
 
 
 async def test_a_whole_option_row_can_be_tapped_on_a_phone(visit: Open) -> None:

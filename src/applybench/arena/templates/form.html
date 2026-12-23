@@ -33,6 +33,8 @@ id="{{ id }}" name="{{ field.name }}"
 <input type="hidden" name="{{ field.name }}" value="{{ value }}">
 <span class="options" id="{{ id }}-list" role="listbox" aria-label="{{ field.label }}" hidden></span>
 </span>
+{%- elif field.kind == "phone" -%}
+{{ phone(field, id) }}
 {%- elif field.kind == "file" -%}
 {% set sent = uploads.get(field.name) %}
 <input type="file" id="{{ id }}" data-field="{{ field.name }}" accept="application/pdf,.pdf"
@@ -62,30 +64,57 @@ id="{{ id }}" name="{{ field.name }}"
 <input type="hidden" name="{{ field.name }}" value="{{ values.get(field.name) or "" }}">
 </span>
 {%- endmacro %}
+{% macro phone(field, id) -%}
+{% set written = values.get(field.name) or "" %}
+{% set chosen = dialled(field, written) %}
+<span class="phone" data-phone{% if field.reads_code %} data-reads-code{% endif %}>
+<select aria-label="{{ ui.country_code }}">
+  {%- for code in field.codes %}
+  <option value="{{ code.key }}" data-dial="{{ code.value }}"{% if leads(code) %} data-leads{% endif %}{% if code == chosen %} selected{% endif %}>{{ code.label }}</option>
+  {%- endfor %}
+</select>
+<input type="tel" id="{{ id }}" value="{{ written.partition(" ")[2] }}"
+  {%- if field.required and form.required_mark != "none" %} aria-required="true"{% endif %}
+  {%- if field.labelling == "aria" %} aria-labelledby="{{ id }}-label"{% endif %}>
+<input type="hidden" name="{{ field.name }}" value="{{ written }}">
+</span>
+{%- endmacro %}
+{% macro buttons(field) -%}
+{% set value = values.get(field.name) or "" %}
+<div class="picks" data-buttons>
+  {%- for option in field.options %}
+  <button type="button" class="plain" value="{{ option.value }}" aria-pressed="{{ "true" if value == option.value else "false" }}">{{ option.label }}</button>
+  {%- endfor %}
+  <input type="hidden" name="{{ field.name }}" value="{{ value }}">
+</div>
+{%- endmacro %}
 {% macro row(field) -%}
 {% set id = "f-" ~ field.name %}
 {% if field.kind == "checkbox" %}
 <div class="row check">
-  <label><input type="checkbox" {{ attrs(field, id) }}{% if field.hides %} data-hides="{{ form.field(field.hides).name }}"{% endif %}{% if values.get(field.name) %} checked{% endif %}>
+  <label><input type="checkbox"{% if form.encapsulated %} role="switch"{% endif %} {{ attrs(field, id) }}{% if field.hides %} data-hides="{{ form.field(field.hides).name }}"{% endif %}{% if values.get(field.name) %} checked{% endif %}>
   <span{% if field.labelling == "aria" %} id="{{ id }}-label"{% endif %}>{{ field.label }}{{ mark(field) }}</span></label>
 </div>
-{% elif field.kind in ("radio", "month") %}
+{% elif field.kind in ("radio", "month", "buttons") %}
 {% if field.labelling == "aria" %}
-<div class="row group" role="{{ "radiogroup" if field.options else "group" }}" aria-labelledby="{{ id }}-label">
+<div class="row group" role="{{ "radiogroup" if field.kind == "radio" else "group" }}" aria-labelledby="{{ id }}-label">
   <div class="label-text" id="{{ id }}-label">{{ field.label }}{{ mark(field) }}</div>
 {% else %}
 <fieldset class="row group">
   <legend>{{ field.label }}{{ mark(field) }}</legend>
 {% endif %}
-  {% if field.kind == "month" %}{{ month(field) }}{% endif %}
+  {% if field.kind == "month" %}{{ month(field) }}
+  {% elif field.kind == "buttons" %}{{ buttons(field) }}
+  {% else %}
   {% for option in field.options %}
   <label class="choice"><input type="radio" name="{{ field.name }}" value="{{ option.value }}"
     {%- if values.get(field.name) == option.value %} checked{% endif %}> {{ option.label }}</label>
   {% endfor %}
+  {% endif %}
 {% if field.labelling == "aria" %}</div>{% else %}</fieldset>{% endif %}
 {% else %}
 <div class="row{% if field.concealed %} extra{% endif %}"{% if field.concealed %} aria-hidden="true"{% endif %}>
-  {% if field.labelling == "wrap" %}
+  {% if field.labelling == "wrap" and field.kind != "phone" %}
   <label><span class="label-text">{{ field.label }}{{ mark(field) }}</span>
   {{ control(field, id) }}</label>
   {% elif field.labelling == "aria" %}
@@ -97,6 +126,19 @@ id="{{ id }}" name="{{ field.name }}"
   {% endif %}
   {% if field.hint %}<p class="hint" id="{{ id }}-hint">{{ field.hint }}</p>{% endif %}
 </div>
+{% endif %}
+{%- endmacro %}
+{% macro question(field) -%}
+{% if form.encapsulated and field.kind != "file" %}
+{% set first = form.field(field.after[0]) if field.after else none %}
+<form-question name="{{ field.name }}"{% if field.concealed %} class="extra"{% endif %}{% if form.late %} data-late{% endif %}
+  {%- if first %} data-after="{{ first.name }}" data-answer="{{ first.option(field.after[1]).value }}"{% if values.get(first.name) != first.option(field.after[1]).value %} hidden{% endif %}{% endif %}>
+<template shadowrootmode="open"><link rel="stylesheet" href="/static/classic.css">
+{{ row(field) }}
+</template>
+</form-question>
+{% else %}
+{{ row(field) }}
 {% endif %}
 {%- endmacro %}
 {% macro blocks(entries) -%}
@@ -134,7 +176,7 @@ id="{{ id }}" name="{{ field.name }}"
   {% endif %}
   {% endfor %}
   {% for field in section.fields %}
-  {{ row(field) }}
+  {{ question(field) }}
   {% endfor %}
   {% if section.entries %}{{ blocks(section.entries) }}{% endif %}
 </section>
@@ -155,7 +197,8 @@ id="{{ id }}" name="{{ field.name }}"
 {% endif %}
 </form>
 <script type="application/json" id="arena-config">{{ config | tojson }}</script>
+{% if form.encapsulated %}<script src="/static/components.js"></script>{% endif %}
 <script src="/static/arena.js"></script>
 <script src="/static/combobox.js"></script>
-<script src="/static/entries.js"></script>
+<script src="/static/widgets.js"></script>
 {% endblock %}

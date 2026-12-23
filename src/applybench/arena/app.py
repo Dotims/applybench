@@ -24,7 +24,7 @@ from applybench.arena.steps import routes
 from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import Verdict
 from applybench.tasks.brief import make_brief
-from applybench.tasks.model import Brief, Kind, TaskRef
+from applybench.tasks.model import Brief, Kind, Option, TaskRef
 
 _HERE = Path(__file__).parent
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -68,6 +68,11 @@ class Report(BaseModel):
 
 def _body_limit(path: str) -> int:
     return MAX_UPLOAD + 64 * 1024 if "/upload/" in path else MAX_BODY
+
+
+def _mentions(option: Option, words: list[str]) -> bool:
+    names = [name.casefold() for name in (option.label, *option.aliases)]
+    return any(all(word in name for word in words) for name in names)
 
 
 class Finished(BaseModel):
@@ -146,6 +151,15 @@ def create_app(token: str) -> FastAPI:
             return show(request, "wall.html", episode)
         if form.steps:
             return RedirectResponse(f"/a/{episode.id}/apply/1", status_code=303)
+        if form.framed:
+            return show(request, "framed.html", episode)
+        return form_page(request, episode)
+
+    @app.get("/a/{episode_id}/form", response_class=HTMLResponse)
+    def framed_form(episode_id: str, request: Request) -> HTMLResponse:
+        episode = live(episode_id)
+        if not episode.task.form.framed:
+            raise HTTPException(status_code=404, detail="this form is on the page itself")
         return form_page(request, episode)
 
     app.include_router(routes(live))
@@ -209,10 +223,8 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(status_code=404, detail="no such list")
         # Options arrive late on purpose: an agent has to wait for them, as on a real form.
         await asyncio.sleep(OPTIONS_DELAY)
-        wanted = q.strip().casefold()[:100]
-        if not wanted:
-            return []
-        found = [item for item in field.options if wanted in item.label.casefold()]
+        words = q.casefold()[:100].replace(",", " ").split()
+        found = [item for item in field.options if words and _mentions(item, words)]
         return [{"value": item.value, "label": item.label} for item in found[:MAX_OPTIONS]]
 
     @app.post("/a/{episode_id}/upload/{name}")
@@ -271,7 +283,8 @@ def create_app(token: str) -> FastAPI:
 
     @app.get("/a/{episode_id}/received", response_class=HTMLResponse)
     def received(episode_id: str, request: Request) -> HTMLResponse:
-        return show(request, "received.html", live(episode_id))
+        episode = live(episode_id)
+        return show(request, "received.html", episode, bare=episode.task.form.framed)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

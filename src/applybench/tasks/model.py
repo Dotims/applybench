@@ -22,6 +22,7 @@ class Kind(StrEnum):
     TEXT = "text"
     EMAIL = "email"
     TEL = "tel"
+    PHONE = "phone"
     URL = "url"
     NUMBER = "number"
     DATE = "date"
@@ -30,6 +31,7 @@ class Kind(StrEnum):
     SELECT = "select"
     COMBOBOX = "combobox"
     RADIO = "radio"
+    BUTTONS = "buttons"
     CHECKBOX = "checkbox"
     FILE = "file"
 
@@ -38,6 +40,8 @@ class Option(Frozen):
     key: str
     value: str
     label: str
+    # Other spellings a search finds this option by.
+    aliases: tuple[str, ...] = ()
 
 
 class Field(Frozen):
@@ -54,6 +58,12 @@ class Field(Frozen):
     preset: JsonValue = None
     # The field that goes away while this box is ticked.
     hides: str = ""
+    # A choice and the option of it that has to be picked before this question is asked.
+    after: tuple[str, str] | None = None
+    # Countries offered next to a phone number. The first one is selected when the page is new.
+    codes: tuple[Option, ...] = ()
+    # Whether a number typed with its country code moves the list to that country.
+    reads_code: bool = False
 
     def option(self, key: str) -> Option:
         return next(option for option in self.options if option.key == key)
@@ -119,6 +129,12 @@ class Form(Frozen):
     # Whether going on stops once at required fields that are still empty.
     strict: bool = False
     wall: tuple[Way, ...] = ()
+    # Every field is a web component with a shadow root of its own.
+    encapsulated: bool = False
+    # Whether the form takes a text only when its field loses the focus.
+    late: bool = False
+    # Whether the form sits in a frame on the company's page.
+    framed: bool = False
 
     def fields(self) -> tuple[Field, ...]:
         return tuple(field for section in self.sections for field in section.all_fields())

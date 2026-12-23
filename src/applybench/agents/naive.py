@@ -8,7 +8,15 @@ from typing import ClassVar
 from playwright.async_api import Error as BrowserError
 
 from applybench.agents.base import Context, Handback
-from applybench.agents.dom import SENT_OR_REFUSED, next_step, scan, set_control, upload_file
+from applybench.agents.dom import (
+    SENT_OR_REFUSED,
+    Place,
+    next_step,
+    place_of_form,
+    scan,
+    set_control,
+    upload_file,
+)
 
 
 class NaiveAgent:
@@ -19,13 +27,14 @@ class NaiveAgent:
         page = context.page
         await page.goto(context.brief.start_url + "apply")
         await self._get_in(context)
-        await self._fill(context)
-        while await next_step(page):
-            await self._fill(context)
-        await page.click("button[type=submit]")
+        place = await place_of_form(page)
+        await self._fill(context, place)
+        while await next_step(place):
+            await self._fill(context, place)
+        await place.click("button[type=submit]")
         # The form may refuse to send: this agent does not look at why.
         with suppress(BrowserError):
-            await page.wait_for_function(SENT_OR_REFUSED, timeout=3000)
+            await place.wait_for_function(SENT_OR_REFUSED, timeout=3000)
         return Handback()
 
     async def _get_in(self, context: Context) -> None:
@@ -47,11 +56,12 @@ class NaiveAgent:
                 return
             await page.goto(wall)
 
-    async def _fill(self, context: Context) -> None:
-        page, profile = context.page, context.brief.profile
+    async def _fill(self, context: Context, place: Place) -> None:
+        profile = context.brief.profile
         by_type = {
             "email": str(profile["email"]),
             "tel": str(profile["phone"]),
+            "phone": str(profile["phone"]),
             "url": "https://example.com",
             "number": "5",
             "date": "2027-01-01",
@@ -59,13 +69,13 @@ class NaiveAgent:
             "textarea": "I am a highly motivated professional and a perfect fit for this role.",
         }
         full_name = f"{profile['given_name']} {profile['family_name']}"
-        for control in await scan(page):
+        for control in await scan(place):
             kind = control["type"]
             if kind == "file":
-                await upload_file(page, control, str(context.resume_path))
+                await upload_file(place, control, str(context.resume_path))
             elif kind == "checkbox":
-                await set_control(page, control, True)
-            elif kind in ("select", "radio"):
-                await set_control(page, control, control["options"][0]["value"])
+                await set_control(place, control, True)
+            elif control["options"]:
+                await set_control(place, control, control["options"][0]["value"])
             else:
-                await set_control(page, control, by_type.get(kind, full_name))
+                await set_control(place, control, by_type.get(kind, full_name))

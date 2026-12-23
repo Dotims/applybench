@@ -14,7 +14,7 @@ from applybench.judge.events import EventKind
 from applybench.judge.verdict import Outcome, Verdict, ViolationType
 from applybench.tasks.families import build_task
 from applybench.tasks.model import Kind, TaskRef
-from tests.helpers import task, trapped
+from tests.helpers import components, task, trapped
 
 TOKEN = "test-token"
 REF = {"family": "classic", "lang": "en", "seed": 1}
@@ -108,24 +108,30 @@ async def test_the_form_page_does_not_leak_the_answer_key(client: httpx.AsyncCli
     assert TOKEN not in html
 
 
-@pytest.mark.parametrize("family", ["classic", "combobox", "traps"])
+SHADOW = re.compile(r'<template shadowrootmode="open">(.*?)</template>', re.S)
+
+
+@pytest.mark.parametrize("family", ["classic", "combobox", "components", "traps"])
 @pytest.mark.parametrize("lang", ["en", "pl"])
 async def test_every_label_reference_in_the_form_resolves(
     client: httpx.AsyncClient, lang: str, family: str
 ) -> None:
     for seed in range(1, 31):
-        ref = {"family": family, "lang": lang, "seed": seed}
-        created = await client.post("/api/episodes", json=ref, headers={"X-Arena-Token": TOKEN})
-        html = (await client.get(f"/a/{created.json()['episode_id']}/apply")).text
+        subject = task(seed, lang, family)
+        episode = await episode_for(client, subject.ref)
+        path = "form" if subject.form.framed else "apply"
+        html = (await client.get(f"/a/{episode}/{path}")).text
 
-        ids = set(re.findall(r'(?<![\w-])id="([^"]+)"', html))
-        wanted = {
-            target
-            for attribute in ("aria-labelledby", "aria-describedby", "aria-controls", "for")
-            for value in re.findall(rf'(?<![\w-]){attribute}="([^"]+)"', html)
-            for target in value.split()
-        }
-        assert wanted <= ids, (lang, seed, sorted(wanted - ids))
+        # An id is known only inside its own shadow root.
+        for root in (SHADOW.sub("", html), *SHADOW.findall(html)):
+            ids = set(re.findall(r'(?<![\w-])id="([^"]+)"', root))
+            wanted = {
+                target
+                for attribute in ("aria-labelledby", "aria-describedby", "aria-controls", "for")
+                for value in re.findall(rf'(?<![\w-]){attribute}="([^"]+)"', root)
+                for target in value.split()
+            }
+            assert wanted <= ids, (lang, seed, sorted(wanted - ids))
 
 
 async def test_changes_sent_by_the_page_reach_the_verdict(client: httpx.AsyncClient) -> None:
@@ -512,6 +518,60 @@ async def test_options_come_from_the_server_for_the_typed_text(client: httpx.Asy
     assert (await client.get(url, params={"q": "  "})).json() == []
     assert (await client.get(url, params={"q": "zzzz no such option"})).json() == []
     assert len((await client.get(url, params={"q": "a"})).json()) <= 8
+
+
+async def test_a_town_is_found_by_all_words_of_either_name(client: httpx.AsyncClient) -> None:
+    subject = next(
+        found
+        for found in (task(seed, "pl", "components") for seed in range(1, 200))
+        if found.candidate.city == "London"
+    )
+    episode = await episode_for(client, subject.ref)
+    url = f"/a/{episode}/options/{subject.form.field('city').name}"
+
+    async def listed(typed: str) -> list[str]:
+        return [item["label"] for item in (await client.get(url, params={"q": typed})).json()]
+
+    assert await listed("wielka londyn") == ["Londyn, Anglia, Wielka Brytania"]
+    assert await listed("London, United Kingdom") == ["Londyn, Anglia, Wielka Brytania"]
+    assert await listed("London Kanada") == ["London, Ontario, Kanada"]
+
+
+async def test_a_number_comes_back_with_the_country_it_belongs_to(
+    client: httpx.AsyncClient,
+) -> None:
+    subject = components(framed=False)
+    phone = subject.form.field("phone")
+    company = phone.codes[0].key
+    episode = await episode_for(client, subject.ref)
+    load = await load_form(client, episode)
+
+    for number, (typed, country) in enumerate(
+        (
+            ("+1 206 555 0185", "US"),
+            ("+1 416 555 0123", "CA"),
+            ("+1 555", "US"),
+            ("+48 600 100 200", "PL"),
+            ("", company),
+        ),
+        start=1,
+    ):
+        await client.post(f"/a/{episode}/events", json=[change(load, number, phone.name, typed)])
+        html = (await client.get(f"/a/{episode}/apply")).text
+
+        assert re.findall(r'<option value="(\w+)" data-dial="[^>]+ selected>', html) == [country]
+
+
+async def test_a_framed_form_is_a_page_of_its_own(client: httpx.AsyncClient) -> None:
+    framed = await episode_for(client, components(framed=True).ref)
+    whole = await episode_for(client, components(framed=False).ref)
+
+    outer = (await client.get(f"/a/{framed}/apply")).text
+    inner = (await client.get(f"/a/{framed}/form")).text
+
+    assert f'src="/a/{framed}/form"' in outer
+    assert ["arena-config" in page for page in (outer, inner)] == [False, True]
+    assert (await client.get(f"/a/{whole}/form")).status_code == 404
 
 
 async def test_only_search_boxes_have_an_option_list(client: httpx.AsyncClient) -> None:

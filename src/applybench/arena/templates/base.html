@@ -6,13 +6,16 @@
 <title>{% block title %}{{ posting.title }} - {{ posting.company.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/classic.css">
 </head>
-<body>
+<body{% if bare %} class="bare"{% endif %}>
+{% if not bare %}
 <header class="site">
   <a class="brand" data-monogram="{{ look.monogram }}" href="{{ base }}/">{{ posting.company.name }}</a>
   <span class="place">{{ posting.company.city }}</span>
 </header>
-<main>
+{% endif %}
+{% set box = "div" if bare else "main" %}
+<{{ box }} class="page">
 {% block main %}{% endblock %}
-</main>
+</{{ box }}>
 </body>
 </html>

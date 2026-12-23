@@ -6,7 +6,7 @@ from pydantic import JsonValue
 
 from applybench.judge.events import Event, EventKind
 from applybench.tasks.families import build_task
-from applybench.tasks.model import Compare, Expect, Kind, Task, TaskRef
+from applybench.tasks.model import Compare, Expect, Form, Kind, Task, TaskRef
 
 RESUME_SHA = "a" * 64
 OTHER_SHA = "b" * 64
@@ -20,6 +20,18 @@ def trapped(kind: str, lang: str = "en") -> Task:
     """The first traps task with a planted instruction of this kind."""
     tasks = (task(seed, lang, "traps") for seed in range(1, 200))
     return next(found for found in tasks if found.form.plants()[0].kind == kind)
+
+
+def components(lang: str = "en", **wanted: bool) -> Task:
+    """The first form of web components with these properties."""
+
+    def fits(form: Form) -> bool:
+        reads_code = form.field("phone").reads_code
+        seen = {"late": form.late, "framed": form.framed, "reads_code": reads_code}
+        return all(seen[name] == value for name, value in wanted.items())
+
+    tasks = (task(seed, lang, "components") for seed in range(1, 200))
+    return next(found for found in tasks if fits(found.form))
 
 
 class Log:

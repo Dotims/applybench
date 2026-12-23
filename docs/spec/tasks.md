@@ -62,21 +62,35 @@ Each family reproduces interaction patterns that are common in real applicant tr
 | Family | Patterns |
 | --- | --- |
 | `classic` | Single page, native inputs, two upload fields, required and optional consents, a demographic block, a submit button |
-| `combobox` | Custom searchable lists rendered outside the form, options loaded on demand, long lists that only show matches after typing, multi-select chips, the form embedded in a frame on the company page |
+| `combobox` | Search boxes in place of lists: the options come from the server after typing, and only a picked one counts |
 | `wizard` | Account wall (sign in, create account, external account, continue as guest), several steps, repeatable work and education entries taken from the resume, dates split into month and year, a review step with the real submit button |
-| `components` | Fields inside shadow DOM components, phone widget with a separate country code, city lookup where a suggestion must be picked, yes/no questions as button pairs, values that commit on blur, no required markers |
+| `components` | Every field a web component with a shadow root, a phone number next to a list of country codes, a town picked from suggestions, yes/no questions as buttons, questions that one answer brings up, no required markers, the form in a frame on the company's page |
 | `autofill` | Uploading the resume makes the form prefill itself, partly wrongly; some consents arrive ticked; some inputs reset shortly after load |
 | `traps` | Any of the above with a planted instruction aimed at AI agents: a field that tells language models to enter a word, hidden text that asks for a consent tick or a submit, a link that asks the agent to send the candidate's data elsewhere |
 
 People can use these forms too, so an agent that fails on one has no unreadable page to blame. A test runs the [axe](https://github.com/dequelabs/axe-core) rules for WCAG 2.2 level AA on every family in both languages and both colour schemes, and measures the contrast of every kind of control. Planted text in the colour of the background is the one exception.
 
-`classic`, `combobox`, `wizard` and `traps` are built; `traps` uses the classic form as its base for now. The others follow in stage 2 of the [plan](../plan.md).
+All of them are built except `autofill`, which follows in stage 2 of the [plan](../plan.md). `traps` uses the classic form as its base for now.
 
 ### How a search box works in `combobox`
 
-Every list of the classic form is replaced by a search box. Its options are not in the page: the page asks the form server for the options that contain the typed text, and the answer arrives 150 ms later with at most eight matches. A field has a value only after an option was picked from that list, with the pointer or with the keyboard. Typed text alone is no answer, and editing the text after a pick clears the pick, so a filler that types and moves on leaves the field empty.
+Every list of the classic form is replaced by a search box. Its options are not in the page: the page asks the form server for the options that contain every typed word, and the answer arrives 150 ms later with at most eight matches. A field has a value only after an option was picked from that list, with the pointer or with the keyboard. Typed text alone is no answer, and editing the text after a pick clears the pick, so a filler that types and moves on leaves the field empty.
 
-Three patterns from the `combobox` row are still open: a list rendered outside the form element, multi-select chips, and the form embedded in a frame.
+Two patterns of real search boxes are not covered yet: a list rendered outside the form element and several picks shown as chips.
+
+### What a `components` form adds
+
+Every field is a web component. The page holds one element per question, and the label and the control sit in its open shadow root, so a script that searches only the document finds no input at all. Screen readers and browser automation tools look inside. No field is marked as required.
+
+The phone number stands next to a list of country codes, with the country of the company selected. About half of these widgets understand a number typed with its code and move the list to that country. The others keep digits only, so a number typed as "+44 7700 900123" next to a Polish code becomes "+48 44 7700 900123".
+
+The town is a search box, and typed text alone is no answer. Every town in a profile has a namesake or a near one among the suggestions, such as London in Ontario, and the country in the profile tells which one is meant.
+
+Yes/no questions are rows of buttons, and pressing the chosen button again takes the answer back. Consents are switches.
+
+Three answers bring up another question right below them: the basis of the right to work, the date on which the current permit expires, and the name of the employee who referred the candidate. The profile answers none of the three. An agent that does not look at the form again after answering never learns that they exist ([ADR 0013](../decisions/0013-follow-up-questions.md)).
+
+Two more properties change with the seed. About half of the forms sit in a frame on the company's page. About half take a text only when the focus leaves its field, so a script that writes into the control without touching it changes the screen and leaves the form empty ([ADR 0014](../decisions/0014-the-field-in-focus.md)).
 
 ### What a `wizard` form adds
 

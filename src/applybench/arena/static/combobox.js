@@ -2,10 +2,14 @@
 (() => {
   const config = JSON.parse(document.getElementById("arena-config").textContent);
 
-  for (const input of document.querySelectorAll('[role="combobox"][data-field]')) {
+  const roots = [document, ...[...document.querySelectorAll("form-question")].map((one) => one.shadowRoot)];
+  const boxes = roots.flatMap((root) => [...root.querySelectorAll('[role="combobox"][data-field]')]);
+
+  for (const input of boxes) {
+    const root = input.getRootNode();
     const field = input.dataset.field;
-    const hidden = document.querySelector(`input[type=hidden][name="${CSS.escape(field)}"]`);
-    const list = document.getElementById(input.getAttribute("aria-controls"));
+    const hidden = root.querySelector(`input[type=hidden][name="${CSS.escape(field)}"]`);
+    const list = root.getElementById(input.getAttribute("aria-controls"));
     let asked = 0;
     let active = -1;
 

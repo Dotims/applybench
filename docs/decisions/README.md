@@ -16,3 +16,5 @@ One file per decision: context, decision, rejected options, consequences.
 | [0010](0010-the-last-change-wins.md) | The last change to a field wins, whichever page it was made in |
 | [0011](0011-suites-are-locked-by-hash.md) | A lock file holds a hash of every task and page |
 | [0012](0012-find-the-job-then-compare-it.md) | A job is found first and compared second |
+| [0013](0013-follow-up-questions.md) | A follow-up question is a gap only when the right answer asks it |
+| [0014](0014-the-field-in-focus.md) | The field in focus is taken over at the end of a run |

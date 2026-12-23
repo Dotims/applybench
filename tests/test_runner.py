@@ -22,6 +22,10 @@ class FakePage:
         self.fails = fails
         self.asked = 0
 
+    @property
+    def frames(self) -> list["FakePage"]:
+        return [self]
+
     def is_closed(self) -> bool:
         return self.closed
 
