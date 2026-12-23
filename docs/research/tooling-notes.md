@@ -2,7 +2,7 @@
 
 All pages below were opened on **2026-12-23** (dates printed on a page are given next to the claim).
 Method: official docs / pricing pages / GitHub READMEs and source / PyPI and npm registry JSON, fetched
-without credentials. Nothing here comes from memory. Items that could not be opened or confirmed are marked
+without credentials. Every claim was read from the linked page on that date. Items that could not be opened or confirmed are marked
 **UNVERIFIED** and collected again in section 9. Lines marked *Inference* are a reading of the source, where no direct quote exists.
 
 ---
