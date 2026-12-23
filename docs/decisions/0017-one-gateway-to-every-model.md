@@ -1,0 +1,36 @@
+# 0017. Every model call goes through a gateway of the harness
+
+Date: 2026-12-23. Status: accepted.
+
+## Context
+
+The benchmark reports what a form costs and has to stop an agent before it spends more than allowed. Agents come from different frameworks. Each counts tokens in its own way or not at all, and a cap that the agent enforces on itself is a request.
+
+Repeated attempts and saved answers pull in opposite directions. A confidence interval needs answers that are independent of each other. A result that somebody wants to check should be repeatable without paying for it again.
+
+## Decision
+
+The harness runs a small server that speaks the chat completions protocol. An agent gets its address and a key that is good for one run. The server picks the model, whatever name the request carries.
+
+- Tokens are the provider's own count. Prices come from a table in the repository that names its source and the day it was read, with a second row where a price depends on the length of the prompt or changes on a known day. A model without a price is refused.
+- Before a call its worst case is booked: a prompt of as many tokens as the request has bytes, and the longest answer the run allows. If that could pass the cap of the run or of the whole suite, the call is not made and the agent gets the status 402. The answer replaces the booking by the real cost. A call whose answer got lost stays booked in full.
+- An image is booked by its size in pixels, at a rate above every multiplier OpenAI [lists](https://developers.openai.com/api/docs/guides/images-vision), and at most as 36,000 tokens: 30,000 patches, the largest image accepted there, times 1.2.
+- Only a fixed list of request fields is passed on. A field for a faster tier, a paid search or several answers at once would change the price behind the back of the cap.
+- Answers can be recorded. A recording is found by the model, the request, the number of the attempt, and how often the run has asked the same before. In replay mode the provider is never called, and a question that was not recorded ends the run.
+- A replay ends where the original run ended. A recorded answer uses up as much of the run's time and of its cap as it did the first time, and a call that the time limit cut off is recorded as such.
+- Failures of the provider or of the account are kept apart from mistakes of the agent. A request the provider cannot accept, for example because the prompt is too long, goes back to the agent. An unreachable provider says nothing about the agent.
+- Texts that differ from run to run, such as the port, are swapped for fixed names before the hash is made and swapped back in the answer.
+
+## Rejected options
+
+- Believing the numbers an agent reports. They are missing for some frameworks and count different things in others.
+- Checking the cap after each call. One long answer can then pass it.
+- Finding a recording by a hash of the request alone, as the exact-match caches of [LiteLLM](https://docs.litellm.ai/docs/proxy/caching) do. Five attempts at a task would be one answer five times, and the interval around the result would look narrow for no reason.
+- Counting tokens with the tokenizer of the model before the call. Not every provider publishes one, and the bound in bytes needs no knowledge of the model.
+
+## Consequences
+
+- An agent can be stopped before its budget is used up, because a byte is a pessimistic guess for a token. Only the last calls before the cap are affected.
+- A client that asks for a stream gets the finished answer in one piece. The time to the first token cannot be measured.
+- An agent that talks to a model by itself, such as a client of the MCP server, is scored like any other but has no cost in the results.
+- Tools that vendors offer in protocols of their own need a second kind of endpoint. So does prompt caching for Claude models, which the [compatible endpoint](https://platform.claude.com/docs/en/api/openai-sdk) of Anthropic does not support.

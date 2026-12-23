@@ -20,3 +20,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0014](0014-the-field-in-focus.md) | The field in focus is taken over at the end of a run |
 | [0015](0015-what-the-form-made-up.md) | What the form made up counts against correctness, not as an invention |
 | [0016](0016-what-is-shown-of-the-hidden-suite.md) | The hidden suite is shown as a summary and a hash |
+| [0017](0017-one-gateway-to-every-model.md) | Every model call goes through a gateway of the harness |
