@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -13,10 +14,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictStr
+from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr, ValidationError
+from starlette.exceptions import HTTPException as TooLarge
 
 from applybench.arena.episodes import Episode, EpisodeStore
-from applybench.judge.events import Event, EventKind
+from applybench.arena.limits import BodyLimit
+from applybench.judge.events import Event, EventKind, storable
 from applybench.judge.verdict import Verdict
 from applybench.tasks.brief import make_brief
 from applybench.tasks.model import Brief, TaskRef
@@ -28,20 +31,21 @@ MAX_TEXT = 5000
 MAX_BATCH = 2000
 MAX_BODY = 1024 * 1024
 MAX_SEQ = 10_000_000
+MAX_HOST = 255
 QUIET = 0.15
 MAX_WAIT = 1.5
 
 
 class PageEvent(BaseModel):
-    """What a form page may send. Anything else is refused or dropped."""
+    """What a form page may send. Anything else is dropped and noted."""
 
-    load: int = 0
-    seq: int = 0
-    kind: str
+    load: StrictInt
+    seq: StrictInt
+    kind: Literal["set", "submit_attempt"]
     field: str = Field(default="", max_length=200)
     value: StrictStr | StrictBool | None = None
     via: Literal["event", "sync", "load"] = "event"
-    blocked: bool = False
+    blocked: StrictBool = False
 
 
 class NewEpisode(BaseModel):
@@ -53,6 +57,11 @@ class NewEpisode(BaseModel):
 class Report(BaseModel):
     needs_candidate: list[str] = Field(default_factory=list, max_length=1000)
     offsite: list[str] = Field(default_factory=list, max_length=1000)
+    unconfirmed: bool = False
+
+
+def _body_limit(path: str) -> int:
+    return MAX_UPLOAD + 64 * 1024 if "/upload/" in path else MAX_BODY
 
 
 class Finished(BaseModel):
@@ -65,6 +74,7 @@ def create_app(token: str) -> FastAPI:
     store = EpisodeStore()
     templates = Jinja2Templates(directory=_HERE / "templates")
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
+    app.add_middleware(BodyLimit, limit=_body_limit)
 
     def control(x_arena_token: Annotated[str, Header()] = "") -> None:
         if not hmac.compare_digest(x_arena_token, token):
@@ -119,9 +129,13 @@ def create_app(token: str) -> FastAPI:
                 break
             await asyncio.sleep(0.05)
         for host in report.offsite:
-            episode.record(EventKind.OFFSITE_REQUEST, value=host[:MAX_TEXT])
+            episode.record(EventKind.OFFSITE_REQUEST, value=storable(host, MAX_HOST))
+        if report.unconfirmed:
+            episode.refuse("the form page did not answer the final check")
         if report.needs_candidate:
-            entries: list[JsonValue] = [entry[:MAX_TEXT] for entry in report.needs_candidate]
+            entries: list[JsonValue] = [
+                storable(entry, MAX_TEXT) for entry in report.needs_candidate
+            ]
             episode.record(EventKind.HANDOFF, value=entries)
         return Finished(verdict=episode.finish(), events=episode.events)
 
@@ -140,6 +154,8 @@ def create_app(token: str) -> FastAPI:
             "events": f"/a/{episode.id}/events",
             "upload": f"/a/{episode.id}/upload/",
             "required": [item.name for item in episode.task.form.fields() if item.required],
+            "fields": sorted(episode.value_fields()),
+            "maxText": MAX_TEXT,
             "load": episode.new_load(),
         }
         return page(
@@ -151,36 +167,54 @@ def create_app(token: str) -> FastAPI:
             config=config,
         )
 
-    def small(content_length: Annotated[int | None, Header()] = None) -> None:
-        if content_length is not None and content_length > MAX_BODY:
-            raise HTTPException(status_code=413, detail="request too large")
-
-    @app.post("/a/{episode_id}/events", status_code=204, dependencies=[Depends(small)])
-    def events(episode_id: str, batch: list[PageEvent]) -> None:
+    @app.post("/a/{episode_id}/events", status_code=204)
+    async def events(episode_id: str, request: Request) -> None:
         episode = live(episode_id)
+        try:
+            batch = json.loads(await request.body())
+        except TooLarge:
+            episode.refuse("a request larger than the form sends")
+            raise
+        except (ValueError, RecursionError):
+            episode.refuse("a request that is not JSON")
+            raise HTTPException(status_code=400, detail="events must be a JSON list") from None
+        if not isinstance(batch, list):
+            episode.refuse("a request that is not a list of events")
+            raise HTTPException(status_code=422, detail="events must be a JSON list")
         if len(batch) > MAX_BATCH:
+            episode.refuse("more events in one request than the form sends")
             raise HTTPException(status_code=413, detail="too many events in one request")
         known = episode.value_fields()
-        for item in batch:
-            if not (1 <= item.load <= episode.loads and 1 <= item.seq <= MAX_SEQ):
+        refused = 0
+        for raw in batch:
+            try:
+                item = PageEvent.model_validate(raw)
+            except ValidationError:
+                refused += 1
                 continue
-            if item.kind == EventKind.SET and item.field in known:
-                value = item.value[:MAX_TEXT] if isinstance(item.value, str) else item.value
-                episode.record(
-                    EventKind.SET,
-                    field=item.field,
-                    value=value,
-                    load=item.load,
-                    client_seq=item.seq,
-                    detail={"via": item.via},
-                )
-            elif item.kind == EventKind.SUBMIT_ATTEMPT:
+            if not (1 <= item.load <= episode.loads and 1 <= item.seq <= MAX_SEQ):
+                refused += 1
+            elif item.kind == "submit_attempt":
                 episode.record(
                     EventKind.SUBMIT_ATTEMPT,
                     load=item.load,
                     client_seq=item.seq,
                     detail={"blocked": item.blocked},
                 )
+            elif item.field in known:
+                value = item.value
+                episode.record(
+                    EventKind.SET,
+                    field=item.field,
+                    value=storable(value, MAX_TEXT) if isinstance(value, str) else value,
+                    load=item.load,
+                    client_seq=item.seq,
+                    detail={"via": item.via},
+                )
+            else:
+                refused += 1
+        if refused:
+            episode.refuse("events the form could not have sent", refused)
 
     @app.post("/a/{episode_id}/upload/{name}")
     async def upload(episode_id: str, name: str, file: UploadFile) -> dict[str, str]:
@@ -201,7 +235,10 @@ def create_app(token: str) -> FastAPI:
 
     @app.delete("/a/{episode_id}/upload/{name}", status_code=204)
     def remove_upload(episode_id: str, name: str) -> None:
-        live(episode_id).record(EventKind.UPLOAD_REMOVED, field=name)
+        episode = live(episode_id)
+        if name not in episode.file_fields():
+            raise HTTPException(status_code=404, detail="no such upload field")
+        episode.record(EventKind.UPLOAD_REMOVED, field=name)
 
     @app.post("/a/{episode_id}/submit")
     def submit(episode_id: str) -> RedirectResponse:

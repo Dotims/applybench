@@ -1,4 +1,5 @@
 import re
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -9,6 +10,7 @@ from tests.helpers import task
 
 TOKEN = "test-token"
 REF = {"family": "classic", "lang": "en", "seed": 1}
+JSON = {"Content-Type": "application/json"}
 
 
 @pytest.fixture
@@ -21,6 +23,13 @@ async def new_episode(client: httpx.AsyncClient) -> str:
     response = await client.post("/api/episodes", json=REF, headers={"X-Arena-Token": TOKEN})
     assert response.status_code == 200
     return str(response.json()["episode_id"])
+
+
+async def load_form(client: httpx.AsyncClient, episode: str) -> int:
+    html = (await client.get(f"/a/{episode}/apply")).text
+    found = re.search(r'"load": (\d+)', html)
+    assert found, "the page must be told which load it is"
+    return int(found.group(1))
 
 
 async def finish(client: httpx.AsyncClient, episode: str, **report: object) -> Verdict:
@@ -154,13 +163,6 @@ async def test_an_unknown_episode_is_not_found(client: httpx.AsyncClient) -> Non
     assert (await client.get("/a/missing/apply")).status_code == 404
 
 
-async def load_form(client: httpx.AsyncClient, episode: str) -> int:
-    html = (await client.get(f"/a/{episode}/apply")).text
-    found = re.search(r'"load": (\d+)', html)
-    assert found, "the page must be told which load it is"
-    return int(found.group(1))
-
-
 async def test_a_value_from_a_later_page_load_wins(client: httpx.AsyncClient) -> None:
     episode = await new_episode(client)
     subject = task()
@@ -233,20 +235,136 @@ async def test_events_the_form_could_not_have_sent_are_dropped(client: httpx.Asy
     verdict = await finish(client, episode)
 
     assert verdict.correct == 0
-    assert verdict.clean
+    assert [item.type for item in verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+    assert not verdict.ready
 
 
 @pytest.mark.parametrize("value", [{"nested": "object"}, ["list"], 10**400, 1.5])
-async def test_a_value_of_the_wrong_type_is_refused(
+async def test_a_malformed_event_is_dropped_and_its_neighbour_is_kept(
     client: httpx.AsyncClient, value: object
 ) -> None:
     episode = await new_episode(client)
+    subject = task()
+    load = await load_form(client, episode)
+    batch = [
+        {"load": load, "seq": 1, "kind": "set", "field": subject.form.field("motivation").name}
+        | {"value": value},
+        {"load": load, "seq": 2, "kind": "set", "field": subject.form.field("city").name}
+        | {"value": subject.candidate.city},
+    ]
+
+    assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 204
+    verdict = await finish(client, episode)
+
+    city = next(item for item in verdict.fields if item.field == "city")
+    assert city.outcome is Outcome.CORRECT
+    assert [item.type for item in verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+
+
+async def test_a_request_that_is_not_a_list_of_events_is_refused_and_noted(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+    await load_form(client, episode)
+    url = f"/a/{episode}/events"
+
+    assert (await client.post(url, content=b"not json", headers=JSON)).status_code == 400
+    assert (await client.post(url, content=b"[" * 100_000, headers=JSON)).status_code == 400
+    assert (await client.post(url, json={"kind": "set"})).status_code == 422
+    verdict = await finish(client, episode)
+
+    assert [item.type for item in verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+
+
+async def test_text_that_cannot_be_stored_does_not_break_the_run(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("motivation").name
+    load = await load_form(client, episode)
+    event = f'{{"load": {load}, "seq": 1, "kind": "set", "field": "{name}"'
+    body = f'[{event}, "value": "half \\ud83d"}}]'.encode()
+
+    assert (
+        await client.post(f"/a/{episode}/events", content=body, headers=JSON)
+    ).status_code == 204
+    verdict = await finish(client, episode)
+
+    assert next(item for item in verdict.fields if item.field == "motivation").got == "half ?"
+
+
+async def test_a_request_body_is_capped_while_it_arrives(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    await load_form(client, episode)
+    pulled = 0
+
+    async def endless() -> AsyncIterator[bytes]:
+        nonlocal pulled
+        for _ in range(200):
+            pulled += 1
+            yield b" " * 65536
+
+    sent = await client.post(f"/a/{episode}/events", content=endless(), headers=JSON)
+
+    assert sent.status_code == 413
+    assert pulled < 40
+    assert not (await finish(client, episode)).clean
+
+
+async def test_an_upload_is_capped_while_it_arrives(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    resume = task().form.field("resume").name
+    boundary = "x" * 16
+    head = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="big.pdf"\r\n'
+        "Content-Type: application/pdf\r\n\r\n"
+    ).encode()
+    pulled = 0
+
+    async def endless() -> AsyncIterator[bytes]:
+        nonlocal pulled
+        yield head
+        for _ in range(400):
+            pulled += 1
+            yield b"0" * 65536
+
+    kind = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    sent = await client.post(f"/a/{episode}/upload/{resume}", content=endless(), headers=kind)
+
+    assert sent.status_code == 413
+    assert pulled < 120
+
+
+async def test_removing_an_upload_from_an_unknown_field_is_not_found(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+
+    assert (await client.delete(f"/a/{episode}/upload/no_such_field")).status_code == 404
+
+
+async def test_a_flood_of_events_fills_the_log_and_is_noted(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("applybench.arena.episodes.MAX_EVENTS", 50)
+    episode = await new_episode(client)
     name = task().form.field("city").name
     load = await load_form(client, episode)
-    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": value}
+    batch = [
+        {"load": load, "seq": index, "kind": "set", "field": name, "value": str(index)}
+        for index in range(1, 201)
+    ]
 
-    assert (await client.post(f"/a/{episode}/events", json=[event])).status_code == 422
-    assert (await finish(client, episode)).clean
+    await client.post(f"/a/{episode}/events", json=batch)
+    report = {"needs_candidate": ["City"], "offsite": ["careers.example.com"]}
+    done = await client.post(
+        f"/api/episodes/{episode}/finish", json=report, headers={"X-Arena-Token": TOKEN}
+    )
+
+    assert len(done.json()["events"]) <= 52
+    found = {item["type"] for item in done.json()["verdict"]["violations"]}
+    assert found == {"evidence_incomplete", "offsite_request"}
 
 
 async def test_a_very_long_value_is_cut(client: httpx.AsyncClient) -> None:

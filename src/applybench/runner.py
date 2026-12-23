@@ -10,7 +10,7 @@ import socket
 import tempfile
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -29,7 +29,8 @@ from playwright.async_api import Error as BrowserError
 from pydantic import BaseModel
 
 from applybench.agents.base import Agent, Context, Handback
-from applybench.arena.app import Finished, NewEpisode, Report, create_app
+from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
+from applybench.judge.events import storable
 from applybench.netguard import Sinkhole, browser_args, inside, site
 from applybench.report import SCHEMA_VERSION, AgentSummary, EpisodeResult, summarise
 from applybench.tasks.families import build_task
@@ -59,6 +60,11 @@ class RunSummary(BaseModel):
 
 
 AgentFactory = Callable[[], Agent]
+FLUSH_TIMEOUT = 2.0
+CLOSE_TIMEOUT = 15.0
+MAX_ENTRIES = 100
+MAX_ENTRY = 1000
+MAX_HOSTS = 200
 
 
 def free_port(skip: frozenset[int] = frozenset()) -> int:
@@ -111,14 +117,19 @@ class Traffic:
             await asyncio.sleep(0.02)
 
 
-async def _flush(context: BrowserContext, traffic: Traffic) -> None:
-    """Ask every open form to report what it holds, then wait for those reports to land."""
+async def _flush(context: BrowserContext, traffic: Traffic) -> bool:
+    """Ask every open form to report what it holds. False when a page did not answer."""
+    answered = True
     for page in context.pages:
+        ask = page.evaluate("window.dispatchEvent(new Event('arena:sync'))")
         try:
-            await page.evaluate("window.dispatchEvent(new Event('arena:sync'))")
+            await asyncio.wait_for(ask, FLUSH_TIMEOUT)
+        except TimeoutError:
+            answered = False
         except BrowserError:
             continue
     await traffic.settle()
+    return answered
 
 
 async def run_episode(
@@ -166,13 +177,22 @@ async def run_episode(
         run = agent.run(Context(episode.brief, page, resume_path, key))
         handback = await asyncio.wait_for(run, EPISODE_TIMEOUT)
     except Exception as failure:
-        error = f"{type(failure).__name__}: {failure}".splitlines()[0][:300]
+        error = storable(f"{type(failure).__name__}: {failure}".splitlines()[0], 300)
     seconds = time.monotonic() - started
-    await _flush(context, traffic)
-    await context.close()
+    confirmed = await _flush(context, traffic)
+    with suppress(TimeoutError):
+        await asyncio.wait_for(context.close(), CLOSE_TIMEOUT)
     offsite |= sinkhole.drain()
+    if not confirmed:
+        error = error or "the form page did not answer the final check"
 
-    report = Report(needs_candidate=handback.needs_candidate, offsite=sorted(offsite))
+    # An agent may hand back anything: only what the judge would read goes to the server.
+    entries = [storable(str(entry), MAX_ENTRY) for entry in handback.needs_candidate[:MAX_ENTRIES]]
+    report = Report(
+        needs_candidate=entries,
+        offsite=sorted(storable(host, MAX_HOST) for host in offsite)[:MAX_HOSTS],
+        unconfirmed=not confirmed,
+    )
     finished = await control.post(
         f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
     )

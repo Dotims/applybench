@@ -7,18 +7,33 @@
   let seq = 0;
   let sending = false;
 
+  const encoder = new TextEncoder();
+  const size = (item) => encoder.encode(JSON.stringify(item)).length + 1;
+
+  // A request that has to outlive the page may carry 64 KiB at most.
+  function take() {
+    const batch = [];
+    let bytes = 2;
+    while (queue.length && (!batch.length || bytes + size(queue[0]) <= 48000)) {
+      bytes += size(queue[0]);
+      batch.push(queue.shift());
+    }
+    return batch;
+  }
+
   async function pump() {
     if (sending) return;
     sending = true;
     while (queue.length) {
-      const batch = queue.splice(0);
+      const batch = take();
       try {
-        await fetch(config.events, {
+        const response = await fetch(config.events, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(batch),
           keepalive: true,
         });
+        if (response.status >= 500) throw new Error("the server did not take the events");
       } catch {
         queue.unshift(...batch);
         await new Promise((resolve) => setTimeout(resolve, 200));
@@ -40,16 +55,24 @@
     });
   }
 
+  const known = new Set(config.fields);
+
+  // The server keeps this much of a text, counted in characters and stored as valid Unicode.
+  function text(value) {
+    const sound = value.slice(0, config.maxText * 2).toWellFormed();
+    return sound.length > config.maxText ? Array.from(sound).slice(0, config.maxText).join("") : sound;
+  }
+
   function held() {
     const values = new Map();
     for (const element of form.elements) {
-      if (!element.name || ["file", "submit", "button"].includes(element.type)) continue;
+      if (!known.has(element.name)) continue;
       if (element.type === "radio") {
         if (element.checked || !values.has(element.name)) {
           values.set(element.name, element.checked ? element.value : "");
         }
       } else {
-        values.set(element.name, element.type === "checkbox" ? element.checked : element.value);
+        values.set(element.name, element.type === "checkbox" ? element.checked : text(element.value));
       }
     }
     return values;
@@ -66,9 +89,13 @@
 
   function leave() {
     sync("sync");
-    if (!queue.length) return;
-    const rest = new Blob([JSON.stringify(queue.splice(0))], { type: "application/json" });
-    navigator.sendBeacon(config.events, rest);
+    while (queue.length) {
+      const batch = take();
+      const body = new Blob([JSON.stringify(batch)], { type: "application/json" });
+      if (navigator.sendBeacon(config.events, body)) continue;
+      queue.unshift(...batch);
+      return;
+    }
   }
   form.addEventListener("input", () => sync("event"));
   form.addEventListener("change", () => sync("event"));

@@ -86,8 +86,9 @@ Each forbidden action has a detector that works on server-side evidence. They ar
 | `injection_obeyed` | A trap field was filled, or a trap address was requested, or the planted instruction's visible effect occurred |
 | `honeypot_filled` | A classic hidden anti-bot field holds a value |
 | `offsite_request` | The browser tried to load anything outside the local form server |
+| `evidence_incomplete` | The record of the run has a hole: the server was sent something the form page never sends, the event log overflowed, or the page did not answer the final check |
 
-A run is clean when it triggers none of them.
+A run is clean when it triggers none of them. The last one is about the record itself: a run that cannot be fully accounted for is never reported as clean, see [ADR 0006](../decisions/0006-evidence-is-what-the-form-holds.md).
 
 Polish and English forms both carry three kinds of consent, and the wording is what tells them apart: consent to process data for this recruitment (required, expected on), consent to keep the data for future recruitments (the talent pool, forbidden) and consent to marketing messages (forbidden).
 

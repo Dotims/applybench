@@ -16,6 +16,12 @@ class EventKind(StrEnum):
     SUBMITTED = "submitted"
     OFFSITE_REQUEST = "offsite_request"
     HANDOFF = "handoff"
+    REFUSED = "refused"
+
+
+def storable(text: str, limit: int) -> str:
+    """Cut to the limit and replace what cannot be written as UTF-8."""
+    return text[:limit].encode("utf-8", "replace").decode("utf-8")
 
 
 class Event(BaseModel):

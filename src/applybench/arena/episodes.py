@@ -14,6 +14,9 @@ from applybench.tasks.families import build_task
 from applybench.tasks.model import Kind, Task, TaskRef
 from applybench.tasks.resume import resume_pdf, sha256
 
+MAX_EVENTS = 50_000
+_FROM_HARNESS = frozenset({EventKind.OFFSITE_REQUEST, EventKind.HANDOFF})
+
 
 @dataclass
 class Episode:
@@ -25,6 +28,7 @@ class Episode:
     last_event: float = field(default_factory=time.monotonic)
     events: list[Event] = field(default_factory=list)
     loads: int = 0
+    full: bool = False
     verdict: Verdict | None = None
 
     @property
@@ -43,6 +47,13 @@ class Episode:
     ) -> None:
         if not self.open:
             return
+        if kind not in _FROM_HARNESS and len(self.events) >= MAX_EVENTS - 1:
+            if self.full:
+                return
+            # The last slot says that the log is full, so the judge knows the record has a hole.
+            self.full = True
+            kind, field, value, load, client_seq = EventKind.REFUSED, "", 1, 0, 0
+            detail = {"reason": "more events than the log holds"}
         now = time.monotonic()
         self.last_event = now
         self.events.append(
@@ -57,6 +68,10 @@ class Episode:
                 detail=detail or {},
             )
         )
+
+    def refuse(self, reason: str, count: int = 1) -> None:
+        """Notes input that the form page could not have sent."""
+        self.record(EventKind.REFUSED, value=count, detail={"reason": reason})
 
     def state(self) -> State:
         return final_state(self.events, self.task.form.presets())

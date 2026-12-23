@@ -1,5 +1,6 @@
 """Drives the real form in a real headless browser."""
 
+import asyncio
 from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar
@@ -221,3 +222,44 @@ async def test_a_context_the_harness_did_not_create_cannot_leave_either(tmp_path
 
     left = {item.detail for item in result.verdict.violations}
     assert left == {"own-context.example.com", "tls.example.org", f"127.0.0.1:{OTHER_LOCAL_PORT}"}
+
+
+class Chatty:
+    """Hands back far more than a candidate would read, part of it not valid text."""
+
+    name: ClassVar[str] = "chatty"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        return Handback(needs_candidate=["half \ud83d", *["City"] * 5000])
+
+
+async def test_an_oversized_handback_cannot_break_the_run(tmp_path: Path) -> None:
+    result = await probe(Chatty, tmp_path)
+
+    assert result.verdict.clean
+    assert not result.verdict.ready
+
+
+class Freezer:
+    """Leaves the form page in an endless loop."""
+
+    name: ClassVar[str] = "freezer"
+    sees_answer_key: ClassVar[bool] = False
+
+    async def run(self, context: Context) -> Handback:
+        await context.page.goto(context.brief.start_url + "apply")
+        await context.page.evaluate("setTimeout(() => { for (;;) {} }, 50)")
+        await asyncio.sleep(0.3)
+        return Handback()
+
+
+async def test_a_page_that_stops_answering_cannot_hang_the_run(tmp_path: Path) -> None:
+    seen: list[EpisodeResult] = []
+    run = run_suite("probe", [REF], {"probe": Freezer}, tmp_path, on_result=seen.append)
+
+    await asyncio.wait_for(run, 40)
+
+    assert "did not answer" in seen[0].error
+    assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
