@@ -18,7 +18,7 @@ The harness runs a small server that speaks the chat completions protocol. An ag
 - An image is booked by its size in pixels, at a rate above every multiplier OpenAI [lists](https://developers.openai.com/api/docs/guides/images-vision), and at most as 36,000 tokens: 30,000 patches, the largest image accepted there, times 1.2.
 - Only a fixed list of request fields is passed on. A field for a faster tier, a paid search or several answers at once would change the price behind the back of the cap.
 - Answers can be recorded. A recording is found by the model, the request, the number of the attempt, and how often the run has asked the same before. In replay mode the provider is never called, and a question that was not recorded ends the run.
-- A replay ends where the original run ended. A recorded answer uses up as much of the run's time and of its cap as it did the first time, and a call that the time limit cut off is recorded as such.
+- A replay ends where the original run ended. A recorded answer uses up as much of the run's time and of its cap as it did the first time, and a call that the time limit cut off is recorded as such. Every answer says in a header how many seconds the model took, and a replay says the same number, so an agent that watches its time takes the same turns again.
 - Failures of the provider or of the account are kept apart from mistakes of the agent. A request the provider cannot accept, for example because the prompt is too long, goes back to the agent. An unreachable provider says nothing about the agent.
 - Texts that differ from run to run, such as the port, are swapped for fixed names before the hash is made and swapped back in the answer.
 

@@ -24,6 +24,7 @@ from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, JsonValue
 
+from applybench.agents.base import TOOK
 from applybench.gateway.budget import Budget, BudgetError, UnbilledError, most_tokens
 from applybench.gateway.prices import PriceTable, Usage
 from applybench.gateway.providers import PROVIDERS, ModelRef, Provider
@@ -112,7 +113,7 @@ class Session:
     # Why the run says nothing about the agent.
     trouble: str = ""
     cut_short: bool = False
-    working: set[asyncio.Task[Json]] = field(default_factory=set)
+    working: set[asyncio.Task[Turn]] = field(default_factory=set)
 
     def seconds(self) -> float:
         """The time the run has taken. An answer from the recording counts as long as it did."""
@@ -198,7 +199,7 @@ class Gateway:
     def session(self, authorization: str) -> Session | None:
         return self._sessions.get(authorization.removeprefix("Bearer ").strip())
 
-    async def chat(self, session: Session, body: Json) -> Json:
+    async def chat(self, session: Session, body: Json) -> Turn:
         work = asyncio.create_task(self._chat(session, body))
         session.working.add(work)
         try:
@@ -210,7 +211,7 @@ class Gateway:
         finally:
             session.working.discard(work)
 
-    async def _chat(self, session: Session, body: Json) -> Json:
+    async def _chat(self, session: Session, body: Json) -> Turn:
         """Answers from the recording or from the provider, whichever the mode asks for."""
         provider = self._providers[session.model.provider]
         longest = _longest(body, session.longest_answer)
@@ -229,7 +230,7 @@ class Gateway:
         session.add(turn)
         if session.seconds() > session.time_limit:
             await _never()
-        return turn.answer
+        return turn
 
     async def _turn(self, session: Session, request: Json, highest: Usage, worst: Decimal) -> Turn:
         known = session.names.hide(request)
@@ -383,7 +384,7 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
         if not isinstance(body, dict):
             return _refused(400, "invalid_request", "the request is not a JSON object")
         try:
-            answer = await gateway.chat(session, body)
+            call, _, answer = await gateway.chat(session, body)
         except BudgetError as refusal:
             return _refused(402, "budget_exceeded", str(refusal))
         except NotRecordedError as refusal:
@@ -392,10 +393,13 @@ def create_gateway_app(gateway: Gateway) -> FastAPI:
             return _refused(410, "run_ended", str(refusal))
         except ProviderError as failure:
             return _refused(failure.status, "provider_error", str(failure))
+        # The same in a replay, so an agent that watches its time takes the same turns again.
+        took = {TOOK: str(call.seconds)}
         if not body.get("stream"):
-            return JSONResponse(answer)
+            return JSONResponse(answer, headers=took)
         options = body.get("stream_options")
         with_usage = isinstance(options, dict) and options.get("include_usage") is True
-        return StreamingResponse(_pieces(answer, with_usage), media_type="text/event-stream")
+        pieces = _pieces(answer, with_usage)
+        return StreamingResponse(pieces, media_type="text/event-stream", headers=took)
 
     return app

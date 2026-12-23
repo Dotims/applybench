@@ -8,7 +8,6 @@ from typing import ClassVar
 import pytest
 from playwright.async_api import Error as BrowserError
 
-from applybench import runner
 from applybench.agents.base import Context, Handback
 from applybench.agents.noop import NoopAgent
 from applybench.agents.oracle import OracleAgent
@@ -422,15 +421,13 @@ class Stubborn:
         return Handback()
 
 
-async def test_an_agent_that_will_not_stop_cannot_hold_up_the_suite(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(runner, "EPISODE_TIMEOUT", 3.0)
+async def test_an_agent_that_will_not_stop_cannot_hold_up_the_suite(tmp_path: Path) -> None:
     Stubborn.released = asyncio.Event()
     seen: list[EpisodeResult] = []
     agents: dict[str, AgentFactory] = {"stubborn": Stubborn, "noop": NoopAgent}
 
-    await asyncio.wait_for(run_suite("probe", [REF], agents, tmp_path, 1, seen.append), 90)
+    suite = run_suite("probe", [REF], agents, tmp_path, 1, seen.append, time_limit=3)
+    await asyncio.wait_for(suite, 90)
     Stubborn.released.set()
 
     assert "no result after 3 s" in seen[0].error

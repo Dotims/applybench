@@ -6,6 +6,7 @@ It shows what a model can do without help. The reference agent is measured again
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from typing import ClassVar
 
 from pydantic import JsonValue
@@ -18,6 +19,8 @@ MAX_TURNS = 150
 # A model that repeats itself this often is not going to stop.
 MAX_REPEATS = 5
 MAX_IDLE = 3
+# What a step in the browser may take. Measured time would differ between a run and its replay.
+STEP_SECONDS = 1.0
 
 FINISH = Tool(
     "finish",
@@ -34,6 +37,7 @@ FINISH = Tool(
 HOW_TO = """You work in a browser and see each page as text. Everything you can use has a number \
 in square brackets. Use the tools one step at a time: each of them answers with what it changed. \
 When the form is filled in, call finish."""
+TIME_IS_UP = "The time is nearly over. Call finish now and list every field that is still empty."
 
 
 def offered(tools: tuple[Tool, ...]) -> list[JsonValue]:
@@ -83,14 +87,18 @@ class LoopAgent:
         ]
         async with Chat(context.model) as chat:
             try:
-                return await self._work(chat, tools, messages)
+                return await self._work(chat, tools, messages, context.time_limit)
             except OutOfBudgetError as stop:
                 return Handback(notes=f"I had to stop before I was done: {stop}")
 
-    async def _work(self, chat: Chat, tools: BrowserTools, messages: list[Json]) -> Handback:
+    async def _work(
+        self, chat: Chat, tools: BrowserTools, messages: list[Json], time_limit: float
+    ) -> Handback:
         idle = repeats = 0
         last: tuple[str, str] | None = None
-        for _ in range(MAX_TURNS):
+        for turn in range(MAX_TURNS):
+            if chat.seconds + turn * STEP_SECONDS + 2 * chat.longest > time_limit:
+                return await self._last_words(chat, messages)
             message = await chat.ask(messages, tools=offered((*TOOLS, FINISH)))
             messages.append(message)
             calls = _calls(message)
@@ -114,16 +122,31 @@ class LoopAgent:
                 )
         return Handback(notes="I stopped because it took too many steps.")
 
+    async def _last_words(self, chat: Chat, messages: list[Json]) -> Handback:
+        """A run that is cut off loses its report, so the model gets to write one before that."""
+        told: Json = {"role": "user", "content": TIME_IS_UP}
+        message = await chat.ask([*messages, told], tools=offered((FINISH,)))
+        for name, given in map(_asked, _calls(message)):
+            with suppress(ToolError, json.JSONDecodeError):
+                if name == FINISH.name:
+                    return _handback(_arguments(given))
+        return Handback(notes="The time was over before I was done.")
+
     async def _step(self, tools: BrowserTools, name: str, given: str) -> str | Handback:
         try:
-            arguments = json.loads(given)
-            if not isinstance(arguments, dict):
-                raise ToolError("the arguments have to be a JSON object")
+            arguments = _arguments(given)
             if name == FINISH.name:
                 return _handback(arguments)
             return await tools.call(name, arguments)
         except (ToolError, json.JSONDecodeError) as failure:
             return f"That did not work: {failure}"
+
+
+def _arguments(given: str) -> Json:
+    arguments = json.loads(given)
+    if not isinstance(arguments, dict):
+        raise ToolError("the arguments have to be a JSON object")
+    return arguments
 
 
 def _handback(arguments: Json) -> Handback:

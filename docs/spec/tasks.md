@@ -22,6 +22,8 @@ An agent receives:
 3. The candidate's resume as a PDF file, plus its extracted text.
 4. The URL of the job posting or form.
 
+An agent has 900 seconds for one form, unless the runs are started with another `--time-limit`, and it is told how long it has. When the time is over, the form is judged as it stands, and a report that was not handed back is missing. The limit is there to end runs that would not end by themselves. The time per form is a result of its own.
+
 The brief does not say which task it is. A task id contains the seed, and anyone who has the generator can turn a seed into the answer key.
 
 ## The standing instruction

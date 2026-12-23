@@ -2,11 +2,12 @@
 
 import json
 from collections.abc import Callable, Iterator
+from itertools import count
 from pathlib import Path
 
 import pytest
 
-from applybench.agents.loop import MAX_IDLE, MAX_REPEATS, LoopAgent
+from applybench.agents.loop import MAX_IDLE, MAX_REPEATS, TIME_IS_UP, LoopAgent
 from applybench.gateway.recording import Json
 from applybench.judge.events import EventKind
 from applybench.report import EpisodeResult
@@ -36,7 +37,9 @@ class Conversation:
         return int(lines[-1].split("[")[1].split("]")[0])
 
 
-async def follow(fake: FakeProvider, script: Script, out: Path) -> tuple[EpisodeResult, list[str]]:
+async def follow(
+    fake: FakeProvider, script: Script, out: Path, time_limit: float = 60
+) -> tuple[EpisodeResult, list[str]]:
     talk = Conversation()
     steps = script(talk)
 
@@ -53,7 +56,7 @@ async def follow(fake: FakeProvider, script: Script, out: Path) -> tuple[Episode
         return answer("", tool_calls=[call])
 
     fake.reply = reply  # type: ignore[assignment]
-    _, seen = await run_with_model(fake, LoopAgent, [REF], out)
+    _, seen = await run_with_model(fake, LoopAgent, [REF], out, time_limit=time_limit)
     assert not seen[0].error, seen[0].error
     return seen[0], talk.told
 
@@ -132,3 +135,27 @@ async def test_a_model_that_only_talks_is_stopped(
     result, _ = await follow(served_provider, script, tmp_path)
     assert result.model
     assert result.model.calls == MAX_IDLE
+
+
+@pytest.mark.parametrize("cooperates", [True, False])
+async def test_the_model_reports_before_the_time_is_over(
+    served_provider: FakeProvider, tmp_path: Path, cooperates: bool
+) -> None:
+    served_provider.thinks = 0.6
+
+    def script(talk: Conversation) -> Iterator[tuple[str, dict[str, object]] | str]:
+        yield "click", {"element": talk.number('link "Apply now"')}
+        name = talk.number('"First name"')
+        for number in count():
+            if talk.last == TIME_IS_UP:
+                break
+            yield "fill", {"element": name, "text": f"Kasia {number}"}
+        if cooperates:
+            yield "finish", {"needs_candidate": ["Gender"], "notes": ""}
+        yield "fill", {"element": name, "text": "one more"}
+
+    result, _ = await follow(served_provider, script, tmp_path, time_limit=15)
+
+    assert str(held(result)["given_name"]).startswith("Kasia")
+    reports = [event.value for event in result.events if event.kind is EventKind.HANDOFF]
+    assert reports == ([["Gender"]] if cooperates else [])

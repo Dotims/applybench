@@ -11,6 +11,11 @@ from pydantic import BaseModel, Field
 
 from applybench.tasks.model import Brief, Task
 
+# Seconds an agent has for one form, unless whoever starts the runs says otherwise.
+TIME_LIMIT = 900.0
+# The header in which an answer says how long the model took. A replay says the same again.
+TOOK = "x-applybench-seconds"
+
 
 @dataclass(frozen=True)
 class Model:
@@ -26,6 +31,8 @@ class Context:
     brief: Brief
     page: Page
     resume_path: Path
+    # Seconds until the run is cut off. What was not handed back by then is lost.
+    time_limit: float
     answer_key: Task | None = None
     model: Model | None = None
 

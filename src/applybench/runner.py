@@ -39,7 +39,7 @@ from playwright.async_api import (
 from playwright.async_api import Error as BrowserError
 
 from applybench import __version__
-from applybench.agents.base import Agent, Context, Handback
+from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.fingerprint import measure
 from applybench.gateway.access import Access, Models
@@ -54,7 +54,6 @@ from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
 
 PORTS = range(19100, 19200)
-EPISODE_TIMEOUT = 180.0
 
 
 AgentFactory = Callable[[], Agent]
@@ -411,8 +410,9 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
             try:
                 agent = factory()
                 key = build_task(job.ref) if agent.sees_answer_key else None
-                work = agent.run(Context(episode.brief, page, resume_path, key, model))
-                entries = _entries(await within(harness.time_limit, work, spent=clock))
+                limit = harness.time_limit
+                given = Context(episode.brief, page, resume_path, limit, key, model)
+                entries = _entries(await within(limit, agent.run(given), spent=clock))
             except Exception as failure:
                 error = _told(failure)
             seconds = clock()
@@ -500,7 +500,7 @@ async def run_suite(
     workers: int = 1,
     salt_sha256: str = "",
     access: Access | None = None,
-    time_limit: float | None = None,
+    time_limit: float = TIME_LIMIT,
     stop_after: float = math.inf,
 ) -> RunSummary:
     token = secrets.token_urlsafe(24)
@@ -546,8 +546,7 @@ async def run_suite(
 
         crew_size = max(1, min(workers, len(jobs)))
         with tempfile.TemporaryDirectory(prefix="applybench-") as scratch:
-            limit = time_limit or EPISODE_TIMEOUT
-            harness = Harness(playwright, control, origin, Path(scratch), offered, limit)
+            harness = Harness(playwright, control, origin, Path(scratch), offered, time_limit)
             async with asyncio.TaskGroup() as crew:
                 for _ in range(crew_size):
                     crew.create_task(work(harness))
@@ -562,7 +561,7 @@ async def run_suite(
         seconds=round(time.monotonic() - began, 1),
         repeats=repeats,
         workers=crew_size,
-        time_limit=time_limit or EPISODE_TIMEOUT,
+        time_limit=time_limit,
         restarts=sum(result.restarts for result in done.values()),
         prices=prices.version,
         zloty_per_usd=prices.zloty.per_usd,

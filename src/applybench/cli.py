@@ -18,12 +18,13 @@ from rich.text import Text
 
 from applybench import __version__
 from applybench.agents import AGENTS, MODEL_AGENTS
+from applybench.agents.base import TIME_LIMIT
 from applybench.gateway.access import Access
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
 from applybench.gateway.recording import Mode
 from applybench.markdown import render
 from applybench.report import EpisodeResult, RunSummary
-from applybench.runner import EPISODE_TIMEOUT, AgentFactory, StoppedError, run_suite
+from applybench.runner import AgentFactory, StoppedError, run_suite
 from applybench.tasks.families import FAMILIES
 from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, Suite, hidden_suite
 
@@ -230,7 +231,7 @@ def run(
     ] = None,
     time_limit: Annotated[
         float, typer.Option(min=1, help="Seconds an agent has for one form.")
-    ] = EPISODE_TIMEOUT,
+    ] = TIME_LIMIT,
     stop_after: Annotated[
         float | None,
         typer.Option(

@@ -8,7 +8,7 @@ from typing import Self
 import httpx
 from pydantic import JsonValue
 
-from applybench.agents.base import Model
+from applybench.agents.base import TOOK, Model
 
 Json = dict[str, JsonValue]
 # The harness ends a run that takes too long. The client only has to be more patient than that.
@@ -24,7 +24,11 @@ class OutOfBudgetError(ModelError):
 
 
 class Chat:
+    """Knows how long its model has taken so far, and how long it took at most."""
+
     def __init__(self, model: Model) -> None:
+        self.seconds = 0.0
+        self.longest = 0.0
         self._model = model
         headers = {"Authorization": f"Bearer {model.api_key}"}
         self._client = httpx.AsyncClient(base_url=model.base_url, headers=headers, timeout=PATIENCE)
@@ -48,5 +52,8 @@ class Chat:
             raise OutOfBudgetError(reply.json()["error"]["message"])
         if reply.status_code != httpx.codes.OK:
             raise ModelError(f"{reply.status_code}: {reply.text[:300]}")
+        took = float(reply.headers.get(TOOK, 0))
+        self.seconds += took
+        self.longest = max(self.longest, took)
         message: Json = reply.json()["choices"][0]["message"]
         return message
