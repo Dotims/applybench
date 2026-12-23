@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shlex
+
 from applybench.agents.base import TIME_LIMIT
 from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
@@ -61,6 +63,7 @@ def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
         ("Attempts per task", str(summary.repeats)),
         ("Time limit per form", f"{summary.time_limit:g} s"),
         ("Runs at the same time", str(summary.workers)),
+        *([("Programs", "not cut off from the network and from files")] * summary.open_network),
     ]
 
 
@@ -146,13 +149,16 @@ def _cost(summary: RunSummary) -> list[str]:
 def _command(summary: RunSummary) -> str:
     """An agent with a model is called `agent@model`. The two are options of their own."""
     named = [name.partition("@") for name in summary.contestants]
-    agents = ",".join(dict.fromkeys(agent for agent, _, _ in named))
+    commands = {name.partition("@")[0]: it for name, it in summary.programs.items()}
+    agents = ",".join(dict.fromkeys(agent for agent, _, _ in named if agent not in commands))
     models = ",".join(dict.fromkeys(model for _, _, model in named if model))
     if summary.channel == "mcp":
-        who = [f"--name {summary.contestants[0]!r}"]
+        who = [f"--name {shlex.quote(summary.contestants[0])}"]
     else:
         who = [
-            f"--agents {agents}",
+            f"--agents {agents}" if agents else "",
+            *(f"--program {shlex.quote(f'{name}={it}')}" for name, it in commands.items()),
+            "--open-network" if summary.open_network else "",
             f"--model {models}" if models else "",
             f"--repeats {summary.repeats} --workers {summary.workers}",
         ]

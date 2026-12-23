@@ -7,13 +7,21 @@ import math
 import os
 import platform
 import secrets
+import shlex
 import shutil
 import socket
 import subprocess
 import tempfile
 import time
 from collections import Counter, deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Mapping
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterator,
+    Mapping,
+)
 from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
@@ -24,6 +32,7 @@ from contextlib import (
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Literal
@@ -45,6 +54,7 @@ from playwright.async_api import Error as BrowserError
 
 from applybench import __version__
 from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
+from applybench.agents.program import Program
 from applybench.arena.app import MAX_HOST, Finished, NewEpisode, Report, create_app
 from applybench.bundle import Bundle, Job
 from applybench.fingerprint import measure
@@ -90,19 +100,52 @@ MAX_NOTES = 10_000
 MAX_HOSTS = 200
 
 
+def _claim(port: int) -> socket.socket:
+    """Keeps every other run off a port, also those of another process, until it is closed.
+
+    A UDP socket does that, because the same number stays free for TCP.
+    """
+    claim = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        claim.bind(("127.0.0.1", port))
+    except OSError:
+        claim.close()
+        raise
+    return claim
+
+
+def _listening(port: int) -> socket.socket:
+    held = socket.socket()
+    held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        held.bind(("127.0.0.1", port))
+        held.listen()
+    except OSError:
+        held.close()
+        raise
+    held.setblocking(False)
+    return held
+
+
 def listen() -> socket.socket:
     """A listening socket on the first free port. Held from here on, so nobody can take it."""
     for port in PORTS:
-        held = socket.socket()
-        held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            held.bind(("127.0.0.1", port))
-            held.listen()
-        except OSError:
-            held.close()
-            continue
-        held.setblocking(False)
-        return held
+        with suppress(OSError), _claim(port):
+            return _listening(port)
+    raise RuntimeError(f"no free port in {PORTS.start}-{PORTS.stop - 1}")
+
+
+def promise() -> tuple[int, socket.socket]:
+    """A free port for a browser, which opens it later, and the claim that keeps it free."""
+    for port in PORTS:
+        with suppress(OSError):
+            claim = _claim(port)
+            try:
+                _listening(port).close()
+            except OSError:
+                claim.close()
+                raise
+            return port, claim
     raise RuntimeError(f"no free port in {PORTS.start}-{PORTS.stop - 1}")
 
 
@@ -203,13 +246,19 @@ async def _answers(page: Page) -> bool:
     return page.is_closed()
 
 
-async def _flush(browser: Browser, traffic: Traffic) -> str:
+async def _flush(
+    browser: Browser, traffic: Traffic, look_again: Callable[[], Awaitable[Browser]] | None = None
+) -> str:
     """Why the last changes may be missing from the record, or nothing when they are all there."""
     if not browser.is_connected():
         return "the browser was closed before the final check"
-    pages = [page for context in browser.contexts for page in context.pages]
-    answers = [await _answers(page) for page in pages]
-    arrived = await traffic.settle()
+    contexts, moving = browser.contexts, [traffic]
+    if look_again:
+        # The first connection does not see the tabs that a program opened. A later one does.
+        contexts = (await look_again()).contexts
+        moving += map(Traffic, contexts)
+    answers = [await _answers(page) for context in contexts for page in context.pages]
+    arrived = all([await requests.settle() for requests in moving])
     if not all(answers):
         return "the form page did not answer the final check"
     return "" if arrived else "requests were still under way after the final check"
@@ -298,15 +347,16 @@ class Harness:
     bundle: Bundle
 
     @asynccontextmanager
-    async def browser(self) -> AsyncIterator[tuple[Browser, set[str]]]:
+    async def browser(self, port: int | None) -> AsyncIterator[tuple[Browser, set[str]]]:
         """A browser for one run, and the places outside the form server it tried to reach.
 
         Whatever an agent leaves open or breaks ends with its run.
         """
         left: set[str] = set()
+        args = [*BROWSER_ARGS, *([f"--remote-debugging-port={port}"] if port else [])]
         async with Sinkhole(listen(), self.origin) as sinkhole:
             browser = await self.playwright.chromium.launch(
-                headless=True, proxy=sinkhole.settings(), args=BROWSER_ARGS
+                headless=True, proxy=sinkhole.settings(), args=args
             )
             try:
                 await _note_local_files(browser, left)
@@ -421,9 +471,15 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
     dropped: list[Request] = []
     trace = RunTrace(job.agent, job.ref.id, job.attempt)
     async with AsyncExitStack() as stage:
+        port = None
+        if isinstance(factory, Program):
+            port, claim = promise()
+            stage.enter_context(claim)
+        cdp_url = f"http://127.0.0.1:{port}" if port else ""
+        look_again = partial(harness.playwright.chromium.connect_over_cdp, cdp_url)
         with _before_the_agent():
             episode, resume_path = await harness.begin(job.ref)
-            browser, left = await stage.enter_async_context(harness.browser())
+            browser, left = await stage.enter_async_context(harness.browser(port))
             context = await _guarded(browser, harness, job.ref.lang, left)
             page = await context.new_page()
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
@@ -439,13 +495,16 @@ async def run_episode(harness: Harness, job: Job, factory: AgentFactory) -> Epis
                 agent = factory()
                 key = build_task(job.ref) if agent.sees_answer_key else None
                 limit = harness.time_limit
-                given = Context(episode.brief, page, resume_path, limit, key, model, trace.tracer)
+                given = Context(
+                    episode.brief, page, resume_path, limit, answer_key=key, model=model,
+                    cdp_url=cdp_url, tracer=trace.tracer,
+                )  # fmt: skip
                 with trace.running():
                     handback = _handed_back(await within(limit, agent.run(given), spent=clock))
             except Exception as failure:
                 error = _told(failure)
             seconds = clock()
-        unconfirmed = await _flush(browser, traffic)
+        unconfirmed = await _flush(browser, traffic, look_again if port else None)
     if session and session.trouble:
         raise ModelTroubleError(session.trouble)
     if dropped:
@@ -577,6 +636,14 @@ async def run_suite(
             salt_sha256=salt_sha256,
             channel=channel,
             contestants=list(agents),
+            programs={
+                name: shlex.join(agent.command)
+                for name, agent in agents.items()
+                if isinstance(agent, Program)
+            },
+            open_network=any(
+                isinstance(agent, Program) and not agent.enclosed for agent in agents.values()
+            ),
             repeats=repeats,
             workers=crew_size,
             time_limit=time_limit,

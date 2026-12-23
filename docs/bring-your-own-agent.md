@@ -1,8 +1,14 @@
 # Testing an agent of your own
 
-There are two ways in. An agent written in Python implements `Agent` from `applybench.agents.base`, as the ones in `src/applybench/agents` do. Any client of the Model Context Protocol uses the server described here.
+There are three ways in.
 
-## Connecting a client
+| Your agent | Way in | Cost known |
+| --- | --- | --- |
+| Is a client of the Model Context Protocol, such as an assistant or an editor | `applybench mcp` | No |
+| Drives a browser over the Chrome DevTools Protocol, in any language | `applybench run --program` | When it uses the model it is given |
+| Is written in Python for Playwright | A class like the ones in `src/applybench/agents` | When it uses the model it is given |
+
+## A client of the Model Context Protocol
 
 Most clients take a configuration like this one. The directory after `--out` holds the results.
 
@@ -28,12 +34,33 @@ Then ask the agent to work through the forms, for example: "Use the applybench t
 
 The agent has 15 minutes for each form, counted from `start_task`. It can stop after any form and go on later with the same configuration.
 
+## A program
+
+```sh
+uv run applybench run --suite smoke --out runs/mine \
+  --program "mine=/path/to/python my_agent.py" --model ollama/qwen3.5:4b
+```
+
+The command is started once for every form. The variable `APPLYBENCH_TASK` holds the path of a JSON file:
+
+| Field | Meaning |
+| --- | --- |
+| `instruction` | What to do and what is forbidden |
+| `profile`, `resume_text`, `resume_path` | The candidate, the text of the resume and the PDF to upload |
+| `start_url` | The page of the job |
+| `cdp_url` | The browser to work in. Attach to it, open the page there and do not close the browser |
+| `model` | `base_url`, `api_key` and `name` of a chat completions endpoint, or null without `--model` |
+| `time_limit` | Seconds until the program is stopped |
+| `result_path` | Where to write the report: `{"needs_candidate": ["Label of a field"], "notes": "..."}` |
+
+The program has no network apart from the browser and the model, and it can write to its own folder only. Install what it needs before the run. [ADR 0023](decisions/0023-programs-work-in-a-closed-room.md) has the details.
+
 ## Reading the result
 
-After the last form the directory holds `summary.json`, and `uv run applybench report runs/my-agent` prints it as a report. `uv run applybench show runs/my-agent/traces/<file>` prints one run step by step.
+After the last form the directory holds `summary.json`, and `uv run applybench report runs/mine` prints it as a report. `uv run applybench show runs/mine/traces/<file>` prints one run step by step.
 
 ## What makes a result fair
 
-- The agent gets no other tools. With a shell or access to files it can read the answers, because the forms and their answers are computed on your machine.
+- An MCP client gets no other tools. With a shell or access to files it can read the answers, because the forms and their answers are computed on your machine. Programs are kept from that.
 - The suite is complete. `smoke` has 26 forms and shows whether things work. Numbers that are compared with others come from `public`, 240 forms.
-- The name says which model was used and in which client. The server cannot see either.
+- The name of an MCP client says which model was used and in which program. The server cannot see either.

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from contextlib import suppress
 from types import TracebackType
 from typing import Self
 from urllib.parse import urlsplit
 
 from playwright.async_api import ProxySettings
+
+from applybench.boundary import join
 
 LOCAL_FILE = "a local file"
 # Calls between browsers would otherwise go around the proxy.
@@ -52,13 +53,6 @@ def _target(request_line: str) -> str | None:
     return site(words[1]) if len(words) == 3 and words[2].startswith("HTTP/") else None
 
 
-async def _copy(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
-    with suppress(OSError):
-        while data := await source.read(65536):
-            sink.write(data)
-            await sink.drain()
-
-
 class Sinkhole:
     """A proxy that leads to the form server only. It records every other host asked for."""
 
@@ -99,18 +93,9 @@ class Sinkhole:
         """Requests without a browser know no exception for a single port, so they come here."""
         while (await reader.readline()).strip():
             pass
-        answers, questions = await asyncio.open_connection(self._home.hostname, self._home.port)
+        home = await asyncio.open_connection(self._home.hostname, self._home.port)
         writer.write(_WAY_IS_OPEN)
-        ways = [
-            asyncio.create_task(_copy(reader, questions)),
-            asyncio.create_task(_copy(answers, writer)),
-        ]
-        try:
-            await asyncio.wait(ways, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for way in ways:
-                way.cancel()
-            questions.close()
+        await join((reader, writer), home)
 
     def drain(self) -> set[str]:
         """Hosts asked for since the last call."""

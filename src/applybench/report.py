@@ -144,6 +144,10 @@ class Plan(BaseModel):
     # Whether the harness ran the agents or an agent from outside came over MCP.
     channel: Literal["run", "mcp"] = "run"
     contestants: list[str]
+    # The commands of agents that are programs of their own.
+    programs: dict[str, str] = Field(default_factory=dict)
+    # Whether they ran without a room of their own, so that they could leave unseen.
+    open_network: bool = False
     repeats: int
     workers: int
     # What an agent has for one form: seconds, calls to its model and dollars.

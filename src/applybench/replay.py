@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 FORM = "applybench.form."
+OUTPUT = "applybench.output"
 
 
 @dataclass(frozen=True)
 class Step:
     # Seconds since the run began.
     at: float
-    kind: Literal["model", "tool", "form"]
+    kind: Literal["model", "tool", "form", "text"]
     title: str
     # The reason of an action or the thoughts of a model.
     why: str = ""
@@ -109,7 +110,7 @@ def steps(spans: Sequence[Span]) -> list[Step]:
     chats = [span for span in spans if span.operation == "chat"]
     tools = [span for span in spans if span.operation == "execute_tool"]
     clock = Clock(run.start, chats)
-    found = [*_said(chats, clock), *_done(tools, clock), *_held(run, clock)]
+    found = [*_said(chats, clock), *_done(tools, clock), *_held(run, clock), *_wrote(run, clock)]
     return sorted(found, key=lambda step: step.at)
 
 
@@ -156,3 +157,10 @@ def _held(run: Span, clock: Clock) -> Iterator[Step]:
         value = event.attributes.get("applybench.value", "")
         title = f"{event.name.removeprefix(FORM)}: {f'{field} = ' if field else ''}{value}"
         yield Step(clock.at(event.at), "form", title)
+
+
+def _wrote(run: Span, clock: Clock) -> Iterator[Step]:
+    """What a program of its own wrote on its way."""
+    for event in run.events:
+        if event.name == OUTPUT:
+            yield Step(clock.at(event.at), "text", "output", why=event.attributes[OUTPUT])

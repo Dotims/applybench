@@ -266,6 +266,15 @@ def test_the_command_in_the_report_repeats_the_run() -> None:
     )
 
 
+def test_the_report_repeats_the_command_of_a_program() -> None:
+    named = {"contestants": ["mine@ollama/small"], "programs": {"mine@ollama/small": "node a.js"}}
+    text = render(finished().model_copy(update={**named, "open_network": True}))
+
+    assert " --program 'mine=node a.js' --open-network --model ollama/small " in text
+    assert "--agents" not in text
+    assert "| Programs | not cut off from the network and from files |" in text
+
+
 def test_the_report_of_an_agent_from_outside_names_the_server_it_used() -> None:
     summary = finished().model_copy(update={"channel": "mcp", "contestants": ["my agent"]})
 

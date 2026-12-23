@@ -6,6 +6,7 @@ import asyncio
 import math
 import os
 import re
+import shlex
 from collections.abc import Collection
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -20,6 +21,8 @@ from rich.text import Text
 from applybench import __version__
 from applybench.agents import AGENTS, MODEL_AGENTS
 from applybench.agents.base import TIME_LIMIT
+from applybench.agents.program import Program
+from applybench.boundary import obstacle
 from applybench.bundle import OtherRunError
 from applybench.gateway.access import Access
 from applybench.gateway.providers import PROVIDERS, ModelRef, model_ref
@@ -39,6 +42,8 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+# Folders with the code that knows the answers. The history holds it as well.
+ANSWERS = (Path(__file__).parent, Path(__file__).parents[2] / ".git")
 # Over MCP the standard output belongs to the client.
 aside = Console(stderr=True)
 
@@ -164,20 +169,39 @@ def _models(text: str) -> list[ModelRef]:
         raise typer.BadParameter(str(failure)) from None
 
 
-def _contestants(names: list[str], models: list[ModelRef]) -> dict[str, ModelRef | None]:
-    """Every agent that needs a model meets every model. Its name says which one it had."""
+def _contestants(
+    names: list[str], programs: Collection[str], models: list[ModelRef]
+) -> dict[str, ModelRef | None]:
+    """Every agent that can use a model meets every model. Its name says which one it had."""
     needy = [name for name in names if name in MODEL_AGENTS]
     if needy and not models:
         raise typer.BadParameter(f"{', '.join(needy)} needs --model")
-    if models and not needy:
-        raise typer.BadParameter(f"--model is for: {', '.join(MODEL_AGENTS)}")
+    if models and not needy and not programs:
+        raise typer.BadParameter(f"--model is for: {', '.join(MODEL_AGENTS)} and --program")
     chosen: dict[str, ModelRef | None] = {}
-    for name in names:
-        if name in MODEL_AGENTS:
+    for name in [*names, *programs]:
+        if models and name not in AGENTS:
             chosen |= {f"{name}@{model}": model for model in models}
         else:
             chosen[name] = None
     return chosen
+
+
+def _programs(given: list[str], hidden: list[Path], open_network: bool) -> dict[str, Program]:
+    """Agents that are programs of their own, by the name each was given."""
+    programs: dict[str, Program] = {}
+    for text in given:
+        name, _, command = text.partition("=")
+        words = shlex.split(command)
+        if not words or "@" in name or name in {*AGENTS, *MODEL_AGENTS, *programs}:
+            raise typer.BadParameter(f"{text!r} is not NAME=COMMAND with a name of its own")
+        programs[_agent_name(name)] = Program(tuple(words), tuple(hidden), not open_network)
+    if programs and not open_network and (why := obstacle()):
+        raise typer.BadParameter(
+            f"this machine cannot cut a program off from the network ({why}). "
+            "With --open-network it runs without that, and the report says so."
+        )
+    return programs
 
 
 def _may_spend(models: list[ModelRef], allowed: bool, usd: Decimal | None) -> None:
@@ -196,12 +220,24 @@ def _may_spend(models: list[ModelRef], allowed: bool, usd: Decimal | None) -> No
 def run(
     suite_name: SuiteName = "smoke",
     agents: Annotated[
-        str,
+        str | None,
         typer.Option(
             help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}. "
-            f"With --model also: {', '.join(sorted(MODEL_AGENTS))}."
+            f"With --model also: {', '.join(sorted(MODEL_AGENTS))}.",
+            show_default="all that need no model",
         ),
-    ] = ",".join(AGENTS),
+    ] = None,
+    program: Annotated[
+        list[str] | None,
+        typer.Option(
+            metavar="NAME=COMMAND",
+            help="An agent of yours that runs as a program. See docs/bring-your-own-agent.md.",
+        ),
+    ] = None,
+    open_network: Annotated[
+        bool,
+        typer.Option("--open-network", help="Do not cut programs off from the network and files."),
+    ] = False,
     out: Annotated[Path, typer.Option(help="Directory for the result bundle.")] = Path(
         "runs/latest"
     ),
@@ -257,9 +293,13 @@ def run(
     ] = False,
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
+    if agents is None:
+        agents = "" if program else ",".join(AGENTS)
     names = _listed(agents, [*AGENTS, *MODEL_AGENTS], "agent(s)")
+    programs = _programs(program or [], [*ANSWERS, out, *([recording] if recording else [])],
+                         open_network)  # fmt: skip
     models = _models(model)
-    contestants = _contestants(names, models)
+    contestants = _contestants(names, programs, models)
     usd = _usd(max_usd) if max_usd is not None else None
     if replay and recording is None:
         raise typer.BadParameter("--replay needs --recording")
@@ -277,10 +317,8 @@ def run(
     def progress(result: EpisodeResult) -> None:
         console.print(_line(result), soft_wrap=True)
 
-    chosen: dict[str, AgentFactory] = {
-        name: MODEL_AGENTS[name.split("@")[0]] if ref else AGENTS[name]
-        for name, ref in contestants.items()
-    }
+    known: dict[str, AgentFactory] = {**AGENTS, **MODEL_AGENTS, **programs}
+    chosen = {name: known[name.split("@")[0]] for name in contestants}
     suite = _suite(suite_name, salt_file)
     try:
         summary = asyncio.run(
@@ -398,7 +436,7 @@ def report(
     console.print(f"Report: {out / stem}.md")
 
 
-_COLOURS = {"model": "magenta", "tool": "cyan", "form": "green"}
+_COLOURS = {"model": "magenta", "tool": "cyan", "form": "green", "text": "dim"}
 
 
 def _step_lines(step: Step, width: int) -> list[Text]:
