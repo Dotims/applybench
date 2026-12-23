@@ -36,7 +36,11 @@ def answer(text: str = "hello", read: int = 1000, wrote: int = 100, **more: Json
         "created": 1,
         "model": "fake",
         "choices": [{"index": 0, "message": said, "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": read, "completion_tokens": wrote},
+        "usage": {
+            "prompt_tokens": read,
+            "completion_tokens": wrote,
+            "total_tokens": read + wrote,
+        },
     }
 
 

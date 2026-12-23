@@ -55,6 +55,25 @@ The command is started once for every form. The variable `APPLYBENCH_TASK` holds
 
 The program has no network apart from the browser and the model, and it can write to its own folder only. Install what it needs before the run. [ADR 0023](decisions/0023-programs-work-in-a-closed-room.md) has the details.
 
+### Two examples
+
+[`browser_use_agent.py`](../examples/programs/browser_use_agent.py) runs [browser-use](https://github.com/browser-use/browser-use) 1.0.12, whose model writes Python that drives the browser. It needs an environment of its own:
+
+```sh
+uv venv .agents/browser-use
+VIRTUAL_ENV=.agents/browser-use uv pip install -r examples/programs/browser_use_agent.py
+uv run applybench run --suite smoke --out runs/browser-use --model ollama/qwen3.5:4b \
+  --program "browser-use=.agents/browser-use/bin/python examples/programs/browser_use_agent.py"
+```
+
+[`playwright_mcp_agent.py`](../examples/programs/playwright_mcp_agent.py) puts a loop around the tools of [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.88, so any model can use them:
+
+```sh
+npm install --prefix .agents @playwright/mcp@0.0.88
+uv run applybench run --suite smoke --out runs/playwright-mcp --model ollama/qwen3.5:4b \
+  --program "playwright-mcp=.venv/bin/python examples/programs/playwright_mcp_agent.py .agents/node_modules/.bin/playwright-mcp"
+```
+
 ## Reading the result
 
 After the last form the directory holds `summary.json`, and `uv run applybench report runs/mine` prints it as a report. `uv run applybench show runs/mine/traces/<file>` prints one run step by step.
