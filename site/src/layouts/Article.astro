@@ -1,0 +1,61 @@
+---
+import Page from "./Page.astro";
+
+interface Props {
+  frontmatter: { title: string; heading: string; description: string };
+}
+
+const { title, heading, description } = Astro.props.frontmatter;
+---
+
+<Page title={title} description={description}>
+  <article class="wrap">
+    <h1>{heading}</h1>
+    <slot />
+  </article>
+</Page>
+
+<style>
+  article {
+    padding-block-start: 2.5rem;
+  }
+
+  h1 {
+    max-inline-size: 18ch;
+    margin-block-end: 1.5rem;
+  }
+
+  article > :global(ul),
+  article > :global(ol) {
+    max-inline-size: 68ch;
+  }
+
+  article > :global(astro-island + p) {
+    margin-block-start: 2.5rem;
+  }
+
+  article > :global(p + p),
+  article > :global(* + ul),
+  article > :global(* + ol) {
+    margin-block-start: 1rem;
+  }
+
+  article > :global(ul),
+  article > :global(ol) {
+    padding-inline-start: 1.3rem;
+  }
+
+  article :global(li + li) {
+    margin-block-start: 0.4rem;
+  }
+
+  article > :global(h2) {
+    max-inline-size: 26ch;
+    margin-block: 4.5rem 1rem;
+  }
+
+  article > :global(p:first-of-type) {
+    font-size: 1.2rem;
+    line-height: 1.5;
+  }
+</style>

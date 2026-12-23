@@ -13,10 +13,15 @@ for (const path of PAGES) {
     page.on("pageerror", (error) => said.push(String(error)));
     page.on("requestfailed", (request) => said.push(`${request.url()} failed`));
     await page.goto(path, { waitUntil: "networkidle" });
-    const wide = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(wide).toBe(0);
+    const height = page.viewportSize()?.height ?? 0;
+    // 320 px is the width of a small phone, and of a wide window at 400% zoom.
+    for (const width of [page.viewportSize()?.width ?? 0, 320]) {
+      await page.setViewportSize({ width, height });
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(wide, `at ${String(width)} px`).toBe(0);
+    }
     expect(said).toEqual([]);
   });
 

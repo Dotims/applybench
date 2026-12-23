@@ -14,6 +14,7 @@ const pages = [
   { name: "Replays", path: to("/replays/") },
   { name: "Errors", path: to("/errors/") },
   { name: "Method", path: to("/method/") },
+  { name: "Article", path: to("/why-agents-fail/") },
 ];
 const current = (path: string) => (path === to("/") ? here === path : here.startsWith(path));
 ---
@@ -200,6 +201,13 @@ const current = (path: string) => (path === to("/") ? here === path : here.start
 
     nav a {
       padding: 0.6rem 0.5rem 0.75rem;
+    }
+  }
+
+  @media (max-width: 24.5rem) {
+    nav a {
+      padding-inline: 0.3rem;
+      font-size: 0.9rem;
     }
   }
 

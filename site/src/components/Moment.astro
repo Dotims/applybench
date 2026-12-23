@@ -1,0 +1,118 @@
+---
+/** One recorded moment in which an agent made an error, cut out of the window. It leads to the replay. */
+import { loadScene } from "../lib/data";
+import { faultTitle } from "../lib/faults";
+import { replayPath, to } from "../lib/format";
+import { cutout } from "../lib/moment";
+import { contestant, langOf } from "../lib/names";
+
+interface Props {
+  scene: string;
+  kind: string;
+  /** The question that went wrong, or how it begins. */
+  question?: string;
+  /** Show what came of it: the picture of the next step. */
+  later?: boolean;
+}
+
+const { scene: id, kind, question = "", later = false } = Astro.props;
+const scene = await loadScene(id);
+const fault = scene.faults.find((it) => it.kind === kind && it.label.startsWith(question));
+const step = scene.steps[fault ? fault.step + Number(later) : -1];
+if (!fault || !step?.after) throw new Error(`no picture of ${kind} "${question}" in ${id}`);
+const cut = cutout(step.box);
+const { agent, model } = contestant(scene.agent);
+const lang = langOf(scene.task) === "pl" ? "pl" : undefined;
+---
+
+<a class="moment" href={replayPath(id, fault.step)}>
+  <span class="shot">
+    <img
+      src={to(`/data/frames/${step.after}`)}
+      alt=""
+      width="1280"
+      height="720"
+      loading="lazy"
+      style={cut.picture}
+    />
+    {cut.aim && <span class="aim" style={cut.aim} />}
+  </span>
+  <span class="said">
+    <b>{faultTitle(kind)}</b>
+    {fault.label && <span lang={lang}>{fault.label}</span>}
+    <span class={fault.label && "typed"} lang={lang}>
+      {fault.detail || "left empty"}
+    </span>
+    <small>
+      {[agent, model, `step ${String(fault.step + 1)}`, lang && "form in Polish"]
+        .filter(Boolean)
+        .join(", ")}
+    </small>
+  </span>
+</a>
+
+<style>
+  .moment {
+    display: block;
+    background: var(--field);
+    border: 1px solid var(--rule);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .shot {
+    display: block;
+    position: relative;
+    aspect-ratio: 480 / 200;
+    overflow: hidden;
+    border-block-end: 1px solid var(--rule);
+  }
+
+  img {
+    position: absolute;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: auto;
+  }
+
+  :global([data-theme="dark"]) img {
+    filter: brightness(0.82);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) img {
+      filter: brightness(0.82);
+    }
+  }
+
+  .aim {
+    position: absolute;
+    border: 2.5px solid #b3122a;
+    border-radius: 3px;
+  }
+
+  .said {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.6rem 0.8rem 0.7rem;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    transition: background-color 140ms ease;
+  }
+
+  b {
+    font-weight: 640;
+  }
+
+  small {
+    margin-block-start: 0.2rem;
+    color: var(--soft);
+    font-size: 0.85rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .moment:hover .said {
+      background: var(--band);
+    }
+  }
+</style>

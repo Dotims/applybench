@@ -1,0 +1,63 @@
+---
+/** A part of the article: text on the left, recorded moments next to it. */
+import type { ComponentProps } from "astro/types";
+import Moment from "./Moment.astro";
+
+interface Props {
+  title: string;
+  moments: ComponentProps<typeof Moment>[];
+}
+
+const { title, moments } = Astro.props;
+---
+
+<section>
+  <div class="text">
+    <h2>{title}</h2>
+    <slot />
+  </div>
+  <div class="moments">
+    {moments.map((it) => (
+      <Moment {...it} />
+    ))}
+  </div>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 1.5rem clamp(2rem, 5vw, 4.5rem);
+    margin-block-start: 4.5rem;
+  }
+
+  h2 {
+    max-inline-size: 24ch;
+    margin-block-end: 1rem;
+  }
+
+  .text :global(* + p),
+  .text :global(* + ul) {
+    margin-block-start: 1rem;
+  }
+
+  .text :global(h2 + p) {
+    margin-block-start: 0;
+  }
+
+  .text :global(ul) {
+    padding-inline-start: 1.3rem;
+  }
+
+  .moments {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+  }
+
+  @media (max-width: 56rem) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

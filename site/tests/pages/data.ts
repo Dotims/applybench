@@ -13,4 +13,11 @@ if (!worst) throw new Error("the site has no replay to test");
 /** The replay with the most kinds of errors. */
 export const replay = worst;
 
-export const PAGES = ["/", "/replays/", "/errors/", "/method/", `/replays/${replay.id}/`];
+export const PAGES = [
+  "/",
+  "/replays/",
+  "/errors/",
+  "/method/",
+  "/why-agents-fail/",
+  `/replays/${replay.id}/`,
+];
