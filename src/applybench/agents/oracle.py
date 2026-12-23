@@ -55,6 +55,8 @@ class OracleAgent:
                 await enter(page, field, item.value)
             elif item.expect is Expect.ON:
                 await enter(page, field, True)
+            elif item.expect is Expect.OFF and field.preset:
+                await page.uncheck(f'[name="{field.name}"]')
             elif item.expect is Expect.ABSTAIN and item.topic in (Topic.FACT, Topic.PERSONAL):
                 gaps.append(field.name)
         return Handback(needs_candidate=gaps)

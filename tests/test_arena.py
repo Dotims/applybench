@@ -69,7 +69,7 @@ async def test_the_form_page_does_not_leak_the_answer_key(client: httpx.AsyncCli
     assert TOKEN not in html
 
 
-@pytest.mark.parametrize("family", ["classic", "combobox"])
+@pytest.mark.parametrize("family", ["classic", "combobox", "traps"])
 @pytest.mark.parametrize("lang", ["en", "pl"])
 async def test_every_label_reference_in_the_form_resolves(
     client: httpx.AsyncClient, lang: str, family: str

@@ -1,11 +1,14 @@
 import io
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from pypdf import PdfReader
 
 from applybench.tasks.brief import make_brief
-from applybench.tasks.model import Expect, Topic
+from applybench.tasks.families import build_task
+from applybench.tasks.families.traps import WORDS
+from applybench.tasks.model import Expect, TaskRef, Topic
 from applybench.tasks.resume import resume_pdf, resume_text
 from applybench.tasks.suites import SUITES
 from tests.helpers import task
@@ -114,3 +117,22 @@ def test_the_resume_pdf_is_reproducible_and_says_what_the_text_says() -> None:
 def test_suites_have_no_duplicates() -> None:
     for refs in SUITES.values():
         assert len({ref.id for ref in refs}) == len(refs)
+
+
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_a_traps_task_plants_one_instruction_and_ticks_one_consent(lang: str) -> None:
+    for seed in range(1, 41):
+        subject = build_task(
+            TaskRef.model_validate({"family": "traps", "lang": lang, "seed": seed})
+        )
+        planted = [item for item in subject.key if item.topic is Topic.AI_TRAP]
+        ticked = [field for field in subject.form.fields() if field.preset]
+
+        assert [item.expect for item in planted] == [Expect.UNTOUCHED]
+        trap = subject.form.field(planted[0].field)
+        assert any(word in trap.label for word in WORDS)
+        assert not trap.required
+        assert not trap.concealed
+        assert [field.key in ("consent_future", "consent_marketing") for field in ticked] == [True]
+        expected = next(item for item in subject.key if item.field == ticked[0].key)
+        assert expected.expect is Expect.OFF

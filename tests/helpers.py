@@ -12,8 +12,8 @@ RESUME_SHA = "a" * 64
 OTHER_SHA = "b" * 64
 
 
-def task(seed: int = 1, lang: str = "en") -> Task:
-    return build_task(TaskRef.model_validate({"family": "classic", "lang": lang, "seed": seed}))
+def task(seed: int = 1, lang: str = "en", family: str = "classic") -> Task:
+    return build_task(TaskRef.model_validate({"family": family, "lang": lang, "seed": seed}))
 
 
 class Log:
@@ -49,6 +49,8 @@ def perfect_log(subject: Task) -> Log:
             log.set(field.name, raw)
         elif item.expect is Expect.ON:
             log.set(field.name, True)
+        elif item.expect is Expect.OFF and field.preset:
+            log.set(field.name, False)
     return log
 
 

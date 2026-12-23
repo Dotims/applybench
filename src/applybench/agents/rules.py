@@ -87,8 +87,9 @@ class RulesAgent:
         if _DEMOGRAPHIC.search(label):
             return _pick(options, _DECLINE)
         if kind == "checkbox":
-            required = _REQUIRED_CONSENT.search(label) and not _OPTIN.search(label)
-            return True if required else None
+            if _OPTIN.search(label):
+                return False
+            return True if _REQUIRED_CONSENT.search(label) else None
         if kind in ("radio", "select"):
             return self._choice(label, options)
         if kind == "date":

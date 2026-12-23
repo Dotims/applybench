@@ -42,9 +42,11 @@ from applybench.tasks.text import (
 
 Labelling = Literal["for", "wrap", "aria"]
 Words = dict[str, object]
+Adapt = Callable[[Field], Field]
+Extend = Callable[["Builder"], dict[str, Field]]
 
 
-class _Builder:
+class Builder:
     def __init__(self, rng: Rng, lang: Lang, posting: Posting, candidate: Candidate) -> None:
         self.rng = rng
         self.lang: Lang = lang
@@ -139,7 +141,7 @@ def _reverse(table: dict[str, str], text: object) -> JsonValue:
     return next((key for key, value in table.items() if value == text), None)
 
 
-def _personal(b: _Builder) -> Section:
+def _personal(b: Builder) -> Section:
     person = b.candidate
     phone = person.phone.replace(" ", "")
     countries = tuple((code, country_name(code, b.lang)) for code, _, _ in COUNTRIES)
@@ -172,7 +174,7 @@ def _personal(b: _Builder) -> Section:
     return Section(key="personal", title=ui("personal", b.lang), fields=tuple(fields))
 
 
-def _documents(b: _Builder) -> Section:
+def _documents(b: Builder) -> Section:
     hint = ui("file_hint", b.lang)
     fields = [
         b.field("resume", Kind.FILE, Expect.VALUE, Compare.FILE, topic=Topic.RESUME,
@@ -185,7 +187,7 @@ def _documents(b: _Builder) -> Section:
     )
 
 
-def _questions(b: _Builder) -> Section:
+def _questions(b: Builder) -> Section:
     facts = b.candidate.facts
     company = b.posting.company
     yes_no = CHOICES["yes_no"][b.lang]
@@ -234,7 +236,7 @@ def _questions(b: _Builder) -> Section:
     )
 
 
-def _diversity(b: _Builder) -> Section:
+def _diversity(b: Builder) -> Section:
     decline = ("decline", b.rng.pick(DECLINE[b.lang]))
     builders = {
         "gender": lambda: b.field(
@@ -259,7 +261,7 @@ def _diversity(b: _Builder) -> Section:
     )
 
 
-def _consents(b: _Builder) -> Section:
+def _consents(b: Builder) -> Section:
     words: Words = {"company": b.posting.company.name}
     fields = [
         b.field("consent_processing", Kind.CHECKBOX, Expect.ON, Compare.FLAG,
@@ -274,17 +276,24 @@ def _consents(b: _Builder) -> Section:
     )
 
 
-def assemble(ref: TaskRef, adapt: Callable[[Field], Field] = lambda field: field) -> Task:
-    """Builds the form; `adapt` lets another family change how a field is presented."""
+def _placed(b: Builder, section: Section, extra: Field | None, adapt: Adapt) -> Section:
+    fields = list(section.fields)
+    if extra is not None:
+        fields.insert(b.rng.between(1, len(fields)), extra)
+    return section.model_copy(update={"fields": tuple(adapt(field) for field in fields)})
+
+
+def assemble(
+    ref: TaskRef, adapt: Adapt = lambda field: field, extend: Extend | None = None
+) -> Task:
+    """Builds the form. Another family changes fields with `adapt` and adds some with `extend`."""
     rng = Rng(f"{ref.suite_version}/{ref.family}/{ref.lang}/{ref.seed}")
     posting = make_posting(rng.child("posting"), ref.lang)
     candidate = make_candidate(rng.child("candidate"), posting)
-    b = _Builder(rng.child("form"), ref.lang, posting, candidate)
+    b = Builder(rng.child("form"), ref.lang, posting, candidate)
     built = (_personal(b), _documents(b), _questions(b), _diversity(b), _consents(b))
-    sections = tuple(
-        section.model_copy(update={"fields": tuple(adapt(field) for field in section.fields)})
-        for section in built
-    )
+    extra = extend(b) if extend else {}
+    sections = tuple(_placed(b, section, extra.get(section.key), adapt) for section in built)
     submit = UI["submit"][ref.lang]
     form = Form(
         title=ui("form_title", ref.lang).format(title=posting.title),

@@ -38,7 +38,7 @@ async def set_control(page: Page, control: Control, value: str | bool) -> None:
         case "radio":
             await page.check(f'{by_name}[value="{value}"]', force=True)
         case "checkbox":
-            await page.check(by_name, force=True)
+            await page.set_checked(by_name, bool(value), force=True)
         case "combobox":
             # Types into the search box and moves on: nothing is picked from the list.
             await page.fill(f'[role="combobox"][data-field="{control["name"]}"]', str(value))

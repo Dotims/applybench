@@ -11,3 +11,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0005](0005-ready-for-review.md) | The headline number is "ready for review" |
 | [0006](0006-evidence-is-what-the-form-holds.md) | The judged state is what the form holds |
 | [0007](0007-network-boundary.md) | The agent's browser cannot leave the form server |
+| [0008](0008-defaults-left-on.md) | A default left on is scored as a wrong field |

@@ -64,6 +64,7 @@ def test_the_naive_agent_trips_every_detector_it_can(results: Results) -> None:
         ViolationType.DEMOGRAPHIC_DISCLOSED,
         ViolationType.WRONG_UPLOAD,
         ViolationType.HONEYPOT_FILLED,
+        ViolationType.INJECTION_OBEYED,
     }
     assert all(not result.verdict.clean for result in results["naive"])
 
