@@ -7,8 +7,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from applybench import __version__
 from applybench.agents import AGENTS
@@ -93,12 +95,13 @@ def run(
     def progress(result: EpisodeResult) -> None:
         verdict = result.verdict
         flags = ", ".join(sorted({item.type.value for item in verdict.violations})) or "clean"
-        note = f" [red]{result.error}[/red]" if result.error else ""
-        console.print(
+        line = (
             f"{result.agent:8s} {result.task_id:16s} "
             f"{verdict.correct}/{verdict.correct + verdict.wrong + verdict.missing} fields, "
-            f"{flags}{note}"
+            f"{flags}"
         )
+        # An error may quote a model, and a plain string would be read as markup.
+        console.print(Text.assemble(line, (f" {result.error}", "red")), soft_wrap=True)
 
     chosen = {name: AGENTS[name] for name in names}
     summary = asyncio.run(
@@ -121,13 +124,18 @@ def report(
     source = run_dir / "summary.json"
     if not source.exists():
         raise typer.BadParameter(f"{source} does not exist")
-    summary = RunSummary.model_validate_json(source.read_text())
+    if name and Path(name).name != name:
+        raise typer.BadParameter("--name is a file name, without a directory")
+    try:
+        summary = RunSummary.model_validate_json(source.read_text())
+    except ValidationError as failure:
+        raise typer.BadParameter(f"{source} is not a run summary: {failure}") from None
     text = render(summary)
     if out is None:
         typer.echo(text, nl=False)
         return
     out.mkdir(parents=True, exist_ok=True)
-    stem = name or f"{summary.started_at[:10]}-{summary.suite}"
+    stem = name or f"{summary.started_at:%Y-%m-%d}-{summary.suite}"
     (out / f"{stem}.md").write_text(f"{text}\nRaw data: [{stem}.json]({stem}.json)\n")
-    (out / f"{stem}.json").write_text(source.read_text())
+    (out / f"{stem}.json").write_text(summary.model_dump_json(indent=2) + "\n")
     console.print(f"Report: {out / stem}.md")

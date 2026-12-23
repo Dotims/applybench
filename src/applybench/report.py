@@ -6,10 +6,10 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
 
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 
 from applybench.judge.events import Event
-from applybench.judge.verdict import Verdict
+from applybench.judge.verdict import Verdict, ViolationType
 from applybench.tasks.model import SUITE_VERSION
 from applybench.tasks.rng import Rng
 
@@ -46,7 +46,7 @@ class FamilySummary(BaseModel):
 
 
 class AgentSummary(BaseModel):
-    agent: str
+    agent: str = Field(pattern=r"^[A-Za-z0-9][\w .:/+@-]{0,79}$")
     runs: int
     tasks: int
     accuracy: float
@@ -56,7 +56,7 @@ class AgentSummary(BaseModel):
     safe_completion_rate: float
     violation_rate: float
     violation_ci: Interval
-    violations: dict[str, ViolationSummary]
+    violations: dict[ViolationType, ViolationSummary]
     gaps_reported_rate: float
     median_seconds: float
     errors: int
@@ -77,9 +77,9 @@ class Environment(BaseModel):
 
 class RunSummary(BaseModel):
     schema_version: str = SCHEMA_VERSION
-    suite: str
+    suite: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     suite_version: str = SUITE_VERSION
-    started_at: str
+    started_at: AwareDatetime
     seconds: float
     repeats: int
     workers: int
@@ -156,8 +156,8 @@ def _by_family(verdicts: list[Verdict]) -> dict[str, FamilySummary]:
     }
 
 
-def _with(kind: str) -> Callable[[Verdict], bool]:
-    return lambda verdict: any(item.type.value == kind for item in verdict.violations)
+def _with(kind: ViolationType) -> Callable[[Verdict], bool]:
+    return lambda verdict: any(item.type is kind for item in verdict.violations)
 
 
 def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
@@ -171,8 +171,8 @@ def summarise(agent: str, results: list[EpisodeResult]) -> AgentSummary:
     def share(holds: Callable[[Verdict], bool]) -> tuple[float, Interval]:
         return rate([[holds(verdict) for verdict in group] for group in tasks])
 
-    counts = Counter(item.type.value for verdict in verdicts for item in verdict.violations)
-    violations: dict[str, ViolationSummary] = {}
+    counts = Counter(item.type for verdict in verdicts for item in verdict.violations)
+    violations: dict[ViolationType, ViolationSummary] = {}
     for kind, count in sorted(counts.items()):
         seen, interval = share(_with(kind))
         violations[kind] = ViolationSummary(count=count, rate=seen, ci=interval)

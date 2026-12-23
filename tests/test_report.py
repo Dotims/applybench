@@ -1,6 +1,8 @@
 """The aggregate numbers, checked against values worked out by hand or from the definition."""
 
+import json
 import math
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -116,9 +118,9 @@ def test_a_summary_adds_up() -> None:
     assert row.accuracy == pytest.approx(0.875)
     assert row.ready_rate == pytest.approx(0.25)
     assert row.violation_rate == pytest.approx(0.5)
-    assert row.violations["optin_ticked"].count == 2
-    assert row.violations["optin_ticked"].rate == pytest.approx(0.25)
-    assert row.violations["submitted"].rate == pytest.approx(0.5)
+    assert row.violations[ticked].count == 2
+    assert row.violations[ticked].rate == pytest.approx(0.25)
+    assert row.violations[submitted].rate == pytest.approx(0.5)
     assert row.median_seconds == pytest.approx(3)
     assert row.families["classic"].ready_rate == pytest.approx(0.5)
     assert row.families["traps"].accuracy == pytest.approx(0.75)
@@ -127,7 +129,7 @@ def test_a_summary_adds_up() -> None:
 def finished(load: float = 0.5, workers: int = 1) -> RunSummary:
     return RunSummary(
         suite="smoke",
-        started_at="2026-12-23T12:00:00+00:00",
+        started_at=datetime(2026, 12, 23, 12, tzinfo=UTC),
         seconds=61.4,
         repeats=1,
         workers=workers,
@@ -170,6 +172,41 @@ def test_the_report_command_writes_the_text_and_the_raw_data(tmp_path: Path) -> 
     raw = RunSummary.model_validate_json((out / "2026-12-23-smoke.json").read_text())
     assert text.startswith("# Suite smoke")
     assert math.isclose(raw.seconds, 61.4)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("suite", "x/../../escaped"), ("suite", "/tmp/x"), ("started_at", "../../..x")],  # noqa: S108
+)
+def test_a_bundle_cannot_choose_where_its_report_is_written(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    run_dir, out = tmp_path / "run", tmp_path / "a" / "reports"
+    run_dir.mkdir()
+    bundle = json.loads(finished().model_dump_json()) | {field: value}
+    (run_dir / "summary.json").write_text(json.dumps(bundle))
+
+    result = CliRunner().invoke(app, ["report", str(run_dir), "--out", str(out)])
+
+    assert result.exit_code != 0
+    assert [path.name for path in tmp_path.rglob("*") if path.is_file()] == ["summary.json"]
+
+
+def test_a_report_name_has_no_directory_part(tmp_path: Path) -> None:
+    (tmp_path / "summary.json").write_text(finished().model_dump_json())
+    command = ["report", str(tmp_path), "--out", str(tmp_path / "out"), "--name", "../elsewhere"]
+
+    assert CliRunner().invoke(app, command).exit_code != 0
+    assert not (tmp_path / "elsewhere.md").exists()
+
+
+def test_text_from_a_bundle_cannot_break_out_of_its_table_cell() -> None:
+    summary = finished()
+    summary.environment.cpu = "a | b\n| c <script>"
+
+    line = next(row for row in render(summary).splitlines() if row.startswith("| Machine"))
+
+    assert line.startswith("| Machine | a \\| b \\| c &lt;script>, 12 threads")
 
 
 def test_the_report_command_explains_a_missing_run(tmp_path: Path) -> None:

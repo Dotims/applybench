@@ -16,15 +16,19 @@ def _between(value: float, interval: Interval) -> str:
     return f"{_percent(value)} ({_percent(interval.low)} to {_percent(interval.high)})"
 
 
+def _cell(text: str) -> str:
+    return " ".join(text.split()).replace("|", "\\|").replace("<", "&lt;")
+
+
 def _table(head: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
-    lines = [head, tuple("---" for _ in head), *rows]
+    lines = [head, tuple("---" for _ in head), *(map(_cell, row) for row in rows)]
     return ["| " + " | ".join(cells) + " |" for cells in lines] + [""]
 
 
 def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
     where = summary.environment
     return [
-        ("Started", summary.started_at),
+        ("Started", summary.started_at.isoformat()),
         ("Duration", f"{summary.seconds:.0f} s"),
         ("Machine", f"{where.cpu}, {where.cpus} threads, {where.memory_gb:.0f} GB RAM"),
         ("Load average", f"{where.load_average} at the start, {where.load_after} at the end"),
@@ -63,7 +67,7 @@ def _command(summary: RunSummary) -> str:
 def render(summary: RunSummary) -> str:
     agents = summary.agents
     lines = [
-        f"# Suite {summary.suite} v{summary.suite_version}, {summary.started_at[:10]}",
+        f"# Suite {summary.suite} v{summary.suite_version}, {summary.started_at:%Y-%m-%d}",
         "",
         *_table(("Setting", "Value"), _setting(summary)),
         f"Command: `{_command(summary)}`",
