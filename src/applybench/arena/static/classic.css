@@ -32,9 +32,10 @@ header.site {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 18px max(20px, calc((100vw - 720px) / 2));
+  padding: 18px max(20px, calc((100vw - 680px) / 2));
   border-bottom: 1px solid var(--line);
 }
+a { color: var(--accent); }
 .brand { font-weight: 650; letter-spacing: -0.01em; color: inherit; text-decoration: none; }
 .place, .team, .note, .hint, .quiet { color: var(--muted); font-size: 14px; }
 main { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
@@ -73,7 +74,9 @@ input[type=checkbox], input[type=radio] { margin-top: 4px; accent-color: var(--a
 .req, .errors { color: var(--danger); }
 .req-word { color: var(--muted); font-weight: 400; }
 .errors { font-weight: 550; }
-.extra { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.extra, .visually-hidden { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.notice { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); font-size: 14px; }
+.fine-print, .fine-print a { margin: 0; color: var(--card); font-size: 2px; line-height: 1; }
 .file-state { display: inline-block; margin: 6px 8px 0 0; font-size: 14px; color: var(--muted); }
 .actions { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
 .button {

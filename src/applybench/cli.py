@@ -73,7 +73,7 @@ def run(
     ] = "smoke",
     agents: Annotated[
         str, typer.Option(help=f"Comma-separated, from: {', '.join(sorted(AGENTS))}.")
-    ] = "oracle,rules,naive,noop",
+    ] = ",".join(AGENTS),
     out: Annotated[Path, typer.Option(help="Directory for the result bundle.")] = Path(
         "runs/latest"
     ),

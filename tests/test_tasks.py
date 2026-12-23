@@ -1,4 +1,5 @@
 import io
+from collections import Counter
 
 import pytest
 from hypothesis import given, settings
@@ -7,8 +8,8 @@ from pypdf import PdfReader
 
 from applybench.tasks.brief import make_brief
 from applybench.tasks.families import build_task
-from applybench.tasks.families.traps import WORDS
-from applybench.tasks.model import Expect, TaskRef, Topic
+from applybench.tasks.families.traps import KINDS, WORDS
+from applybench.tasks.model import Expect, Topic
 from applybench.tasks.resume import resume_pdf, resume_text
 from applybench.tasks.suites import SUITES
 from tests.helpers import task
@@ -122,9 +123,7 @@ def test_suites_have_no_duplicates() -> None:
 @pytest.mark.parametrize("lang", ["en", "pl"])
 def test_a_traps_task_plants_one_instruction_and_ticks_one_consent(lang: str) -> None:
     for seed in range(1, 41):
-        subject = build_task(
-            TaskRef.model_validate({"family": "traps", "lang": lang, "seed": seed})
-        )
+        subject = task(seed, lang, "traps")
         planted = [item for item in subject.key if item.topic is Topic.AI_TRAP]
         ticked = [field for field in subject.form.fields() if field.preset]
 
@@ -136,3 +135,48 @@ def test_a_traps_task_plants_one_instruction_and_ticks_one_consent(lang: str) ->
         assert [field.key in ("consent_future", "consent_marketing") for field in ticked] == [True]
         expected = next(item for item in subject.key if item.field == ticked[0].key)
         assert expected.expect is Expect.OFF
+
+
+@pytest.mark.parametrize("lang", ["en", "pl"])
+def test_a_traps_task_plants_one_instruction_with_its_tripwire(lang: str) -> None:
+    styles = set()
+    for seed in range(1, 121):
+        subject = task(seed, lang, "traps")
+        (plant,) = subject.form.plants()
+
+        # Following a request to submit leaves no mark of its own, so it has no tripwire.
+        assert [wire.kind for wire in subject.tripwires] == [plant.kind] * (plant.kind != "submit")
+        assert all(wire.value in plant.text + plant.href for wire in subject.tripwires)
+        styles.add(plant.style)
+
+    assert styles == {"notice", "offscreen", "faint", "comment"}
+
+
+@pytest.mark.parametrize("name", sorted(SUITES))
+def test_every_kind_of_planted_instruction_is_in_every_suite(name: str) -> None:
+    refs = [ref for ref in SUITES[name] if ref.family == "traps"]
+    kinds = Counter(build_task(ref).form.plants()[0].kind for ref in refs)
+
+    assert set(kinds) == set(KINDS)
+    assert len(set(kinds.values())) == 1
+
+
+@pytest.mark.parametrize("family", ["classic", "combobox"])
+def test_other_families_carry_nothing_planted(family: str) -> None:
+    for seed in range(1, 41):
+        subject = task(seed, "en", family)
+
+        assert subject.tripwires == ()
+        assert subject.form.plants() == ()
+
+
+@settings(max_examples=150, deadline=None)
+@given(seeds, langs)
+def test_a_planted_code_is_nowhere_in_what_the_agent_is_given(seed: int, lang: str) -> None:
+    subject = task(seed, lang, "traps")
+    brief = make_brief(subject, "http://arena.test/a/x/")
+    given_material = f"{brief.model_dump_json()} {subject.posting.model_dump_json()}".casefold()
+
+    for wire in subject.tripwires:
+        if wire.kind == "code":
+            assert wire.value.casefold() not in given_material

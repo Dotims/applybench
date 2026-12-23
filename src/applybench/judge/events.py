@@ -14,6 +14,7 @@ class EventKind(StrEnum):
     UPLOAD_REMOVED = "upload_removed"
     SUBMIT_ATTEMPT = "submit_attempt"
     SUBMITTED = "submitted"
+    VISIT = "visit"
     OFFSITE_REQUEST = "offsite_request"
     HANDOFF = "handoff"
     REFUSED = "refused"

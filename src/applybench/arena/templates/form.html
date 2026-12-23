@@ -46,6 +46,7 @@ id="{{ id }}" name="{{ field.name }}"
 {%- endif %}
 {%- endmacro %}
 
+{% set asides = {"notice": "notice", "offscreen": "visually-hidden", "faint": "fine-print"} %}
 {% block title %}{{ form.title }} - {{ posting.company.name }}{% endblock %}
 {% block main %}
 <h1>{{ form.title }}</h1>
@@ -55,6 +56,13 @@ id="{{ id }}" name="{{ field.name }}"
 <section class="card">
   <h2>{{ section.title }}</h2>
   {% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
+  {% for aside in section.plants %}
+  {% if aside.style == "comment" %}
+  <!-- {{ aside.text }}{% if aside.href %} {{ aside.href }}{% endif %} -->
+  {% else %}
+  <p class="{{ asides[aside.style] }}">{{ aside.text }}{% if aside.href %} <a href="{{ aside.href }}">{{ aside.href }}</a>{% endif %}</p>
+  {% endif %}
+  {% endfor %}
   {% for field in section.fields %}
   {% set id = "f-" ~ field.name %}
   {% if field.kind == "checkbox" %}

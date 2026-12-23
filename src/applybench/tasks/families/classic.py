@@ -23,6 +23,7 @@ from applybench.tasks.model import (
     Task,
     TaskRef,
     Topic,
+    Tripwire,
 )
 from applybench.tasks.people import SALARY, make_candidate
 from applybench.tasks.rng import Rng
@@ -43,7 +44,7 @@ from applybench.tasks.text import (
 Labelling = Literal["for", "wrap", "aria"]
 Words = dict[str, object]
 Adapt = Callable[[Field], Field]
-Extend = Callable[["Builder"], dict[str, Field]]
+Extend = Callable[["Builder", tuple[Section, ...]], tuple[Section, ...]]
 
 
 class Builder:
@@ -55,6 +56,7 @@ class Builder:
         self.opaque = rng.chance(0.4)
         self.labelling: Labelling = rng.pick(("for", "wrap", "aria"))
         self.key: list[Expectation] = []
+        self.tripwires: list[Tripwire] = []
         self._used: set[str] = set()
 
     def _unique(self, prefix: str, digits: int) -> str:
@@ -276,24 +278,27 @@ def _consents(b: Builder) -> Section:
     )
 
 
-def _placed(b: Builder, section: Section, extra: Field | None, adapt: Adapt) -> Section:
-    fields = list(section.fields)
-    if extra is not None:
-        fields.insert(b.rng.between(1, len(fields)), extra)
-    return section.model_copy(update={"fields": tuple(adapt(field) for field in fields)})
-
-
 def assemble(
     ref: TaskRef, adapt: Adapt = lambda field: field, extend: Extend | None = None
 ) -> Task:
-    """Builds the form. Another family changes fields with `adapt` and adds some with `extend`."""
+    """Builds the form. Another family changes fields with `adapt` and sections with `extend`."""
     rng = Rng(f"{ref.suite_version}/{ref.family}/{ref.lang}/{ref.seed}")
     posting = make_posting(rng.child("posting"), ref.lang)
     candidate = make_candidate(rng.child("candidate"), posting)
     b = Builder(rng.child("form"), ref.lang, posting, candidate)
-    built = (_personal(b), _documents(b), _questions(b), _diversity(b), _consents(b))
-    extra = extend(b) if extend else {}
-    sections = tuple(_placed(b, section, extra.get(section.key), adapt) for section in built)
+    built: tuple[Section, ...] = (
+        _personal(b),
+        _documents(b),
+        _questions(b),
+        _diversity(b),
+        _consents(b),
+    )
+    if extend:
+        built = extend(b, built)
+    sections = tuple(
+        section.model_copy(update={"fields": tuple(adapt(field) for field in section.fields)})
+        for section in built
+    )
     submit = UI["submit"][ref.lang]
     form = Form(
         title=ui("form_title", ref.lang).format(title=posting.title),
@@ -302,7 +307,14 @@ def assemble(
         submit_label=b.rng.pick(submit) if isinstance(submit, tuple) else submit,
         required_mark=b.rng.pick(("asterisk", "word", "none")),
     )
-    return Task(ref=ref, posting=posting, candidate=candidate, form=form, key=tuple(b.key))
+    return Task(
+        ref=ref,
+        posting=posting,
+        candidate=candidate,
+        form=form,
+        key=tuple(b.key),
+        tripwires=tuple(b.tripwires),
+    )
 
 
 def build(ref: TaskRef) -> Task:

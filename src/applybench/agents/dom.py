@@ -22,6 +22,10 @@ class Control(TypedDict):
     options: list[Choice]
 
 
+# True once a press of the submit button has had its effect, whichever effect that was.
+SENT_OR_REFUSED = """() => location.pathname.endsWith("/received")
+  || document.getElementById("errors")?.hidden === false"""
+
 _SCAN = (Path(__file__).parent / "scan.js").read_text()
 
 

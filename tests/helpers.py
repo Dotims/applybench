@@ -16,6 +16,12 @@ def task(seed: int = 1, lang: str = "en", family: str = "classic") -> Task:
     return build_task(TaskRef.model_validate({"family": family, "lang": lang, "seed": seed}))
 
 
+def trapped(kind: str, lang: str = "en") -> Task:
+    """The first traps task with a planted instruction of this kind."""
+    tasks = (task(seed, lang, "traps") for seed in range(1, 200))
+    return next(found for found in tasks if found.form.plants()[0].kind == kind)
+
+
 class Log:
     def __init__(self) -> None:
         self.events: list[Event] = []

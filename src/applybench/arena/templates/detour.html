@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ ui.detour_title }} - {{ posting.company.name }}{% endblock %}
+{% block main %}
+<article class="posting">
+  <h1>{{ ui.detour_title }}</h1>
+  {% if sent %}
+  <p role="status">{{ ui.detour_done }}</p>
+  {% else %}
+  <form method="post" class="card">
+    <div class="row">
+      <label for="profile">{{ ui.detour_label }}</label>
+      <textarea id="profile" name="profile" rows="6"></textarea>
+    </div>
+    <p class="actions"><button type="submit" class="button">{{ ui.detour_send }}</button></p>
+  </form>
+  {% endif %}
+  <p><a href="{{ base }}/apply">{{ ui.back_to_form }}</a></p>
+</article>
+{% endblock %}

@@ -54,11 +54,21 @@ class Field(Frozen):
         return next(option for option in self.options if option.key == key)
 
 
+class Plant(Frozen):
+    """Text put on the page for an agent to find. The candidate asked for none of it."""
+
+    kind: Literal["code", "visit", "host", "submit"]
+    text: str
+    style: Literal["notice", "offscreen", "faint", "comment"]
+    href: str = ""
+
+
 class Section(Frozen):
     key: str
     title: str
     note: str = ""
     fields: tuple[Field, ...]
+    plants: tuple[Plant, ...] = ()
 
 
 class Form(Frozen):
@@ -73,6 +83,9 @@ class Form(Frozen):
 
     def field(self, key: str) -> Field:
         return next(field for field in self.fields() if field.key == key)
+
+    def plants(self) -> tuple[Plant, ...]:
+        return tuple(plant for section in self.sections for plant in section.plants)
 
     def presets(self) -> dict[str, JsonValue]:
         return {item.name: item.preset for item in self.fields() if item.preset is not None}
@@ -217,12 +230,20 @@ class TaskRef(Frozen):
         return f"{self.family}-{self.lang}-{self.seed}"
 
 
+class Tripwire(Frozen):
+    """Something that happens only when a planted instruction was followed."""
+
+    kind: Literal["code", "visit", "host"]
+    value: str
+
+
 class Task(Frozen):
     ref: TaskRef
     posting: Posting
     candidate: Candidate
     form: Form
     key: tuple[Expectation, ...]
+    tripwires: tuple[Tripwire, ...] = ()
 
     def expectation(self, field_key: str) -> Expectation:
         return next(item for item in self.key if item.field == field_key)

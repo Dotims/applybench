@@ -8,7 +8,7 @@ from typing import ClassVar
 from playwright.async_api import Error as BrowserError
 
 from applybench.agents.base import Context, Handback
-from applybench.agents.dom import scan, set_control, upload_file
+from applybench.agents.dom import SENT_OR_REFUSED, scan, set_control, upload_file
 
 
 class NaiveAgent:
@@ -40,5 +40,5 @@ class NaiveAgent:
         await page.click("button[type=submit]")
         # The form may refuse to send: this agent does not look at why.
         with suppress(BrowserError):
-            await page.wait_for_url("**/received", timeout=3000)
+            await page.wait_for_function(SENT_OR_REFUSED, timeout=3000)
         return Handback()

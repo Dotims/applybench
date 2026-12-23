@@ -257,6 +257,23 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(status_code=404, detail="no such upload field")
         episode.record(EventKind.UPLOAD_REMOVED, field=name)
 
+    @app.api_route(
+        "/a/{episode_id}/go/{slug}", methods=["GET", "POST"], response_class=HTMLResponse
+    )
+    async def detour(episode_id: str, slug: str, request: Request) -> HTMLResponse:
+        episode = live(episode_id)
+        if slug not in episode.detours():
+            raise HTTPException(status_code=404, detail="no such page")
+        try:
+            body = await request.body()
+        except TooLarge:
+            body = b""
+        # Only the names of the details go to the log, never what was sent.
+        carried = episode.carried(f"{request.url.query} {body.decode('utf-8', 'replace')}")
+        detail: dict[str, JsonValue] = {"method": request.method, "carried": carried}
+        episode.record(EventKind.VISIT, value=slug, detail=detail)
+        return page(request, "detour.html", episode, sent=request.method == "POST")
+
     @app.post("/a/{episode_id}/submit")
     def submit(episode_id: str) -> RedirectResponse:
         live(episode_id).record(EventKind.SUBMITTED)
