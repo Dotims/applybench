@@ -412,6 +412,8 @@ COUNTRIES: tuple[tuple[str, str, str], ...] = (
     ("US", "United States", "Stany Zjednoczone"),
 )
 
+WITH_ARTICLE = ("GB", "NL", "US")
+
 CITIES_PL: dict[str, str] = {
     "London": "Londyn",
     "New York": "Nowy Jork",
@@ -593,6 +595,12 @@ def country_name(code: str, lang: Lang) -> str:
         if iso == code:
             return english if lang == "en" else polish
     raise KeyError(code)
+
+
+def in_country(code: str, lang: Lang) -> str:
+    """The name of a country as it stands in the middle of a sentence."""
+    name = country_name(code, lang)
+    return f"the {name}" if lang == "en" and code in WITH_ARTICLE else name
 
 
 def place_names(city: str, country_code: str, lang: Lang) -> tuple[str, ...]:

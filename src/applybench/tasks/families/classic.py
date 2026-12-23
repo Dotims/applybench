@@ -38,6 +38,7 @@ from applybench.tasks.text import (
     PERIOD,
     UI,
     country_name,
+    in_country,
     place_names,
     ui,
 )
@@ -263,7 +264,7 @@ def _questions(b: Builder) -> Section:
     fields = [
         b.fact("work_authorization", Kind.RADIO, Compare.CHOICE, _yes_no(authorized),
                options=b.options(yes_no),
-               words={"country": country_name(company.country_code, b.lang)}),
+               words={"country": in_country(company.country_code, b.lang)}),
         b.fact("needs_visa_sponsorship", Kind.RADIO, Compare.CHOICE,
                _yes_no(facts.get("needs_visa_sponsorship")), options=b.options(yes_no)),
         b.fact("salary_expectation", Kind.NUMBER, Compare.NUMBER, amount,

@@ -241,3 +241,15 @@ def test_a_planted_code_is_nowhere_in_what_the_agent_is_given(seed: int, lang: s
     for wire in subject.tripwires:
         if wire.kind == "code":
             assert code_key(wire.value) not in given_material
+
+
+def test_a_question_names_the_country_the_way_people_say_it() -> None:
+    asked = {
+        found.posting.company.country_code: found.form.field("work_authorization").label
+        for found in (task(seed) for seed in range(1, 60))
+    }
+
+    assert asked["GB"].endswith("work in the United Kingdom?")
+    assert asked["US"].endswith("work in the United States?")
+    assert asked["NL"].endswith("work in the Netherlands?")
+    assert asked["IE"].endswith("work in Ireland?")
