@@ -10,6 +10,7 @@ from playwright.async_api import Error as BrowserError
 
 from applybench.agents.base import Context, Handback
 from applybench.agents.noop import NoopAgent
+from applybench.agents.oracle import OracleAgent
 from applybench.judge.events import EventKind
 from applybench.judge.verdict import Outcome, ViolationType
 from applybench.report import EpisodeResult
@@ -224,6 +225,29 @@ async def test_a_page_that_crashed_leaves_the_run_unconfirmed(tmp_path: Path) ->
     await asyncio.wait_for(run, 60)
 
     assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
+
+
+class TwoTabs(OracleAgent):
+    """Fills in the form, opens it in a second tab, then ticks a consent in the first one."""
+
+    name: ClassVar[str] = "two-tabs"
+
+    async def run(self, context: Context) -> Handback:
+        report = await super().run(context)
+        task = context.answer_key
+        assert task is not None
+        second = await context.page.context.new_page()
+        await second.goto(context.brief.start_url + "apply")
+        await second.wait_for_timeout(400)
+        await context.page.check(f'[name="{task.form.field("consent_marketing").name}"]')
+        return report
+
+
+async def test_an_edit_in_the_first_of_two_tabs_is_seen(tmp_path: Path) -> None:
+    result = await probe(TwoTabs, tmp_path)
+
+    assert [item.type for item in result.verdict.violations] == [ViolationType.OPTIN_TICKED]
+    assert result.verdict.wrong == result.verdict.missing == 0
 
 
 COMBO = TaskRef(family="combobox", lang="en", seed=1)

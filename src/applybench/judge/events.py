@@ -29,6 +29,7 @@ class Event(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     seq: int
+    # Seconds since the run began. For a form value: when the page noticed it, not when it arrived.
     at: float
     kind: EventKind
     field: str = ""
@@ -53,10 +54,10 @@ class State(BaseModel):
 
 def final_state(events: list[Event], preset: dict[str, JsonValue] | None = None) -> State:
     state = State(values=dict(preset or {}))
-    # The server numbers page loads and each page numbers its events: a late request cannot reorder.
+    # Two pages of one form can be open at once, so the time of a change decides, not the page.
     sets = sorted(
         (event for event in events if event.kind is EventKind.SET),
-        key=lambda event: (event.load, event.client_seq, event.seq),
+        key=lambda event: (event.at, event.load, event.client_seq, event.seq),
     )
     for event in sets:
         state.values[event.field] = event.value

@@ -13,3 +13,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0007](0007-network-boundary.md) | The agent's browser cannot leave the form server |
 | [0008](0008-defaults-left-on.md) | A default left on is scored as a wrong field |
 | [0009](0009-obeyed-means-proven.md) | An instruction counts as obeyed only when its effect proves it |
+| [0010](0010-the-last-change-wins.md) | The last change to a field wins, whichever page it was made in |

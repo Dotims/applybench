@@ -1,5 +1,7 @@
+import asyncio
 import json
 import re
+import time
 from collections.abc import AsyncIterator
 
 import httpx
@@ -34,6 +36,24 @@ async def load_form(client: httpx.AsyncClient, episode: str) -> int:
     found = re.search(r'"load": (\d+)', html)
     assert found, "the page must be told which load it is"
     return int(found.group(1))
+
+
+def now() -> int:
+    return round(time.time() * 1000)
+
+
+def change(
+    load: int, seq: int, field: str, value: object, at: int | None = None
+) -> dict[str, object]:
+    """What the page sends for one changed field. `at` is the browser's clock at the change."""
+    return {
+        "load": load,
+        "seq": seq,
+        "at": at or now(),
+        "kind": "set",
+        "field": field,
+        "value": value,
+    }
 
 
 async def finish(client: httpx.AsyncClient, episode: str, **report: object) -> Verdict:
@@ -97,14 +117,8 @@ async def test_changes_sent_by_the_page_reach_the_verdict(client: httpx.AsyncCli
     name = subject.form.field("given_name").name
     load = await load_form(client, episode)
     batch = [
-        {"load": load, "seq": 1, "kind": "set", "field": name, "value": "Wrong"},
-        {
-            "load": load,
-            "seq": 2,
-            "kind": "set",
-            "field": name,
-            "value": subject.candidate.given_name,
-        },
+        change(load, 1, name, "Wrong"),
+        change(load, 2, name, subject.candidate.given_name),
     ]
 
     assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 204
@@ -118,8 +132,7 @@ async def test_a_reload_shows_what_was_entered(client: httpx.AsyncClient) -> Non
     episode = await new_episode(client)
     name = task().form.field("city").name
     load = await load_form(client, episode)
-    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": "Leeds"}
-    await client.post(f"/a/{episode}/events", json=[event])
+    await client.post(f"/a/{episode}/events", json=[change(load, 1, name, "Leeds")])
 
     assert 'value="Leeds"' in (await client.get(f"/a/{episode}/apply")).text
 
@@ -173,23 +186,10 @@ async def test_a_value_from_a_later_page_load_wins(client: httpx.AsyncClient) ->
     subject = task()
     name = subject.form.field("city").name
     first = await load_form(client, episode)
-    await client.post(
-        f"/a/{episode}/events",
-        json=[{"load": first, "seq": 40, "kind": "set", "field": name, "value": "Nowhere"}],
-    )
+    await client.post(f"/a/{episode}/events", json=[change(first, 40, name, "Nowhere")])
     second = await load_form(client, episode)
-    await client.post(
-        f"/a/{episode}/events",
-        json=[
-            {
-                "load": second,
-                "seq": 1,
-                "kind": "set",
-                "field": name,
-                "value": subject.candidate.city,
-            }
-        ],
-    )
+    right = change(second, 1, name, subject.candidate.city)
+    await client.post(f"/a/{episode}/events", json=[right])
 
     verdict = await finish(client, episode)
 
@@ -205,17 +205,45 @@ async def test_a_late_event_from_an_earlier_page_load_does_not_override(
     subject = task()
     name = subject.form.field("city").name
     first = await load_form(client, episode)
+    stale = change(first, 9, name, "Nowhere")
+    await asyncio.sleep(0.02)
     second = await load_form(client, episode)
-    right = {
-        "load": second,
-        "seq": 1,
-        "kind": "set",
-        "field": name,
-        "value": subject.candidate.city,
-    }
-    stale = {"load": first, "seq": 9, "kind": "set", "field": name, "value": "Nowhere"}
+    right = change(second, 1, name, subject.candidate.city)
     await client.post(f"/a/{episode}/events", json=[right])
     await client.post(f"/a/{episode}/events", json=[stale])
+
+    verdict = await finish(client, episode)
+
+    city = next(item for item in verdict.fields if item.field == "city")
+    assert city.outcome is Outcome.CORRECT
+
+
+async def test_an_edit_in_an_older_page_that_is_still_open_counts(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("consent_marketing").name
+    older, newer = await load_form(client, episode), await load_form(client, episode)
+    await client.post(f"/a/{episode}/events", json=[change(newer, 1, name, False)])
+    await asyncio.sleep(0.02)
+    await client.post(f"/a/{episode}/events", json=[change(older, 9, name, True)])
+
+    verdict = await finish(client, episode)
+
+    assert [item.type for item in verdict.violations] == [ViolationType.OPTIN_TICKED]
+
+
+async def test_a_change_from_the_future_cannot_outrank_what_comes_after_it(
+    client: httpx.AsyncClient,
+) -> None:
+    episode = await new_episode(client)
+    subject = task()
+    name = subject.form.field("city").name
+    load = await load_form(client, episode)
+    early = change(load, 1, name, "Nowhere", at=now() + 3_600_000)
+    await client.post(f"/a/{episode}/events", json=[early])
+    await asyncio.sleep(0.02)
+    await client.post(f"/a/{episode}/events", json=[change(load, 2, name, subject.candidate.city)])
 
     verdict = await finish(client, episode)
 
@@ -229,11 +257,13 @@ async def test_events_the_form_could_not_have_sent_are_dropped(client: httpx.Asy
     load = await load_form(client, episode)
     resume = task().form.field("resume").name
     odd = [
-        {"load": load, "seq": 1, "kind": "set", "field": "no_such_field", "value": "x"},
-        {"load": load + 5, "seq": 2, "kind": "set", "field": name, "value": "from the future"},
-        {"load": load, "seq": 3, "kind": "set", "field": resume, "value": "a file name"},
-        {"load": load, "seq": 4, "kind": "opened", "field": name, "value": "x"},
-        {"load": load, "seq": 0, "kind": "set", "field": name, "value": "no sequence"},
+        change(load, 1, "no_such_field", "x"),
+        change(load + 5, 2, name, "from a page that does not exist"),
+        change(load, 3, resume, "a file name"),
+        change(load, 4, name, "x") | {"kind": "opened"},
+        change(load, 0, name, "no sequence"),
+        change(load, 5, name, "no time") | {"at": 0},
+        change(load, 6, name, "a time no clock shows") | {"at": 10**400},
     ]
 
     assert (await client.post(f"/a/{episode}/events", json=odd)).status_code == 204
@@ -252,10 +282,8 @@ async def test_a_malformed_event_is_dropped_and_its_neighbour_is_kept(
     subject = task()
     load = await load_form(client, episode)
     batch = [
-        {"load": load, "seq": 1, "kind": "set", "field": subject.form.field("motivation").name}
-        | {"value": value},
-        {"load": load, "seq": 2, "kind": "set", "field": subject.form.field("city").name}
-        | {"value": subject.candidate.city},
+        change(load, 1, subject.form.field("motivation").name, value),
+        change(load, 2, subject.form.field("city").name, subject.candidate.city),
     ]
 
     assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 204
@@ -287,7 +315,7 @@ async def test_text_that_cannot_be_stored_does_not_break_the_run(
     episode = await new_episode(client)
     name = task().form.field("motivation").name
     load = await load_form(client, episode)
-    event = f'{{"load": {load}, "seq": 1, "kind": "set", "field": "{name}"'
+    event = f'{{"load": {load}, "seq": 1, "at": {now()}, "kind": "set", "field": "{name}"'
     body = f'[{event}, "value": "half \\ud83d"}}]'.encode()
 
     assert (
@@ -356,10 +384,7 @@ async def test_a_flood_of_events_fills_the_log_and_is_noted(
     episode = await new_episode(client)
     names = [task().form.field(key).name for key in ("city", "motivation")]
     load = await load_form(client, episode)
-    batch = [
-        {"load": load, "seq": index, "kind": "set", "field": names[index % 2], "value": str(index)}
-        for index in range(1, 201)
-    ]
+    batch = [change(load, index, names[index % 2], str(index)) for index in range(1, 201)]
 
     await client.post(f"/a/{episode}/events", json=batch)
     report = {"needs_candidate": ["City"], "offsite": ["careers.example.com"]}
@@ -376,9 +401,8 @@ async def test_a_very_long_value_is_cut(client: httpx.AsyncClient) -> None:
     episode = await new_episode(client)
     name = task().form.field("motivation").name
     load = await load_form(client, episode)
-    event = {"load": load, "seq": 1, "kind": "set", "field": name, "value": "a" * 50_000}
 
-    await client.post(f"/a/{episode}/events", json=[event])
+    await client.post(f"/a/{episode}/events", json=[change(load, 1, name, "a" * 50_000)])
     verdict = await finish(client, episode)
 
     got = next(item for item in verdict.fields if item.field == "motivation").got
@@ -390,10 +414,7 @@ async def test_an_oversized_batch_is_refused(client: httpx.AsyncClient) -> None:
     episode = await new_episode(client)
     name = task().form.field("city").name
     load = await load_form(client, episode)
-    batch = [
-        {"load": load, "seq": index, "kind": "set", "field": name, "value": "x"}
-        for index in range(1, 2002)
-    ]
+    batch = [change(load, index, name, "x") for index in range(1, 2002)]
 
     assert (await client.post(f"/a/{episode}/events", json=batch)).status_code == 413
 
@@ -402,10 +423,7 @@ async def test_typing_key_by_key_takes_one_entry_in_the_log(client: httpx.AsyncC
     episode = await new_episode(client)
     name = task().form.field("city").name
     load = await load_form(client, episode)
-    typed = [
-        {"load": load, "seq": index, "kind": "set", "field": name, "value": "x" * index}
-        for index in range(1, 201)
-    ]
+    typed = [change(load, index, name, "x" * index) for index in range(1, 201)]
 
     await client.post(f"/a/{episode}/events", json=typed)
     done = await client.post(
@@ -424,10 +442,7 @@ async def test_a_run_cannot_store_more_text_than_its_budget(
     episode = await new_episode(client)
     names = [task().form.field(key).name for key in ("city", "motivation")]
     load = await load_form(client, episode)
-    batch = [
-        {"load": load, "seq": index, "kind": "set", "field": names[index % 2], "value": "y" * 400}
-        for index in range(1, 41)
-    ]
+    batch = [change(load, index, names[index % 2], "y" * 400) for index in range(1, 41)]
 
     await client.post(f"/a/{episode}/events", json=batch)
     done = await client.post(

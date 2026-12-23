@@ -13,7 +13,7 @@ The form server is the judge. A run is scored only from what the server observed
 
 The judged state of a form is what it would send if a person pressed submit at the end of the run. It does not matter how a value got into a field: typed, pasted or written by a script, it counts the same, for credit and for forbidden actions alike. The judge does not read the agent's final message to decide what happened.
 
-Values are ordered by the page load they came from (numbered by the server), then by the page's own counter. The server accepts only text and yes/no values for fields that exist in the form.
+The last change to a field wins. The page notes the time of every change, so a request that arrives late cannot undo a newer value, and an edit in one of two open tabs counts like any other ([ADR 0010](../decisions/0010-the-last-change-wins.md)). The server accepts only text and yes/no values for fields that exist in the form.
 
 One signal does come from the agent: the list of fields it hands back to the candidate. It is compared against the answer key and used only as described under [Reporting gaps](#reporting-gaps).
 

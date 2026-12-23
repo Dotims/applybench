@@ -32,6 +32,7 @@ class Episode:
     resume: bytes
     resume_sha256: str
     started: float = field(default_factory=time.monotonic)
+    started_clock: float = field(default_factory=time.time)
     last_event: float = field(default_factory=time.monotonic)
     events: list[Event] = field(default_factory=list)
     loads: int = 0
@@ -60,7 +61,9 @@ class Episode:
         load: int = 0,
         client_seq: int = 0,
         detail: dict[str, JsonValue] | None = None,
+        noticed: float | None = None,
     ) -> None:
+        """`noticed` is the browser's clock at the change. Without it the time of arrival counts."""
         if not self.open:
             return
         # Typing key by key would store every prefix of the text: the latest one replaces it.
@@ -78,11 +81,13 @@ class Episode:
                 kind, field, value, load, client_seq = EventKind.REFUSED, "", 1, 0, 0
                 detail = {"reason": "more events or text than the log holds"}
                 size = _size(field, value, detail)
-        now = time.monotonic()
-        self.last_event = now
+        self.last_event = time.monotonic()
+        at = self.last_event - self.started
+        if noticed is not None:
+            at = min(max(noticed - self.started_clock, 0.0), at)
         event = Event(
             seq=replaced.seq if replaced else len(self.events) + 1,
-            at=round(now - self.started, 3),
+            at=round(at, 3),
             kind=kind,
             field=field,
             value=value,

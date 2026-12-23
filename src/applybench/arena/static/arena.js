@@ -4,8 +4,9 @@
   const form = document.getElementById("application");
   const queue = [];
   const sent = new Map();
+  const LANES = 4;
   let seq = 0;
-  let sending = false;
+  let flying = 0;
 
   const encoder = new TextEncoder();
   const size = (item) => encoder.encode(JSON.stringify(item)).length + 1;
@@ -21,36 +22,41 @@
     return batch;
   }
 
-  async function pump() {
-    if (sending) return;
-    sending = true;
-    while (queue.length) {
-      const batch = take();
-      try {
-        const response = await fetch(config.events, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(batch),
-          keepalive: true,
-        });
-        if (response.status >= 500) throw new Error("the server did not take the events");
-      } catch {
-        queue.unshift(...batch);
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
+  async function send(batch) {
+    flying += 1;
+    let taken = false;
+    try {
+      const response = await fetch(config.events, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(batch),
+        keepalive: true,
+      });
+      taken = response.status < 500;
+    } catch {
+      // Handled below: the batch goes back to the queue.
     }
-    sending = false;
+    flying -= 1;
+    if (taken) return flush();
+    queue.unshift(...batch);
+    setTimeout(flush, 200);
+  }
+
+  // A change leaves at once, without waiting for the one before: the page may be closed any moment.
+  function flush() {
+    while (queue.length && flying < LANES) send(take());
   }
 
   function push(event) {
     seq += 1;
-    queue.push({ load: config.load, seq, ...event });
-    pump();
+    const at = Math.round(performance.timeOrigin + performance.now());
+    queue.push({ load: config.load, seq, at, ...event });
+    if (queue.length === 1) queueMicrotask(flush);
   }
 
   function idle() {
     return new Promise((resolve) => {
-      const check = () => (queue.length || sending ? setTimeout(check, 20) : resolve());
+      const check = () => (queue.length || flying ? setTimeout(check, 20) : resolve());
       check();
     });
   }

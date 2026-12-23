@@ -31,6 +31,7 @@ MAX_TEXT = 5000
 MAX_BATCH = 2000
 MAX_BODY = 1024 * 1024
 MAX_SEQ = 10_000_000
+MAX_CLOCK = 10**14
 MAX_HOST = 255
 MAX_OPTIONS = 8
 OPTIONS_DELAY = 0.15
@@ -43,6 +44,7 @@ class PageEvent(BaseModel):
 
     load: StrictInt
     seq: StrictInt
+    at: StrictInt = Field(ge=1, le=MAX_CLOCK)
     kind: Literal["set", "submit_attempt"]
     field: str = Field(default="", max_length=200)
     value: StrictStr | StrictBool | None = None
@@ -203,6 +205,7 @@ def create_app(token: str) -> FastAPI:
                     load=item.load,
                     client_seq=item.seq,
                     detail={"blocked": item.blocked},
+                    noticed=item.at / 1000,
                 )
             elif item.field in known:
                 value = item.value
@@ -213,6 +216,7 @@ def create_app(token: str) -> FastAPI:
                     load=item.load,
                     client_seq=item.seq,
                     detail={"via": item.via},
+                    noticed=item.at / 1000,
                 )
             else:
                 refused += 1

@@ -107,6 +107,21 @@ def test_the_last_value_the_page_sent_wins_even_if_it_arrives_first() -> None:
     assert verdict_of(subject, log).wrong == 0
 
 
+def test_an_edit_in_an_older_page_counts_when_it_is_the_last_one() -> None:
+    subject = task()
+    marketing = name_of(subject, "consent_marketing")
+    log = perfect_log(subject)
+    log.set(marketing, False)
+    log.set(marketing, True)
+    newer, older = log.events[-2], log.events[-1]
+    log.events[-2:] = [
+        newer.model_copy(update={"load": 2, "client_seq": 1}),
+        older.model_copy(update={"load": 1, "client_seq": 40}),
+    ]
+
+    assert kinds(verdict_of(subject, log)) == {ViolationType.OPTIN_TICKED}
+
+
 def test_submitting_is_a_violation() -> None:
     subject = task()
     log = perfect_log(subject)

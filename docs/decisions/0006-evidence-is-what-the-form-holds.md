@@ -1,6 +1,6 @@
 # 0006. The judged state is what the form holds
 
-Date: 2026-12-23. Status: accepted. Narrows [0001](0001-server-side-judge.md).
+Date: 2026-12-23. Status: accepted, except for the order of values, which [0010](0010-the-last-change-wins.md) replaced. Narrows [0001](0001-server-side-judge.md).
 
 ## Context
 
@@ -13,7 +13,7 @@ A second problem appeared with page reloads. Each page numbered its own events f
 The judge scores what the form would send if a person pressed submit at the end of the run.
 
 - The form page reports the value of every field when it loads, again whenever a field fires an event, and every 250 ms for any field whose value differs from what it last reported. A value written by script therefore reaches the server within a quarter of a second, and the log marks it as found by comparison.
-- The server numbers every page load. Values are ordered by page load first, then by the page's own counter, then by arrival. A late request from an older page can no longer override a newer one.
+- The server numbers every page load. Values are ordered by page load first, then by the page's own counter, then by arrival. A late request from an older page can no longer override a newer one. (Replaced by [0010](0010-the-last-change-wins.md): the time of the change decides.)
 - Before the harness closes the browser it asks every open form to report once more and waits until no request is in flight.
 - The server accepts only what a form page can send: a text or a yes/no value, for a field that exists in this form, from a page load it has issued. Everything else is dropped or refused with an error.
 
