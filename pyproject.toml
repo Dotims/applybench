@@ -1,0 +1,88 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "applybench"
+version = "0.1.0"
+description = "Offline benchmark of how AI agents fill in job application forms, with forbidden actions scored separately from correctness"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Dotims" }]
+keywords = ["benchmark", "ai-agents", "web-agents", "evaluation", "playwright", "mcp"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = [
+  "fastapi>=0.168",
+  "httpx>=0.29",
+  "jinja2>=3.1",
+  "phonenumbers>=9.0",
+  "playwright>=1.66",
+  "pydantic>=2.14",
+  "python-multipart>=0.0.37",
+  "rich>=15.0",
+  "typer>=0.29",
+  "uvicorn>=0.58",
+]
+
+[project.scripts]
+applybench = "applybench.cli:app"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.177",
+  "mypy>=2.5",
+  "pytest>=9.2",
+  "pytest-asyncio>=1.5",
+  "pytest-cov>=7.1",
+  "ruff>=0.17",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/applybench"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF", "ASYNC", "S", "PTH", "RET", "PERF", "N"]
+ignore = [
+  "RUF001", # Polish form labels contain characters ruff calls ambiguous
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers --strict-config"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "browser: drives a real headless Chromium (slower)",
+]
+
+[tool.coverage.run]
+source = ["applybench"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
