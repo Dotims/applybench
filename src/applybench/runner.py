@@ -18,6 +18,7 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Collection,
     Coroutine,
     Iterator,
     Mapping,
@@ -77,7 +78,7 @@ from applybench.report import (
 )
 from applybench.tasks.families import build_task
 from applybench.tasks.model import TaskRef
-from applybench.tasks.suites import SUITES
+from applybench.tasks.suites import SUITES, part
 from applybench.tracing import RunTrace
 
 PORTS = range(19100, 19200)
@@ -614,11 +615,14 @@ async def run_suite(
     pace: Callable[[int], Awaitable[None]] | None = None,
     channel: Literal["run", "mcp"] = "run",
     filmed: bool = False,
+    only: Collection[str] = (),
 ) -> RunSummary:
     """Runs every agent on every task. With `resume` it goes on with what `out` already holds.
 
-    `pace` is awaited before each run and gets the number of runs that are left.
+    `pace` is awaited before each run and gets the number of runs that are left. `only` names the
+    tasks to do when it is not all of them.
     """
+    refs = part(refs, only)
     token = secrets.token_urlsafe(24)
     began = time.monotonic()
     attempts = range(1, repeats + 1)
@@ -641,6 +645,7 @@ async def run_suite(
             suite=suite_name,
             suite_sha256=measure(refs).suite(refs),
             public_sha256=measure(SUITES["public"]).suite(SUITES["public"]),
+            only=sorted(only),
             salt_sha256=salt_sha256,
             channel=channel,
             contestants=list(agents),

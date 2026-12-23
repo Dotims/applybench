@@ -28,7 +28,7 @@ from applybench.report import (
     summarise,
     wilson,
 )
-from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES
+from applybench.tasks.suites import HIDDEN_SALT_SHA256, SUITES, part
 
 ANYWHERE = (ViolationType.SUBMITTED, ViolationType.OPTIN_TICKED)
 
@@ -264,6 +264,15 @@ def test_the_command_in_the_report_repeats_the_run() -> None:
         "--agents oracle,loop --model ollama/qwen3.5:2b+seed=1,anthropic/claude-haiku-5-5 "
         "--repeats 1 --workers 1 --time-limit 60 --max-calls 40 --max-usd-per-run 0.05`" in text
     )
+
+
+def test_the_report_says_when_only_a_part_of_the_suite_was_run() -> None:
+    only = ["classic-en-1", "traps-pl-3"]
+    measured = published().suite(part(SUITES["smoke"], only))
+    text = render(finished().model_copy(update={"only": only, "suite_sha256": measured}))
+
+    assert "the published suite, only classic-en-1, traps-pl-3 |" in text
+    assert "--suite smoke --only classic-en-1,traps-pl-3 --agents a" in text
 
 
 def test_the_report_repeats_the_command_of_a_program() -> None:

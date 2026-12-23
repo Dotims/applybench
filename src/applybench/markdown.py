@@ -7,7 +7,7 @@ import shlex
 from applybench.agents.base import TIME_LIMIT
 from applybench.fingerprint import published
 from applybench.report import AgentSummary, Interval, RunSummary
-from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES
+from applybench.tasks.suites import HIDDEN, HIDDEN_SALT_SHA256, SUITES, part
 
 # Above this share of the processor threads other work competes with the browser.
 QUIET_LOAD = 0.25
@@ -42,11 +42,12 @@ def _suite(summary: RunSummary) -> str:
             note = "the published hidden suite"
         else:
             note = "the published salt, but changed tasks or pages"
-    elif summary.suite_sha256 == lock.suite(SUITES[summary.suite]):
+    elif summary.suite_sha256 == lock.suite(part(SUITES[summary.suite], summary.only)):
         note = "the published suite"
     else:
         note = "changed, not the published suite"
-    return f"`{summary.suite_sha256[:16]}`, {note}"
+    picked = f", only {', '.join(summary.only)}" if summary.only else ""
+    return f"`{summary.suite_sha256[:16]}`, {note}{picked}"
 
 
 def _setting(summary: RunSummary) -> list[tuple[str, ...]]:
@@ -167,6 +168,7 @@ def _command(summary: RunSummary) -> str:
     parts = [
         f"uv run applybench {summary.channel} --suite {summary.suite}",
         "--salt-file FILE" if summary.salt_sha256 else "",
+        f"--only {','.join(summary.only)}" if summary.only else "",
         *who,
         f"--time-limit {summary.time_limit:g}" if summary.time_limit != TIME_LIMIT else "",
         f"--max-calls {summary.calls_per_run}" if summary.calls_per_run else "",

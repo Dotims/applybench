@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import NamedTuple
 
 from applybench.tasks.model import SUITE_VERSION, Lang, TaskRef
@@ -46,6 +46,11 @@ SUITES: dict[str, list[TaskRef]] = {
     ],
     "public": [ref for family in _FAMILIES for ref in _grid(family, range(101, 121))],
 }
+
+
+def part(refs: Iterable[TaskRef], only: Collection[str]) -> list[TaskRef]:
+    """The tasks with these names, or all of them when no name is given."""
+    return [ref for ref in refs if not only or ref.id in only]
 
 
 def _secret_seed(salt: str, family: str, number: int) -> int:

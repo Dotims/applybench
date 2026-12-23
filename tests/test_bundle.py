@@ -92,3 +92,14 @@ async def test_an_interrupted_suite_ends_with_every_task_in_its_summary(tmp_path
     assert [episode.task_id for episode in seen] == [REFS[1].id]
     assert summary.agents[0].runs == 2
     assert summary.started_at < seen[0].started_at < seen[0].ended_at == summary.ended_at
+
+
+@pytest.mark.browser
+async def test_only_the_tasks_that_were_named_are_run(tmp_path: Path) -> None:
+    done: list[str] = []
+    summary = await run_suite(
+        "probe", REFS, {"noop": NoopAgent}, tmp_path, only=["classic-pl-1"],
+        on_result=lambda result: done.append(result.task_id),
+    )  # fmt: skip
+
+    assert done == summary.only == ["classic-pl-1"]

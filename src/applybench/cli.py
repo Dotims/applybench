@@ -119,6 +119,9 @@ SaltFile = Annotated[
 ]
 
 
+Only = Annotated[
+    str, typer.Option("--only", help="Comma-separated tasks of the suite, such as classic-en-1.")
+]
 Film = Annotated[
     bool, typer.Option("--film", help="Take a picture of the window at every step, for a replay.")
 ]
@@ -146,6 +149,10 @@ def _listed(text: str, known: Collection[str], what: str) -> list[str]:
     if unknown:
         raise typer.BadParameter(f"unknown {what}: {', '.join(unknown)}")
     return names
+
+
+def _tasks(only: str, suite: Suite) -> list[str]:
+    return _listed(only, [ref.id for ref in suite.refs], f"task(s) in {suite.name}")
 
 
 def _line(result: EpisodeResult) -> Text:
@@ -300,6 +307,7 @@ def run(
         bool, typer.Option("--resume", help="Keep the finished runs in --out and do the rest.")
     ] = False,
     film: Film = False,
+    only: Only = "",
 ) -> None:
     """Run agents on a suite and write verdicts plus a summary as JSON."""
     if agents is None:
@@ -335,7 +343,7 @@ def run(
                 suite.name, suite.refs, chosen, out, repeats, progress, workers,
                 suite.salt_sha256, access=access, time_limit=time_limit,
                 stop_after=math.inf if stop_after is None else stop_after, resume=resume,
-                filmed=film,
+                filmed=film, only=_tasks(only, suite),
             )
         )  # fmt: skip
     except OtherRunError as failure:
@@ -373,15 +381,17 @@ def mcp(
         float, typer.Option(min=1, help="Seconds your agent has for one form.")
     ] = TIME_LIMIT,
     film: Film = False,
+    only: Only = "",
 ) -> None:
     """Serve a suite to an MCP client, so that an agent of yours can take part."""
     suite = _suite(suite_name, salt_file)
+    picked = _tasks(only, suite)
 
     async def begin(desk: Desk) -> None:
         await run_suite(
             suite.name, suite.refs, {name: lambda: desk}, out, on_result=desk.note,
             salt_sha256=suite.salt_sha256, time_limit=time_limit, resume=True, pace=desk.pace,
-            channel="mcp", filmed=film,
+            channel="mcp", filmed=film, only=picked,
         )  # fmt: skip
 
     asyncio.run(serve(begin))

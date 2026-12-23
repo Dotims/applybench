@@ -95,6 +95,24 @@ def test_a_run_on_the_hidden_suite_carries_the_hash_of_its_salt(
     assert salt not in result.output
 
 
+def test_a_run_can_be_limited_to_some_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
+    picked: list[object] = []
+
+    async def noted_run(*args: object, **more: object) -> RunSummary:
+        picked.append(more["only"])
+        return finished()
+
+    monkeypatch.setattr(cli, "run_suite", noted_run)
+    noop = ["run", "--suite", "smoke", "--agents", "noop", "--only"]
+    some = CliRunner().invoke(app, [*noop, "traps-pl-3, classic-en-1"])
+    other = CliRunner().invoke(app, [*noop, "traps-pl-101"])
+
+    assert some.exit_code == 0, some.exception
+    assert picked == [["traps-pl-3", "classic-en-1"]]
+    assert other.exit_code == 2
+    assert "unknown task(s) in smoke: traps-pl-101" in other.output
+
+
 def test_check_can_look_at_some_kinds_of_form_only(monkeypatch: pytest.MonkeyPatch) -> None:
     looked: list[TaskRef] = []
 

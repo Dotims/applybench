@@ -139,6 +139,8 @@ class Plan(BaseModel):
     suite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     # The public suite as this code builds it. Shows for a hidden suite that nothing was changed.
     public_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # The tasks that were picked out of the suite, or nothing when it was all of them.
+    only: list[str] = Field(default_factory=list)
     # Only a hidden suite has a salt.
     salt_sha256: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
     # Whether the harness ran the agents or an agent from outside came over MCP.
