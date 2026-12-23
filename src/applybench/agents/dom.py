@@ -98,6 +98,9 @@ async def set_phone(place: Place, name: str, country: str, number: str) -> None:
 
 
 async def upload_file(place: Place, name: str, path: str) -> None:
+    state = place.locator(f'[data-state-for="{name}"]')
+    # A file can be set without a look at its field, but then no picture shows it.
+    await state.evaluate("(it) => it.scrollIntoView({ block: 'center' })")
     await place.set_input_files(f'input[type=file][data-field="{name}"]', path)
     await place.locator(f'[data-state-for="{name}"]:not(:empty)').wait_for()
     # A form that reads the resume writes over the other fields until it is done.

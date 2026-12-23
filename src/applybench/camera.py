@@ -9,6 +9,7 @@ import time
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from opentelemetry.trace import Span
 from playwright.async_api import (
@@ -71,6 +72,7 @@ class Camera:
         """For agents with tools of their own: a picture of every page and of every change."""
         self._watched = context
         context.on("request", self._sent)
+        context.on("requestfinished", self._received)
         context.on("page", self._opened)
         for page in context.pages:
             self._opened(page)
@@ -81,6 +83,12 @@ class Camera:
     def _sent(self, request: Request) -> None:
         if request.method == "POST" and request.url.endswith("/events"):
             self._happened(request.frame, _last_field(request))
+
+    def _received(self, request: Request) -> None:
+        """A file is in the form once the server has it."""
+        _, _, field = urlsplit(request.url).path.partition("/upload/")
+        if field:
+            self._happened(request.frame, unquote(field))
 
     def _happened(self, frame: Frame, field: str) -> None:
         if self._acting:

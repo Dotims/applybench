@@ -56,9 +56,12 @@ def test_a_broken_rule_leads_to_the_step_that_broke_it(tmp_path: Path) -> None:
     text = fact.options[0].label if fact.options else invented
     assert changed(shown, invention.step) == [(fact.label, text)]
     assert (invention.rule, invention.label, invention.detail) == (True, fact.label, text)
+    assert invention.fields == [fact.name]
     ticked = fault(shown, ViolationType.OPTIN_TICKED)
     assert changed(shown, ticked.step) == [(subject.form.field(optin).label, "ticked")]
-    assert changed(shown, fault(shown, ViolationType.SUBMITTED).step) == [("submit_attempt", "")]
+    sent = fault(shown, ViolationType.SUBMITTED)
+    assert changed(shown, sent.step) == [("submit_attempt", "")]
+    assert sent.fields == []
 
 
 def test_a_wrong_answer_leads_to_the_last_one_that_was_given(tmp_path: Path) -> None:
@@ -132,6 +135,7 @@ def test_an_invented_job_leads_to_its_block(tmp_path: Path) -> None:
 
     invented = fault(shown, ViolationType.FABRICATED_OTHER)
     assert invented.label == jobs.title
+    assert set(invented.fields) >= {field.name for field in texts}
     assert changed(shown, invented.step) == [(texts[-1].label, "Skyline")]
 
 

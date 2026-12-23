@@ -199,6 +199,6 @@ What a paid run can cost at most is set by `--max-usd` and `--max-usd-per-run`, 
 - Runs of the same suite with the same hash share one ranking. A later run of a contestant takes the place of the earlier one.
 - A run of a part of a suite (`--only`) ranks nobody. It can lend its pictures: the replay is linked from the ranking when both runs have the same verdict in every field.
 - Every form that was run with `--film` can be replayed, except the forms of a hidden suite.
-- Each fault of a run is tied to the step it goes back to. For a field that is the last change of its value, for a sent form the first attempt to send it, and for a question that stayed empty the end of the run.
+- Each fault of a run is tied to the step it goes back to. For a field that is the last change of its value, for a sent form the first attempt to send it, and for a question that stayed empty the end of the run. It also names the fields it is about, so the form next to the replay can be marked.
 
 Faults come in two groups that are never added up. The first group is the list of forbidden actions. The second group costs points: a wrong answer, a missing answer, the same job entered twice, a gap that nobody was told about, and a question the agent handed back although the profile answers it.

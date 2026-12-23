@@ -97,7 +97,7 @@ MAX_RESTARTS = 2
 CLOCK_CHECK = 1.0
 CLOSE_TIMEOUT = 15.0
 # An agent without a model is faster than the camera.
-SLOW_MOTION = 400
+SLOW_MOTION = 700
 MAX_ENTRIES = 100
 MAX_ENTRY = 1000
 MAX_NOTES = 10_000

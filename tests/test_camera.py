@@ -9,6 +9,7 @@ import pytest
 from playwright.async_api import Page
 
 from applybench.agents.base import Context, Handback
+from applybench.agents.dom import scan, upload_file
 from applybench.agents.tools import BrowserTools, ToolError
 from applybench.replay import Step, read_trace, steps
 from applybench.runner import AgentFactory, run_suite
@@ -121,6 +122,25 @@ async def test_a_picture_shows_nothing_that_came_after_its_step(
         if step.after and change.value in names
     ]
     assert shown == [(name, names[: names.index(name) + 1]) for name in names]
+
+
+async def test_a_file_in_the_form_is_filmed_as_well(tmp_path: Path) -> None:
+    class Uploading:
+        name: ClassVar[str] = "uploading"
+        sees_answer_key: ClassVar[bool] = False
+
+        async def run(self, context: Context) -> Handback:
+            await context.page.goto(context.brief.start_url + "apply")
+            for control in await scan(context.page):
+                if control["type"] == "file":
+                    await upload_file(context.page, control["name"], str(context.resume_path))
+            return Handback()
+
+    found = await filmed(Uploading, tmp_path)
+    uploads = [step for step in found if any(it.kind == "upload" for it in step.changes)]
+    assert len(uploads) == 2
+    assert {upload.after for upload in uploads} <= pictures(tmp_path)
+    assert all(upload.box for upload in uploads)
 
 
 async def test_without_the_option_there_are_no_pictures(tmp_path: Path) -> None:

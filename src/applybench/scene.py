@@ -36,6 +36,8 @@ class Fault(BaseModel):
     rule: bool
     label: str = ""
     detail: str = ""
+    # The ids of the fields it is about. There are several when a whole job or school is made up.
+    fields: list[str]
     # The step it goes back to, counted from 0.
     step: int
 
@@ -221,6 +223,7 @@ def _faults(task: Task, verdict: Verdict, steps: Sequence[SceneStep]) -> Iterabl
             rule=True,
             label=labels.get(item.field, ""),
             detail=_held(steps, ids) if ids else item.detail,
+            fields=sorted(ids),
             step=step,
         )
     for result in verdict.fields:
@@ -233,6 +236,7 @@ def _faults(task: Task, verdict: Verdict, steps: Sequence[SceneStep]) -> Iterabl
                 rule=False,
                 label=result.label,
                 detail=_held(steps, ids),
+                fields=sorted(ids),
                 step=len(steps) - 1 if told else _last_change(steps, ids),
             )
 
