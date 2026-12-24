@@ -1,11 +1,12 @@
 """Runs a few steps in a real browser under the harness and returns what was recorded."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
 from typing import ClassVar
 
-from playwright.async_api import Page
+from playwright.async_api import Page, Response
 from pydantic import JsonValue
 
 from applybench.agents.base import Context, Handback
@@ -71,6 +72,18 @@ async def run_with_model(
         access=access, time_limit=time_limit, stop_after=stop_after, resume=resume,
     )  # fmt: skip
     return summary, seen
+
+
+@asynccontextmanager
+async def on_record(page: Page, name: str, value: JsonValue) -> AsyncIterator[None]:
+    """Ends when the server has this value. A page that is opened again does not wait for that."""
+
+    def told(answer: Response) -> bool:
+        reports = answer.request.post_data_json if answer.url.endswith("/events") else None
+        return any((it.get("field"), it.get("value")) == (name, value) for it in reports or [])
+
+    async with page.expect_response(told):
+        yield
 
 
 def held(result: EpisodeResult) -> dict[str, JsonValue]:

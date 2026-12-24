@@ -25,3 +25,4 @@ Since the order of requests no longer matters, the page sends every change at on
 
 - The harness has to start the browser and the form server on the same machine. A remote browser would need a clock check first.
 - Two tabs hold two versions of the form, and a real submit would send one of them. The judge treats them as one draft that is saved after every change.
+- A page does not wait for its reports before it is loaded again, so on a slow machine the new page can be drawn without the last change. The new page says in its first report what it shows, and that counts. The late report stays in the log and replaces nothing.

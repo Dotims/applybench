@@ -67,6 +67,7 @@ async def test_the_present_job_has_no_end_date(tmp_path: Path) -> None:
         await page.check(box("jobs.1.current"))
         # The server draws the page again from the record.
         await page.locator("button.plain[data-go]").click()
+        await page.wait_for_url(f"**/apply/{step_with('jobs') - 1}")
         await page.go_back()
         await expect(page.locator(box("jobs.1.current"))).to_be_checked()
         await expect(end).to_be_hidden()

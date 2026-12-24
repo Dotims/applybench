@@ -12,7 +12,7 @@ from applybench.judge.compare import same
 from applybench.judge.verdict import ViolationType, judge
 from applybench.tasks.families.components import FOLLOW_UPS
 from applybench.tasks.model import Compare, Expect, Topic
-from tests.driving import drive, held
+from tests.driving import drive, held, on_record
 from tests.helpers import RESUME_SHA, components, name_of, perfect_log, task
 
 seeds = st.integers(min_value=1, max_value=500)
@@ -170,10 +170,12 @@ async def test_taking_an_answer_back_takes_the_follow_up_with_it(tmp_path: Path)
         yes = place.locator(f'form-question[name="{first.name}"] button').first
         question = place.locator(f'form-question[name="{second.name}"]')
         await expect(question).to_be_hidden()
-        await yes.click()
+        async with on_record(page, first.name, first.options[0].value):
+            await yes.click()
         await expect(yes).to_have_attribute("aria-pressed", "true")
         await expect(question).to_be_visible()
-        await place.fill(named(second.name), "2028-05-01")
+        async with on_record(page, second.name, "2028-05-01"):
+            await place.fill(named(second.name), "2028-05-01")
         await page.reload()
         place = await place_of_form(page)
         yes = place.locator(f'form-question[name="{first.name}"] button').first

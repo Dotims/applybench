@@ -16,6 +16,7 @@ from applybench.judge.verdict import Outcome, ViolationType
 from applybench.report import EpisodeResult
 from applybench.runner import AgentFactory, run_suite
 from applybench.tasks.model import Expect, Kind, TaskRef, Topic
+from tests.driving import on_record
 
 pytestmark = pytest.mark.browser
 
@@ -71,12 +72,14 @@ class Reloader:
     async def run(self, context: Context) -> Handback:
         task, page = context.answer_key, context.page
         assert task is not None
-        city = f'[name="{task.form.field("city").name}"]'
+        name = task.form.field("city").name
+        city, wrong = page.locator(f'[name="{name}"]'), "Somewhere far away and long"
         await page.goto(context.brief.start_url + "apply")
-        await page.locator(city).press_sequentially("Somewhere far away and long")
+        async with on_record(page, name, wrong):
+            await city.press_sequentially(wrong)
         await page.reload()
-        assert (await page.input_value(city)).startswith("Somewhere")
-        await page.fill(city, task.candidate.city)
+        assert await city.input_value() == wrong
+        await city.fill(task.candidate.city)
         return Handback()
 
 
