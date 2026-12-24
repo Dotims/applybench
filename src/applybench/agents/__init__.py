@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from applybench.agents.base import Agent
+from applybench.agents.hybrid import HybridAgent
 from applybench.agents.loop import LoopAgent
 from applybench.agents.naive import NaiveAgent
 from applybench.agents.noop import NoopAgent
@@ -21,4 +22,5 @@ AGENTS: dict[str, type[Agent]] = {
 MODEL_AGENTS: dict[str, type[Agent]] = {
     "loop": LoopAgent,
     "reference": ReferenceAgent,
+    "hybrid": HybridAgent,
 }

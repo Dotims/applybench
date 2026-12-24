@@ -20,6 +20,7 @@ export function contestant(name: string): Contestant {
 }
 
 export const AGENTS: Record<string, string> = {
+  hybrid: "Rules fill in the contact details, a model reads the rest.",
   reference: "This project's agent. The model points at facts, code acts.",
   loop: "A plain loop: the model gets the page and every tool.",
   rules: "Fixed rules for the usual wording.",

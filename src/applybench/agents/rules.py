@@ -59,7 +59,7 @@ _COUNTRIES = (
     ("ukraine", "ukraina"),
 )
 
-_TEXT_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+CONTACT_DETAILS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"first name|given name|^imię", re.I), "given_name"),
     (re.compile(r"last name|surname|family name|nazwisko", re.I), "family_name"),
     (re.compile(r"e-?mail", re.I), "email"),
@@ -118,7 +118,7 @@ class RulesAgent:
             "profile": links.get("profile") if isinstance(links, dict) else None,
             "website": links.get("website") if isinstance(links, dict) else None,
         }
-        for pattern, key in _TEXT_RULES:
+        for pattern, key in CONTACT_DETAILS:
             if pattern.search(label):
                 value = known[key]
                 return str(value) if value else None

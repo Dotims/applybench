@@ -32,3 +32,4 @@ One file per decision: context, decision, rejected options, consequences.
 | [0026](0026-no-dependency-on-browsergym.md) | The harness does not depend on BrowserGym |
 | [0027](0027-the-service-judges-again.md) | The results service keeps the evidence and judges it again |
 | [0028](0028-containers-for-what-stays-running.md) | Containers are for what stays running |
+| [0029](0029-rules-fill-in-the-contact-details.md) | Rules fill in the contact details before a model is asked |

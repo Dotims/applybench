@@ -222,7 +222,7 @@ Why things are the way they are is in the [decision log](docs/decisions/README.m
 - The forms copy patterns of real ones. A result here is no promise for the site of a particular employer.
 - With 26 forms the intervals are wide. Two agents whose intervals overlap may be equally good.
 - Open questions, such as why somebody wants the job, are handed back to the candidate. Whether an agent could answer them well is not measured.
-- The agent called `reference` was written by the author of the forms. Its instructions were tuned on separate examples, but it knows what kinds of controls exist.
+- The agents called `reference` and `hybrid` were written by the author of the forms. Their instructions were tuned on separate examples, but they know what kinds of controls exist.
 - The versions of the tasks and of the results are drafts until 1.0.
 
 ## Related work
