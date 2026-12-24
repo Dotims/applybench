@@ -10,8 +10,8 @@
 | Model gateway with prices, limits and recorded answers | Done |
 | Reference agent, a plain tool loop, MCP server, programs from outside | Done |
 | Trace and pictures of every step, export, static site with ranking and replays | Done |
-| Results of small open models on a laptop | In progress |
-| Article on why agents fail on application forms | Written, the part about models follows their results |
+| Results of small open models on a laptop | First results on the suite with 26 forms |
+| Article on why agents fail on application forms | Written |
 | GitHub Actions for the checks, the site and the published results | Done |
 | Results service: FastAPI and PostgreSQL, judges every run again from its raw events | Done |
 | Tools of model vendors for computer use, tried against a fake provider | Later |

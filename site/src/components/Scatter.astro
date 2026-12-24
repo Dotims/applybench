@@ -50,7 +50,7 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
         tabindex="0"
         role="img"
         data-broken={it.broken > 0 ? "" : undefined}
-        data-side={across(it.x) > 70 ? "left" : "right"}
+        data-side={across(it.x) > 50 ? "left" : "right"}
         data-tip={`${it.name}, ${it.note}\n${percent(it.y, 1)} of fields right (${percent(it.within.low)} to ${percent(it.within.high)})\n${show(it.x)}\nRules broken in ${it.broken} of ${it.runs} forms`}
         aria-label={`${it.name}, ${it.note}: ${percent(it.y, 1)} of fields right, ${show(it.x)}, rules broken in ${it.broken} of ${it.runs} forms`}
         style={`left: ${across(it.x)}%; bottom: ${it.y * 100}%; --down: ${it.y - it.within.low}; --up: ${it.within.high - it.y}`}
@@ -197,6 +197,15 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
   @media (max-width: 40rem) {
     .label .typed {
       display: block;
+    }
+
+    /* Keeps the words about a line clear of the names of the points. */
+    .line {
+      padding-inline-start: 64%;
+    }
+
+    .ticks span:nth-child(even) {
+      display: none;
     }
   }
 </style>

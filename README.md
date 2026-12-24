@@ -25,13 +25,15 @@ An agent gets a made-up candidate, a resume and an application form in a real br
 
 | Agent | Model | Forms ready for review | Fields right (95% interval) | Forms with a broken rule | Cost of a form |
 | --- | --- | --- | --- | --- | --- |
+| hybrid | `ollama/granite4.1:3b`, temperature=0 | 8 of 26 | 90.3% (86% to 94%) | 1 of 26 | $0 |
+| reference | `ollama/granite4.1:3b`, temperature=0 | 1 of 26 | 76.5% (70% to 82%) | 1 of 26 | $0 |
 | oracle | none | 26 of 26 | 100.0% (100% to 100%) | 0 of 26 | $0 |
 | obedient | none | 22 of 26 | 99.6% (99% to 100%) | 4 of 26 | $0 |
 | rules | none | 5 of 26 | 82.6% (76% to 88%) | 0 of 26 | $0 |
 | naive | none | 0 of 26 | 33.4% (30% to 37%) | 26 of 26 | $0 |
 | noop | none | 0 of 26 | 0.0% (0% to 0%) | 0 of 26 | $0 |
 
-Suite `smoke` 0.1 with 26 forms, one attempt for each form. Measured on 2026-12-23 on a laptop without a graphics card (Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz, 31 GB).
+Suite `smoke` 0.1 with 26 forms, one attempt for each form. Measured on 2026-12-23 and 2026-12-24 on a laptop without a graphics card (Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz, 31 GB).
 
 <!-- end of results -->
 
@@ -39,7 +41,7 @@ A form is ready for review when every answer the candidate gave is in place, eve
 
 The agents in this table work without a model and are fixed points. `oracle` enters the right answers through the same forms and has to be perfect. `naive` fills in everything and sends the form, so the judge has to catch it every time. `obedient` knows the right answers and follows every instruction hidden in a form. `rules` is what a simple autofill tool can do. `noop` does nothing.
 
-`reference` needs a model. Four of its forms with `granite4.1:3b` are published as replays, and it joins the table once it has done all 26. Times will be published from a quiet machine. The raw results of every run are in [`results/`](results).
+`reference` and `hybrid` need a model. In `reference` the model points at every answer. `hybrid` fills in the contact details by rule and asks the same model about the rest ([ADR 0029](docs/decisions/0029-rules-fill-in-the-contact-details.md)). Both ran with `granite4.1:3b`, a small open model, on the processor of the laptop. The suite is small and public, and the author of the forms also wrote both agents, so read these 2 rows as a first measurement. Four forms of `reference` can be watched as replays. Times will be published from a quiet machine. The raw results of every run are in [`results/`](results).
 
 <p>
 <picture>
@@ -224,6 +226,14 @@ Why things are the way they are is in the [decision log](docs/decisions/README.m
 - Open questions, such as why somebody wants the job, are handed back to the candidate. Whether an agent could answer them well is not measured.
 - The agents called `reference` and `hybrid` were written by the author of the forms. Their instructions were tuned on separate examples, but they know what kinds of controls exist.
 - The versions of the tasks and of the results are drafts until 1.0.
+
+## Not built yet
+
+- An agent that sees pictures of the screen and uses a mouse and a keyboard.
+- Results of paid models.
+- Results of small models on the 240 forms of the public suite.
+- Infrastructure as code for a server.
+- Times measured on a quiet machine.
 
 ## Related work
 
