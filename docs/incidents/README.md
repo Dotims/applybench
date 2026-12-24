@@ -14,3 +14,4 @@ One file per serious bug found in the benchmark itself: what happened, how it wa
 | [0008](0008-a-program-could-look-up-the-answers.md) | A program could look up the answers |
 | [0009](0009-a-limit-started-again.md) | A limit on the costs started again with every restart |
 | [0010](0010-required-without-a-word.md) | Some required questions did not say so |
+| [0011](0011-left-before-it-arrived.md) | A tick on a page that was left at once could go missing |

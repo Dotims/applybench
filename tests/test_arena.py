@@ -81,6 +81,47 @@ async def test_the_reason_a_record_is_unconfirmed_is_in_the_log(client: httpx.As
     ]
 
 
+async def arrived(client: httpx.AsyncClient, episode: str, sent: dict[int, int]) -> bool:
+    response = await client.post(
+        f"/api/episodes/{episode}/arrived", json=sent, headers={"X-Arena-Token": TOKEN}
+    )
+    assert response.status_code == 200
+    return response.json() is True
+
+
+async def test_the_server_says_whether_all_changes_arrived(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("applybench.arena.app.MAX_DELAY", 0.1)
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    first, second = await load_form(client, episode), await load_form(client, episode)
+    # The page sends the first one again when it got no answer.
+    batches = [[change(first, 1, name, "A")] * 2, [change(first, 3, name, "Abc")]]
+    for batch in [*batches, [change(second, 1, name, "")]]:
+        await client.post(f"/a/{episode}/events", json=batch)
+
+    assert await arrived(client, episode, {})
+    assert await arrived(client, episode, {first: 1, second: 1})
+    assert not await arrived(client, episode, {first: 3, second: 1})
+    assert not await arrived(client, episode, {first: 1, second: 2})
+    await client.post(f"/a/{episode}/events", json=[change(first, 2, name, "Ab")])
+    assert await arrived(client, episode, {first: 3, second: 1})
+
+
+async def test_the_server_waits_for_a_change_that_is_on_its_way(client: httpx.AsyncClient) -> None:
+    episode = await new_episode(client)
+    name = task().form.field("city").name
+    load = await load_form(client, episode)
+
+    waiting = asyncio.create_task(arrived(client, episode, {load: 1}))
+    await asyncio.sleep(0.1)
+    assert not waiting.done()
+    await client.post(f"/a/{episode}/events", json=[change(load, 1, name, "A")])
+
+    assert await asyncio.wait_for(waiting, 2)
+
+
 async def test_the_control_api_needs_the_token(client: httpx.AsyncClient) -> None:
     assert (await client.post("/api/episodes", json=REF)).status_code == 401
     wrong = {"X-Arena-Token": "nope"}

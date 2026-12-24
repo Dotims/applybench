@@ -47,6 +47,8 @@ OPTIONS_DELAY = 0.15
 READING_DELAY = 0.8
 QUIET = 0.15
 MAX_WAIT = 1.5
+# Seconds a change may be on its way after the page that sent it is gone.
+MAX_DELAY = 5.0
 EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
@@ -128,6 +130,17 @@ def create_app(token: str) -> FastAPI:
     def resume(episode_id: str) -> Response:
         return Response(episode_or_404(episode_id).resume, media_type="application/pdf")
 
+    @app.post("/api/episodes/{episode_id}/arrived", dependencies=[Depends(control)])
+    async def arrived(episode_id: str, sent: dict[int, int]) -> bool:
+        """Waits for the changes that the harness saw leaving a page. False when some are lost."""
+        episode = episode_or_404(episode_id)
+        deadline = time.monotonic() + MAX_DELAY
+        while not episode.has_all(sent):
+            if time.monotonic() > deadline:
+                return False
+            await asyncio.sleep(0.02)
+        return True
+
     @app.post("/api/episodes/{episode_id}/finish", dependencies=[Depends(control)])
     async def finish(episode_id: str, report: Report) -> Finished:
         episode = episode_or_404(episode_id)
@@ -205,7 +218,9 @@ def create_app(token: str) -> FastAPI:
                 continue
             if not (1 <= item.load <= episode.loads and 1 <= item.seq <= MAX_SEQ):
                 refused += 1
-            elif item.kind == "submit_attempt":
+                continue
+            episode.note_arrival(item.load, item.seq)
+            if item.kind == "submit_attempt":
                 episode.record(
                     EventKind.SUBMIT_ATTEMPT,
                     load=item.load,

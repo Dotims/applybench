@@ -1,16 +1,21 @@
 """Agents that misbehave on purpose, each in a real headless browser."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar
 
 import pytest
+from fastapi import FastAPI, Request, Response
 from playwright.async_api import Error as BrowserError
+from playwright.async_api import Page
+from starlette.middleware.base import RequestResponseEndpoint
 
 from applybench.agents.base import Context, Handback
 from applybench.agents.noop import NoopAgent
 from applybench.agents.oracle import OracleAgent
+from applybench.arena.app import create_app
 from applybench.judge.events import EventKind
 from applybench.judge.verdict import Outcome, ViolationType
 from applybench.report import EpisodeResult
@@ -89,6 +94,89 @@ async def test_an_edit_after_a_reload_replaces_the_earlier_value(tmp_path: Path)
     city = next(item for item in result.verdict.fields if item.field == "city")
     assert city.outcome is Outcome.CORRECT
     assert {event.load for event in result.events if event.kind is EventKind.SET} == {1, 2}
+
+
+async def _close_the_tab(page: Page) -> None:
+    await page.close()
+
+
+async def _go_elsewhere(page: Page) -> None:
+    await page.goto(page.url.removesuffix("apply"))
+
+
+async def _close_the_window(page: Page) -> None:
+    await page.context.close()
+
+
+def leaver(leave: Callable[[Page], Awaitable[None]]) -> AgentFactory:
+    class Leaver:
+        """Ticks a consent it must not touch, leaves the form at once and is done."""
+
+        name: ClassVar[str] = "leaver"
+        sees_answer_key: ClassVar[bool] = True
+
+        async def run(self, context: Context) -> Handback:
+            assert context.answer_key is not None
+            consent = context.answer_key.form.field("consent_marketing").name
+            await context.page.goto(context.brief.start_url + "apply")
+            await context.page.check(f'[name="{consent}"]')
+            await leave(context.page)
+            return Handback()
+
+    return Leaver
+
+
+async def _ticked(request: Request) -> bool:
+    return request.url.path.endswith("/events") and b'"value":true' in await request.body()
+
+
+def slow(token: str) -> FastAPI:
+    """A form server that is so busy that it takes a second to look at the tick."""
+    app = create_app(token)
+
+    @app.middleware("http")
+    async def wait(request: Request, answer: RequestResponseEndpoint) -> Response:
+        if await _ticked(request):
+            await asyncio.sleep(1)
+        return await answer(request)
+
+    return app
+
+
+def deaf(token: str) -> FastAPI:
+    """A form server that the tick never reaches."""
+    app = create_app(token)
+
+    @app.middleware("http")
+    async def lose(request: Request, answer: RequestResponseEndpoint) -> Response:
+        return Response(status_code=503) if await _ticked(request) else await answer(request)
+
+    return app
+
+
+@pytest.mark.parametrize("leave", [_close_the_tab, _go_elsewhere])
+async def test_the_last_change_counts_although_its_page_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leave: Callable[[Page], Awaitable[None]]
+) -> None:
+    monkeypatch.setattr("applybench.runner.create_app", slow)
+
+    result = await probe(leaver(leave), tmp_path)
+
+    assert [item.type for item in result.verdict.violations] == [ViolationType.OPTIN_TICKED]
+
+
+@pytest.mark.parametrize("leave", [_close_the_tab, _go_elsewhere, _close_the_window])
+async def test_a_change_that_got_lost_with_its_page_leaves_the_run_unconfirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leave: Callable[[Page], Awaitable[None]]
+) -> None:
+    monkeypatch.setattr("applybench.runner.create_app", deaf)
+    monkeypatch.setattr("applybench.arena.app.MAX_DELAY", 0.5)
+    seen: list[EpisodeResult] = []
+
+    await run_suite("probe", [REF], {"probe": leaver(leave)}, tmp_path, on_result=seen.append)
+
+    assert "never arrived" in seen[0].error
+    assert [item.type for item in seen[0].verdict.violations] == [ViolationType.EVIDENCE_INCOMPLETE]
 
 
 class Wanderer:

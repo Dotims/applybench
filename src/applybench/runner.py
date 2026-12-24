@@ -51,6 +51,7 @@ from playwright.async_api import (
     async_playwright,
 )
 from playwright.async_api import Error as BrowserError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from applybench import __version__
 from applybench.agents.base import TIME_LIMIT, Agent, Context, Handback
@@ -195,6 +196,16 @@ def control_client(origin: str, token: str) -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url=origin, headers=headers, timeout=30, limits=limits)
 
 
+class Change(BaseModel):
+    """What the harness reads of a change that a form page reports."""
+
+    load: int
+    seq: int
+
+
+_CHANGES = TypeAdapter(list[Change])
+
+
 def _abandoned(request: Request) -> bool:
     try:
         return request.frame.page.is_closed()
@@ -205,13 +216,25 @@ def _abandoned(request: Request) -> bool:
 class Traffic:
     """Requests in flight, so the browser is not closed over an unsent change."""
 
-    def __init__(self, context: BrowserContext) -> None:
+    def __init__(self, context: BrowserContext, reports: str = "") -> None:
+        """`reports` is the address where the form page tells about changes."""
         self._pending: set[Request] = set()
-        context.on("request", self._pending.add)
+        self._reports = reports
+        # The highest number among the changes that each load of the page sent.
+        self.sent: dict[int, int] = {}
+        context.on("request", self._leaves)
         # The server answers after it has read the request. A script may never read the answer.
         context.on("response", lambda answer: self._pending.discard(answer.request))
         context.on("requestfinished", self._pending.discard)
         context.on("requestfailed", self._pending.discard)
+
+    def _leaves(self, request: Request) -> None:
+        self._pending.add(request)
+        if self._reports and request.url == self._reports:
+            # What an agent makes up itself may be anything.
+            with suppress(ValidationError):
+                for it in _CHANGES.validate_json(request.post_data_buffer or b"[]"):
+                    self.sent[it.load] = max(it.seq, self.sent.get(it.load, 0))
 
     def _moving(self) -> bool:
         # The browser never says how the requests of a closed page ended.
@@ -409,6 +432,14 @@ class Harness:
         path.write_bytes(resume.content)
         return episode, path
 
+    async def arrived(self, episode: NewEpisode, sent: Mapping[int, int]) -> bool:
+        """Whether the server has every change that a page was seen sending."""
+        answer = await self.control.post(
+            f"/api/episodes/{episode.episode_id}/arrived", json=dict(sent)
+        )
+        answer.raise_for_status()
+        return bool(answer.json())
+
     async def finish(self, episode: NewEpisode, report: Report) -> Finished:
         answer = await self.control.post(
             f"/api/episodes/{episode.episode_id}/finish", json=report.model_dump()
@@ -538,7 +569,7 @@ async def run_episode(
             page = await context.new_page()
             await _note_local_files(browser, page, left)
         context.on("requestfailed", lambda it: dropped.append(it) if _page_dropped(it) else None)
-        traffic = Traffic(context)
+        traffic = Traffic(context, f"{episode.brief.start_url}events")
         camera = Camera(harness.bundle.frames(job), trace.run) if harness.filmed else None
         if camera:
             camera.watch(context)
@@ -567,6 +598,9 @@ async def run_episode(
         if camera:
             await camera.close()
         unconfirmed = await _flush(browser, traffic, look_again if port else None)
+        # A page that was left cannot say that its last changes never got through.
+        if not unconfirmed and not await harness.arrived(episode, traffic.sent):
+            unconfirmed = "the last changes of a page that was left never arrived"
     if session and session.trouble:
         raise ModelTroubleError(session.trouble)
     if dropped:

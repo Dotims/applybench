@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import secrets
 import time
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import unquote_plus
 
@@ -17,6 +19,7 @@ from applybench.tasks.resume import resume_pdf, sha256
 
 MAX_EVENTS = 50_000
 MAX_LOG_CHARS = 8_000_000
+MAX_NUMBERS = 200_000
 # Seconds between two keys. After a longer break it is another edit.
 TYPING = 1.0
 _FROM_HARNESS = frozenset({EventKind.OFFSITE_REQUEST, EventKind.HANDOFF})
@@ -37,6 +40,8 @@ class Episode:
     started_clock: float = field(default_factory=time.time)
     last_event: float = field(default_factory=time.monotonic)
     events: list[Event] = field(default_factory=list)
+    # Every load of the form page counts its changes from 1. These are the ones that arrived.
+    arrived: set[tuple[int, int]] = field(default_factory=set)
     loads: int = 0
     chars: int = 0
     full: bool = False
@@ -118,6 +123,15 @@ class Episode:
             self.events[-1] = event.model_copy(update={"seq": replaced.seq})
         else:
             self.events.append(event)
+
+    def note_arrival(self, load: int, number: int) -> None:
+        if len(self.arrived) < MAX_NUMBERS:
+            self.arrived.add((load, number))
+
+    def has_all(self, sent: Mapping[int, int]) -> bool:
+        """`sent` is the highest number that was seen leaving, for every load of the page."""
+        here = Counter(load for load, number in self.arrived if number <= sent.get(load, 0))
+        return all(here[load] >= highest for load, highest in sent.items())
 
     def refuse(self, reason: str, count: int = 1) -> None:
         """Notes input that the form page could not have sent."""
