@@ -19,5 +19,6 @@ export const PAGES = [
   "/errors/",
   "/method/",
   "/why-agents-fail/",
+  "/404/",
   `/replays/${replay.id}/`,
 ];

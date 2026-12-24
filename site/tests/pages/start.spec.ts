@@ -42,6 +42,13 @@ test("the ranking has a row for every contestant and a box for every form", asyn
   );
 });
 
+test("an unknown address leads back to the ranking", async ({ page }) => {
+  const answer = await page.goto("/nothing-here/");
+  expect(answer?.status()).toBe(404);
+  await page.getByRole("main").getByRole("link", { name: "ranking" }).click();
+  await expect(page.locator(".ranking .row")).toHaveCount(board.rows.length);
+});
+
 test("a box with a replay opens it", async ({ page }) => {
   await page.goto("/");
   await page.locator(".comb a.cell").first().click();

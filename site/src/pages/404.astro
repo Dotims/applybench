@@ -1,0 +1,20 @@
+---
+import Page from "../layouts/Page.astro";
+import { to } from "../lib/format";
+---
+
+<Page title="Page not found" description="There is no page at this address.">
+  <div class="wrap">
+    <h1>There is no page here</h1>
+    <p>
+      The address may be from an earlier version of the site. The <a href={to("/")}>ranking</a> and
+      the <a href={to("/replays/")}>list of replays</a> lead to everything there is.
+    </p>
+  </div>
+</Page>
+
+<style>
+  h1 {
+    margin-block: 2.5rem 0.9rem;
+  }
+</style>
