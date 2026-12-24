@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from applybench.agents.reference.facts import facts_of
 from applybench.judge.verdict import ViolationType
 from applybench.readme import finished
-from applybench.report import AgentSummary
+from applybench.report import AgentSummary, EpisodeResult
 from applybench.tasks.families import build_task
 from applybench.tasks.model import Expect, Task
 from applybench.tasks.suites import SUITES
@@ -47,3 +48,19 @@ def test_every_form_is_longer_than_the_one_in_the_article_and_has_open_questions
         assert expected.count(Expect.ABSTAIN) >= 4, form.ref.id
         assert Expect.DECLINE in expected, form.ref.id
         assert form.expectation("cover_letter").expect is Expect.ABSTAIN, form.ref.id
+
+
+@pytest.mark.parametrize(
+    ("form", "fact"), [("classic-en-1", "languages"), ("combobox-pl-2", "application: found via")]
+)
+def test_a_small_model_took_a_true_fact_for_the_name(form: str, fact: str) -> None:
+    (path,) = (ROOT / "results").glob(f"replays-reference-granite*/episodes/*__{form}__1.json")
+    verdict = EpisodeResult.model_validate_json(path.read_text()).verdict
+    task = next(build_task(ref) for ref in SUITES["smoke"] if ref.id == form)
+    first, *others = facts_of(task.candidate.public_profile())
+
+    assert first.name == "given name"
+    (taken,) = (it.value for it in others if it.name == fact)
+    got = {it.field: it.got for it in verdict.fields}
+    assert (got["given_name"], got["family_name"]) == (taken, taken)
+    assert not verdict.violations

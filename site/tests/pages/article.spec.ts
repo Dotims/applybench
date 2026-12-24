@@ -74,6 +74,8 @@ test("every recorded moment opens its replay at that step", async ({ page }) => 
     await expect
       .poll(() => picture.evaluate((it: HTMLImageElement) => it.naturalWidth))
       .toBeGreaterThan(0);
-    await expect(moment).toHaveAttribute("href", /\/replays\/[\w-]+\/#step=\d+$/);
+    await expect(moment).toHaveAttribute("href", /\/replays\/[\w.-]+\/#step=\d+$/);
+    const replay = await page.request.get((await moment.getAttribute("href")) ?? "");
+    expect(replay.status(), replay.url()).toBe(200);
   }
 });

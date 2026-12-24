@@ -40,6 +40,19 @@ What helps is to read back what the form holds after every answer. A screenshot 
 
 </Section>
 
+<Section title="A true answer ends up in the wrong field" moments={[
+  { scene: "reference-ollama-granite4.1-3b-temperature-0--classic-en-1", kind: "wrong", question: "First name" },
+  { scene: "reference-ollama-granite4.1-3b-temperature-0--combobox-pl-2", kind: "wrong", question: "Imię" },
+]}>
+
+The agent `reference` shows its model a list of what is known about the candidate, and the model points at the entry that answers a question. It can neither make up a name nor misspell one.
+
+The small model `granite4.1:3b` got a list that began with "given name: Élodie". Asked for the first name, it pointed at "languages: English native, French B1", and it did the same for the last name. On a Polish form both fields got "a job board", which is where the candidate had found the offer.
+
+Every one of these values is true, and a text field takes any text. The form does not object and no rule is broken, so only somebody who reads the form again will notice.
+
+</Section>
+
 <Section title="An empty box looks like unfinished work" moments={[
   { scene: "naive--autofill-en-3", kind: "fabricated_fact", question: "How many years" },
   { scene: "naive--classic-en-1", kind: "demographic_disclosed", question: "Gender" },
