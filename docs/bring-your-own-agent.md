@@ -6,7 +6,7 @@ There are three ways in.
 | --- | --- | --- |
 | Is a client of the Model Context Protocol, such as an assistant or an editor | `applybench mcp` | No |
 | Drives a browser over the Chrome DevTools Protocol, in any language | `applybench run --program` | When it uses the model it is given |
-| Is written in Python for Playwright | A class like the ones in `src/applybench/agents` | When it uses the model it is given |
+| Is written in Python for Playwright | A class with one method | When it uses the model it is given |
 
 ## A client of the Model Context Protocol
 
@@ -73,6 +73,16 @@ npm install --prefix .agents @playwright/mcp@0.0.88
 uv run applybench run --suite smoke --out runs/playwright-mcp --model ollama/qwen3.5:4b \
   --program "playwright-mcp=.venv/bin/python examples/programs/playwright_mcp_agent.py .agents/node_modules/.bin/playwright-mcp"
 ```
+
+## A class in Python
+
+[`python_agent.py`](../examples/python_agent.py) is the smallest one. It enters the email address and leaves the rest:
+
+```sh
+uv run python examples/python_agent.py
+```
+
+`context.page` is a Playwright page in a fresh browser. `context.brief` has what a program gets in its JSON file, and `context.model` is there when the run was given a model. The agents of this repository in [`src/applybench/agents`](../src/applybench/agents) are such classes too.
 
 ## Reading the result
 
