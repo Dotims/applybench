@@ -30,6 +30,8 @@ CHANGED = "applybench.frame"
 QUALITY = 75
 # Seconds after which a run goes on without the picture.
 PATIENCE = 3.0
+# Seconds an element gets to come into view before its place is left out.
+SETTLED = 1.0
 # The form reports a change before the browser has painted it.
 PAINT = 0.05
 
@@ -60,8 +62,8 @@ class Camera:
             box = [round(side, 1) for side in place]
         elif place is not None:
             with suppress(BrowserError):
-                await place.scroll_into_view_if_needed(timeout=1000)
-                found = await place.bounding_box(timeout=1000)
+                await place.scroll_into_view_if_needed(timeout=SETTLED * 1000)
+                found = await place.bounding_box(timeout=SETTLED * 1000)
                 box = _rounded(found) if found else ()
         return {BEFORE: await self._picture(page), BOX: box}
 
