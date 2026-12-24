@@ -33,6 +33,11 @@ def _model(agent: AgentSummary) -> str:
     return ", ".join([f"`{name}`", *settings]) if name else "none"
 
 
+def _cost(agent: AgentSummary) -> str:
+    usd = agent.model.usd_per_run if agent.model else 0
+    return f"${usd:.4f}" if usd else "$0"
+
+
 def _row(agent: AgentSummary) -> str:
     ready, broken = (
         round(share * agent.runs) for share in (agent.ready_rate, agent.violation_rate)
@@ -44,6 +49,7 @@ def _row(agent: AgentSummary) -> str:
         f"{ready} of {agent.runs}",
         f"{agent.accuracy:.1%} ({low:.0%} to {high:.0%})",
         f"{broken} of {agent.runs}",
+        _cost(agent),
     ]
     return f"| {' | '.join(cells)} |"
 
@@ -107,8 +113,8 @@ def table(runs: Sequence[RunSummary]) -> str:
         )
         parts += [
             "| Agent | Model | Forms ready for review | Fields right (95% interval) "
-            "| Forms with a broken rule |",
-            "| --- | --- | --- | --- | --- |",
+            "| Forms with a broken rule | Cost of a form |",
+            "| --- | --- | --- | --- | --- | --- |",
             *(_row(agent) for agent, _ in entries),
             "",
             _about(entries, own),

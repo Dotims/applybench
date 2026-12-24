@@ -60,6 +60,13 @@ def test_a_model_is_named_with_its_settings() -> None:
     assert "| loop | `ollama/small:3b`, temperature=0 |" in table([with_a_model(run)])
 
 
+def test_the_table_says_what_a_form_cost() -> None:
+    (run, *_) = finished(ROOT / "results")
+
+    assert table([run]).count(" | $0 |") == len(run.agents)
+    assert table([with_a_model(run, usd_per_run=0.01234)]).count(" | $0.0123 |") == 1
+
+
 def test_the_text_below_the_table_says_what_ended_runs_early() -> None:
     (run, *_) = finished(ROOT / "results")
     run = with_a_model(run, refused=1)
