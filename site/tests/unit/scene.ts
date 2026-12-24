@@ -10,6 +10,7 @@ export const field = (id: string, more: Partial<FormField> = {}): FormField => (
   start: "",
   outcome: "correct",
   reported: false,
+  scored: true,
   ...more,
 });
 
@@ -56,16 +57,21 @@ export const scene: Scene = {
   candidate: "Ada Example",
   seconds: 12,
   calls: 3,
-  correct: 1,
-  scored: 2,
+  correct: 2,
+  scored: 3,
   ready: false,
   notes: "",
   error: "",
   fields: [
     field("name"),
     field("city", { outcome: "wrong", want: "Leeds" }),
-    field("salary", { section: "The job", expect: "abstain", outcome: "fabricated" }),
-    field("news", { section: "The job", expect: "off", start: "ticked" }),
+    field("salary", {
+      section: "The job",
+      expect: "abstain",
+      outcome: "fabricated",
+      scored: false,
+    }),
+    field("news", { section: "The job", expect: "off", start: "ticked", outcome: "off" }),
   ],
   steps: [
     step(1, { kind: "tool", title: "Open the form", after: "one.webp" }),

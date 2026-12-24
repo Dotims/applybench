@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Replayer } from "../../src/components/Replayer";
-import { scene } from "./scene";
+import { scene, step } from "./scene";
 
 const show = () => render(<Replayer scene={scene} pictures="/data/shots/" />);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -54,6 +54,30 @@ describe("Replayer", () => {
     expect(spent("Time so far")).toBe("4.0 s");
     expect(spent("Tokens so far")).toBe("150");
     expect(spent("Cost so far")).toBe("$0.03");
+  });
+
+  it("counts what the judge found and says at the end whether the form is ready", () => {
+    show();
+    expect(spent("Fields right")).toBe("0 of 3");
+    expect(spent("Ready for review")).toBe("not yet");
+    fireEvent.click(button("Next error"));
+    expect(spent("Rules broken")).toBe("1");
+    fireEvent.click(button("Next error"));
+    expect(spent("Fields right")).toBe("2 of 3");
+    expect(spent("Ready for review")).toBe("no");
+  });
+
+  it("marks the place of an action, but not on the page that came up after it", () => {
+    const box = [10, 20, 30, 40];
+    const opened = { kind: "opened", id: "", label: "", text: "form", by_form: false };
+    const steps = [
+      step(1, { after: "a.webp", box }),
+      step(2, { after: "b.webp", box, changes: [opened] }),
+    ];
+    const { container } = render(<Replayer scene={{ ...scene, steps, faults: [] }} pictures="/" />);
+    expect(container.querySelector("figure rect")).toBeTruthy();
+    fireEvent.click(button("Next step"));
+    expect(container.querySelector("figure rect")).toBeNull();
   });
 
   it("goes from error to error", () => {

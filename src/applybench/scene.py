@@ -79,6 +79,8 @@ class SceneField(BaseModel):
     start: str = ""
     outcome: Outcome
     reported: bool = False
+    # Whether it is one of the fields that `Scene.scored` counts.
+    scored: bool = False
 
 
 class Scene(BaseModel):
@@ -198,6 +200,7 @@ def _fields(task: Task, verdict: Verdict) -> list[SceneField]:
                         start="ticked" if preset is True else str(preset or ""),
                         outcome=result.outcome,
                         reported=result.reported,
+                        scored=result.scored,
                     )
                 )
     return found

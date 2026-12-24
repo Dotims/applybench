@@ -45,6 +45,11 @@ export function shotAt(steps: readonly Step[], now: number): Shot | null {
   return first ? { file: first.before || first.after, step: next } : null;
 }
 
+const TURNS = new Set(["opened", "external_opened", "submitted"]);
+
+/** Whether another page came up in this step, so a place on the old one means nothing any more. */
+export const turnsPage = (step: Step): boolean => step.changes.some(({ kind }) => TURNS.has(kind));
+
 export interface Spent {
   usd: number;
   tokens: number;
@@ -78,6 +83,23 @@ export function markAt(scene: Scene, field: FormField, now: number): Mark {
   );
   const over = now >= scene.steps.length - 1;
   return about.length === 0 && (over || (last >= 0 && last <= now)) ? "right" : "later";
+}
+
+export interface Tally {
+  /** Fields whose right answer is in place, of those that are scored. */
+  right: number;
+  broken: number;
+}
+
+/** What the judge would have counted by step `now`. At the end this is the published result. */
+export function tallyAt(scene: Scene, now: number): Tally {
+  const settled = scene.fields.filter(
+    (field) => field.scored && ["right", "gap"].includes(markAt(scene, field, now)),
+  );
+  return {
+    right: settled.length,
+    broken: scene.faults.filter((fault) => fault.rule && fault.step <= now).length,
+  };
 }
 
 export interface Section {

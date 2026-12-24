@@ -153,6 +153,7 @@ const scene = z.object({
       start: z.string(),
       outcome: z.string(),
       reported: z.boolean(),
+      scored: z.boolean(),
     }),
   ),
   steps: z.array(step),

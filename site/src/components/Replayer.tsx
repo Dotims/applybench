@@ -21,6 +21,8 @@ import {
   shotAt,
   spending,
   stepFromHash,
+  tallyAt,
+  turnsPage,
 } from "../lib/replay";
 import { Changes } from "./Changes";
 import { Icon } from "./Icon";
@@ -148,7 +150,8 @@ export function Replayer({ scene, pictures }: Props) {
   };
 
   const shot = before && step.before ? { file: step.before, step: now } : shotAt(steps, now);
-  const box = shot?.step === now && step.box.length === 4 ? step.box : null;
+  const inView = shot?.step === now && (before || !turnsPage(step));
+  const box = inView && step.box.length === 4 ? step.box : null;
   const ahead = nearestFault(marks, now, 1);
   const behind = nearestFault(marks, now, -1);
   const { usd, tokens } = spent[now] ?? { usd: 0, tokens: 0 };
@@ -343,6 +346,9 @@ export function Replayer({ scene, pictures }: Props) {
         moving={playing}
         lang={lang}
         mark={(field) => markAt(scene, field, now)}
+        tally={tallyAt(scene, now)}
+        scored={scene.scored}
+        ready={now === last ? scene.ready : null}
       />
 
       {scene.faults.length > 0 && (

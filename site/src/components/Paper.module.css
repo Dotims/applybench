@@ -17,6 +17,36 @@
   letter-spacing: 0;
 }
 
+.tally {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block-end: 1px solid var(--rule);
+}
+
+.tally div {
+  padding: 0.35rem 0.9rem 0.45rem;
+}
+
+.tally div + div {
+  border-inline-start: 1px solid var(--rule);
+}
+
+.tally dt {
+  color: var(--print);
+  font-size: 0.8125rem;
+  font-stretch: 86%;
+  white-space: nowrap;
+}
+
+.tally dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tally [data-broken] dd {
+  color: var(--pen-ink);
+}
+
 .list {
   position: relative;
   flex: 1;

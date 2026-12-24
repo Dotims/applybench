@@ -170,6 +170,14 @@ def shown_ids(shown: Scene) -> set[str]:
     return {field.id for field in shown.fields}
 
 
+@pytest.mark.parametrize("family", ["classic", "autofill"])
+def test_every_field_says_whether_it_is_scored(tmp_path: Path, family: str) -> None:
+    subject = task(3, family=family)
+    shown = seen(subject, perfect_log(subject), tmp_path)
+    assert sum(field.scored for field in shown.fields) == shown.scored > 0
+    assert any(not field.scored for field in shown.fields)
+
+
 @pytest.mark.parametrize("family", ["autofill", "components"])
 def test_the_form_starts_with_what_it_brings_along(tmp_path: Path, family: str) -> None:
     subject = task(3, family=family)

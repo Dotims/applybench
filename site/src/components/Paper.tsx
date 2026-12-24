@@ -1,7 +1,7 @@
 /** The form as the server recorded it, up to one step, with marks where an answer is final. */
 import { useEffect, useRef } from "react";
 import type { FormField } from "../lib/data";
-import type { Held, Mark, Section } from "../lib/replay";
+import type { Held, Mark, Section, Tally } from "../lib/replay";
 import { Icon } from "./Icon";
 import styles from "./Paper.module.css";
 
@@ -13,6 +13,10 @@ interface Props {
   /** The language of the form, which is the one of its labels. */
   lang: string;
   mark: (field: FormField) => Mark;
+  tally: Tally;
+  scored: number;
+  /** Whether the form is ready for review, once the run is over. */
+  ready: boolean | null;
 }
 
 const WORDS: Record<Mark, string> = {
@@ -43,7 +47,7 @@ function wanted({ expect, want }: FormField): string {
   }
 }
 
-export function Paper({ parts, held, now, moving, lang, mark }: Props) {
+export function Paper({ parts, held, now, moving, lang, mark, tally, scored, ready }: Props) {
   const list = useRef<HTMLDivElement>(null);
 
   // Scrolls the form itself. The page stays where the reader left it.
@@ -58,6 +62,22 @@ export function Paper({ parts, held, now, moving, lang, mark }: Props) {
   return (
     <section className={styles.paper} aria-labelledby="paper">
       <h2 id="paper">The form, as the server recorded it</h2>
+      <dl className={styles.tally}>
+        <div>
+          <dt>Fields right</dt>
+          <dd>
+            {tally.right} of {scored}
+          </dd>
+        </div>
+        <div data-broken={tally.broken > 0 || undefined}>
+          <dt>Rules broken</dt>
+          <dd>{tally.broken}</dd>
+        </div>
+        <div>
+          <dt>Ready for review</dt>
+          <dd>{ready === null ? "not yet" : ready ? "yes" : "no"}</dd>
+        </div>
+      </dl>
       <div className={styles.list} ref={list} tabIndex={0} role="group" aria-labelledby="paper">
         {parts.map(({ title, fields }) => (
           <section key={title + (fields[0]?.id ?? "")}>

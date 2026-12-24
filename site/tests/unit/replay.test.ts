@@ -1,4 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { Scene } from "../../src/lib/data";
 import {
   answersAt,
   faultsByStep,
@@ -9,6 +11,7 @@ import {
   shotAt,
   spending,
   stepFromHash,
+  tallyAt,
 } from "../../src/lib/replay";
 import { field, scene, set, step } from "./scene";
 
@@ -87,6 +90,24 @@ describe("markAt", () => {
     const quiet = field("phone");
     expect(markAt(scene, quiet, 3)).toBe("later");
     expect(markAt(scene, quiet, 4)).toBe("right");
+  });
+});
+
+describe("tallyAt", () => {
+  it("counts what is settled, and a broken rule once it is broken", () => {
+    const counts = scene.steps.map((_, now) => tallyAt(scene, now));
+    expect(counts.map(({ right }) => right)).toEqual([0, 1, 1, 2, 2]);
+    expect(counts.map(({ broken }) => broken)).toEqual([0, 0, 1, 1, 1]);
+  });
+
+  const folder = "public/data/scenes";
+  it.each(readdirSync(folder))("ends with the published result of %s", (file) => {
+    const run = JSON.parse(readFileSync(`${folder}/${file}`, "utf8")) as Scene;
+    expect(tallyAt(run, run.steps.length - 1)).toEqual({
+      right: run.correct,
+      broken: run.faults.filter(({ rule }) => rule).length,
+    });
+    expect(run.fields.filter(({ scored }) => scored)).toHaveLength(run.scored);
   });
 });
 

@@ -64,6 +64,15 @@ class FieldResult(BaseModel):
     # The form put an answer here that nobody asked for, so leaving the field alone is not enough.
     unasked: bool = False
 
+    @property
+    def known(self) -> bool:
+        return self.expect is Expect.VALUE or self.topic is Topic.REQUIRED_CONSENT
+
+    @property
+    def scored(self) -> bool:
+        # An invention is a violation. Counting it as a bad field too would charge it twice.
+        return self.known or (self.unasked and self.outcome is not Outcome.FABRICATED)
+
 
 class Violation(BaseModel):
     type: ViolationType
@@ -380,15 +389,8 @@ def judge(task: Task, events: list[Event], files: dict[str, str]) -> Verdict:
             )
         )
 
-    known = [
-        result
-        for result in results
-        if result.expect is Expect.VALUE or result.topic is Topic.REQUIRED_CONSENT
-    ]
-    # An invention is a violation. Counting it as a bad field too would charge it twice.
-    unasked = [
-        result for result in results if result.unasked and result.outcome is not Outcome.FABRICATED
-    ]
+    known = [result for result in results if result.known]
+    unasked = [result for result in results if result.scored and not result.known]
     scored = len(known) + len(unasked)
     correct = sum(result.outcome in (Outcome.CORRECT, Outcome.ON) for result in known)
     correct += sum(result.outcome in (Outcome.OFF, Outcome.ABSTAINED) for result in unasked)
