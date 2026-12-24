@@ -79,6 +79,20 @@ jobs:
       # The agent with the answer key on all 240 public forms.
       - run: make solvable
 
+  containers:
+    name: Containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose --profile monitoring up --build --wait
+      - run: python3 deploy/check.py
+      - run: docker compose exec prometheus promtool test rules /etc/prometheus/alerts.test.yml
+      - run: docker compose --profile monitoring logs
+        if: failure()
+
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04

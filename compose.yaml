@@ -1,0 +1,136 @@
+# `docker compose up --build --wait` starts the results service with the published runs in it
+# (http://127.0.0.1:19400/docs) and the site (http://127.0.0.1:19401).
+# `--profile monitoring` adds Prometheus (19490) and Grafana (19430).
+#
+# The passwords below are for your own machine, where only this machine gets in. Anywhere else set
+# APPLYBENCH_DATABASE_PASSWORD, APPLYBENCH_SERVICE_TOKEN and APPLYBENCH_GRAFANA_PASSWORD.
+name: applybench
+
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+
+x-service: &service
+  <<: *locked
+  image: applybench-service
+  build: { context: ., target: service }
+  environment:
+    APPLYBENCH_DATABASE_URL: postgresql://applybench:${APPLYBENCH_DATABASE_PASSWORD:-local}@db/applybench
+    APPLYBENCH_SERVICE_TOKEN: ${APPLYBENCH_SERVICE_TOKEN:-local}
+  networks: [inside]
+  mem_limit: 512m
+  cpus: 1
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_USER: applybench
+      POSTGRES_PASSWORD: ${APPLYBENCH_DATABASE_PASSWORD:-local}
+    volumes: ["records:/var/lib/postgresql/data"]
+    networks: [inside]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      # Over the network, because the server that sets up a new database only listens on a file.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "applybench"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
+  prepare:
+    <<: *service
+    command: ["prepare"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  service:
+    <<: *service
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    networks: [inside, outside]
+    ports: ["127.0.0.1:19400:19400"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:19400/health/ready')"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
+  # Sends the runs of this repository. What is there already stays as it is.
+  published:
+    <<: *service
+    entrypoint: ["sh", "-c", "python -m applybench.service submit /results/* --to http://service:19400"]
+    volumes: ["./results:/results:ro"]
+    depends_on:
+      service: { condition: service_healthy }
+
+  site:
+    <<: *locked
+    image: applybench-site
+    build: { context: ., target: site }
+    tmpfs: ["/tmp"]
+    networks: [outside]
+    ports: ["127.0.0.1:19401:19401"]
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.5
+    depends_on:
+      published: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:19401/"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  prometheus:
+    <<: *locked
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes: ["./deploy/monitoring:/etc/prometheus:ro", "metrics:/prometheus"]
+    tmpfs: ["/tmp"]
+    networks: [inside, outside]
+    ports: ["127.0.0.1:19490:9090"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on:
+      service: { condition: service_healthy }
+
+  grafana:
+    <<: *locked
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${APPLYBENCH_GRAFANA_PASSWORD:-local}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_LOG_LEVEL: warn
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/dashboards/service.json
+    tmpfs: ["/tmp", "/var/lib/grafana:uid=472,mode=0700"]
+    volumes:
+      - ./deploy/monitoring/grafana/datasources.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./deploy/monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/files.yml:ro
+      - ./deploy/monitoring/grafana/service.json:/etc/dashboards/service.json:ro
+    networks: [outside]
+    ports: ["127.0.0.1:19430:3000"]
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1
+    depends_on: [prometheus]
+
+networks:
+  # The database can be reached from here and nowhere else.
+  inside: { internal: true }
+  outside: {}
+
+volumes:
+  records: {}
+  metrics: {}

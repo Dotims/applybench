@@ -1,0 +1,53 @@
+# promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a service that is gone
+    interval: 1m
+    input_series:
+      - series: up{job="applybench", instance="service:19400"}
+        values: 1 1 0 0 0 0
+    alert_rule_test:
+      - { eval_time: 3m, alertname: ServiceDown, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: applybench, instance: "service:19400" }
+            exp_annotations:
+              summary: The results service does not answer.
+              do: Read `docker compose logs service`. It stops when the database is gone for good.
+
+  - name: one failure in 10 is too many, one in 100 is not
+    interval: 1m
+    input_series:
+      - series: applybench_request_seconds_count{job="a", status="200"}
+        values: 0+90x30
+      - series: applybench_request_seconds_count{job="a", status="503"}
+        values: 0+1x14 24+10x15
+    alert_rule_test:
+      - { eval_time: 14m, alertname: RequestsFail, exp_alerts: [] }
+      - eval_time: 29m
+        alertname: RequestsFail
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: More than 2 of 100 requests fail.
+              do: 503 means that no connection to the database was free. See the panel with connections.
+
+  - name: a verdict that somebody made up
+    interval: 1m
+    input_series:
+      - series: applybench_forms_judged_total{agreed="yes"}
+        values: 0+5x90
+      - series: applybench_forms_judged_total{agreed="no"}
+        values: 0x20 1x70
+    alert_rule_test:
+      - { eval_time: 15m, alertname: VerdictsDiffer, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: VerdictsDiffer
+        exp_alerts:
+          - exp_labels: { severity: look, agreed: "no" }
+            exp_annotations:
+              summary: A sender came to another verdict than the service on the same record.
+              do: Either the sender has another version of the judge or the verdict was changed.

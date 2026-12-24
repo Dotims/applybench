@@ -15,7 +15,8 @@
 | GitHub Actions for the checks, the site and the published results | Done |
 | Results service: FastAPI and PostgreSQL, judges every run again from its raw events | Done |
 | Tools of model vendors for computer use, tried against a fake provider | Later |
-| Container images, infrastructure as code, monitoring | Later |
+| Container images, one command for service, database and site, monitoring | Done |
+| Infrastructure as code for one small server, checked without an account | Later |
 | Results of paid models | Open, depends on a budget |
 
 ## Order of the results

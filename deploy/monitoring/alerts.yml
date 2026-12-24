@@ -1,0 +1,46 @@
+groups:
+  - name: applybench
+    rules:
+      - alert: ServiceDown
+        expr: up{job="applybench"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: The results service does not answer.
+          do: Read `docker compose logs service`. It stops when the database is gone for good.
+
+      - alert: RequestsFail
+        expr: |
+          sum(rate(applybench_request_seconds_count{status=~"5.."}[5m]))
+            / sum(rate(applybench_request_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: More than 2 of 100 requests fail.
+          do: 503 means that no connection to the database was free. See the panel with connections.
+
+      - alert: ReadingIsSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le, route) (
+            rate(applybench_request_seconds_bucket{method="GET", route!~"/health/.*|/metrics"}[10m])
+          )) > 1
+        for: 10m
+        labels: { severity: look }
+        annotations:
+          summary: One in 20 requests to {{ $labels.route }} takes longer than a second.
+          do: Rankings are stored ready to be read. Look for a missing index or a busy machine.
+
+      - alert: ConnectionsUsedUp
+        expr: applybench_database_connections_busy >= applybench_database_connections_max
+        for: 1m
+        labels: { severity: look }
+        annotations:
+          summary: Every connection to the database is in use.
+          do: Requests wait up to 10 seconds for one and then get the status 503.
+
+      - alert: VerdictsDiffer
+        expr: increase(applybench_forms_judged_total{agreed="no"}[1h]) > 0
+        labels: { severity: look }
+        annotations:
+          summary: A sender came to another verdict than the service on the same record.
+          do: Either the sender has another version of the judge or the verdict was changed.

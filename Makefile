@@ -1,4 +1,4 @@
-.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable results site site-ci site-setup site-data workflows audit
+.PHONY: setup fmt fmt-check lint typecheck test ci lock solvable results site site-ci site-setup site-data containers workflows audit audit-images
 
 setup:
 	uv sync
@@ -49,6 +49,13 @@ lock:
 solvable:
 	uv run applybench check --suite public --workers 4
 
+# Builds the images, starts everything in compose.yaml, looks whether it works and stops it again.
+containers:
+	docker compose --profile monitoring up --build --wait
+	python3 deploy/check.py && docker compose exec prometheus \
+		promtool test rules /etc/prometheus/alerts.test.yml; \
+		code=$$?; docker compose --profile monitoring down; exit $$code
+
 # The workflows of GitHub Actions: mistakes with actionlint, unsafe settings with zizmor.
 workflows:
 	uvx --from actionlint-py==1.7.12.25 actionlint
@@ -60,3 +67,15 @@ audit:
 	uv export --locked --no-emit-project --all-groups -q | uvx pip-audit==2.10.1 \
 		-r /dev/stdin --disable-pip --require-hashes --ignore-vuln GHSA-rr9w-vmjp-9cg9
 	cd site && pnpm audit --prod && pnpm audit --audit-level critical
+
+SCANNER = anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+
+# Known holes in both images that a newer base image or package would close.
+audit-images: audit-image-service audit-image-site
+
+audit-image-%:
+	docker compose build $*
+	mkdir -p runs/images
+	docker save applybench-$* --output runs/images/$*.tar
+	docker run --rm --volume $(CURDIR)/runs/images:/images:ro $(SCANNER) \
+		docker-archive:/images/$*.tar --only-fixed --fail-on high

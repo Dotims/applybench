@@ -1,0 +1,15 @@
+# Only what the images are made of. Everything else, secrets included, never reaches the builder.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+!results
+!site
+!deploy/nginx.conf
+**/__pycache__
+site/dist
+site/node_modules
+site/public/data
+site/test-results

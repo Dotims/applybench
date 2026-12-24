@@ -2,7 +2,26 @@
 
 A run leaves a directory behind, and the site is built from such directories. The service is for more than one person or machine: it keeps runs in PostgreSQL, judges every form again from its recorded events and ranks its own verdicts only. [ADR 0027](decisions/0027-the-service-judges-again.md) explains why it does not believe the verdicts it is sent.
 
-## Start it
+## Start it with containers
+
+```
+docker compose up --build --wait
+```
+
+This builds the images, creates the database, sends the runs of this repository to the service and starts two addresses: the service on `http://127.0.0.1:19400/docs` and the site with the ranking and the replays on `http://127.0.0.1:19401`. Nothing else has to be installed, and only your own machine can reach them.
+
+| Command | What it does |
+| --- | --- |
+| `docker compose --profile monitoring up --build --wait` | Adds Prometheus (port 19490) and Grafana with a dashboard of the service (port 19430) |
+| `docker compose logs service` | What the service has to say |
+| `docker compose down` | Stops everything and keeps the database. With `--volumes` the database goes too |
+| `make containers` | Starts everything, looks whether each part does its work, and stops it |
+
+The passwords in `compose.yaml` are for your own machine. Before anybody else can reach the service, set `APPLYBENCH_DATABASE_PASSWORD`, `APPLYBENCH_SERVICE_TOKEN` and `APPLYBENCH_GRAFANA_PASSWORD`.
+
+To update, get the new version and run the first command again. It waits until the new version has judged the stored forms before it takes the place of the old one.
+
+## Start it without containers
 
 It needs a PostgreSQL database, which can be empty.
 
@@ -41,4 +60,23 @@ uv run applybench export stored/*
 | `/health/live`, `/health/ready` | Whether the process runs, and whether it can work with its database |
 | `/metrics` | Numbers for Prometheus |
 
-Everything the service knows is in the database, so a dump of it is a full backup.
+## Watch it
+
+| Alert | When |
+| --- | --- |
+| `ServiceDown` | No answer for 2 minutes |
+| `RequestsFail` | More than 2 of 100 requests fail for 5 minutes |
+| `ReadingIsSlow` | One in 20 requests to an address takes longer than a second for 10 minutes |
+| `ConnectionsUsedUp` | Every connection to the database is in use for a minute |
+| `VerdictsDiffer` | A sender came to another verdict than the service |
+
+The rules are in [`deploy/monitoring/alerts.yml`](../deploy/monitoring/alerts.yml), with tests next to them. Prometheus only shows the alerts, because sending them somewhere takes an account that everybody has to choose for themselves.
+
+## Back it up
+
+Everything the service knows is in the database, so a dump of it is a full backup:
+
+```
+docker compose exec db pg_dump -U applybench -Fc applybench > applybench.dump
+docker compose exec -T db pg_restore -U applybench -d applybench --clean --if-exists < applybench.dump
+```

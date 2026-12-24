@@ -90,7 +90,7 @@ python_version = "3.12"
 strict = true
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["src", "tests", "deploy"]
 
 [[tool.mypy.overrides]]
 module = "axe_playwright_python.*"
