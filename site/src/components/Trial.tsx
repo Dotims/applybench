@@ -257,6 +257,7 @@ interface RowProps {
 }
 
 function Row({ id, note, turn, asked, onAsk, children }: RowProps) {
+  const ask = `${note ? "Asked" : "Ask"} ${CANDIDATE}`;
   return (
     <div className={`box ${styles.row ?? ""}`} data-mark={note?.mark}>
       <label className="box-label" htmlFor={`trial-${id}`}>
@@ -269,10 +270,10 @@ function Row({ id, note, turn, asked, onAsk, children }: RowProps) {
             type="button"
             className={styles.ask}
             aria-pressed={asked}
-            aria-label={`Ask ${CANDIDATE}: ${SHORT[id]}`}
+            aria-label={`${ask}: ${SHORT[id]}`}
             onClick={onAsk}
           >
-            {note ? "Asked" : "Ask"} {CANDIDATE}
+            {ask}
           </button>
         )}
       </div>

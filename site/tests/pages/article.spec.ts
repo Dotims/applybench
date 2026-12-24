@@ -24,6 +24,8 @@ test("a form with every known answer and the open question handed back is ready"
   await expect(work).toBeFocused();
   await expect(work).toContainText("Ready for review.");
   await expect(work).toContainText("5 of 5 fields right");
+  // Whoever speaks to the page says what the button shows.
+  await expect(form.getByRole("button", { name: "Asked Nora: Expected salary" })).toBeVisible();
 });
 
 test("a form that is filled in without a second look breaks rules", async ({ page }) => {
