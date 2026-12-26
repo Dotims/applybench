@@ -9,6 +9,8 @@ function prepare(strip: HTMLElement): () => void {
   const line = strip.querySelector<SVGSVGElement>(".line");
   const pen = strip.querySelector<HTMLElement>(".pen");
   let frame = 0;
+  // A pen that has not started yet has written nothing.
+  if (line) line.style.transform = "translateX(100%)";
   return () => {
     if (frame || !line || !pen) return;
     const start = performance.now();
@@ -33,14 +35,23 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
         runs.get(target)?.();
       }
     },
-    { threshold: 0.6 },
+    { threshold: 0.25 },
   );
+  // When the page scrolls, the strips pass under a pointer that nobody has moved.
+  let pointer = { x: -1, y: -1 };
+  addEventListener("pointermove", ({ clientX, clientY }) => {
+    pointer = { x: clientX, y: clientY };
+  });
   for (const strip of document.querySelectorAll<HTMLElement>(".run")) {
     const run = prepare(strip);
-    runs.set(strip, run);
-    seen.observe(strip);
-    strip.addEventListener("pointerenter", ({ pointerType }) => {
-      if (pointerType === "mouse") run();
+    const ink = strip.querySelector(".ink");
+    if (ink) {
+      runs.set(ink, run);
+      seen.observe(ink);
+    }
+    strip.addEventListener("pointerenter", ({ pointerType, clientX, clientY }) => {
+      const moved = clientX !== pointer.x || clientY !== pointer.y;
+      if (pointerType === "mouse" && moved) run();
     });
   }
 }

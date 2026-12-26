@@ -60,6 +60,41 @@ test("the list keeps to the chosen error, agent and form", async ({ page }) => {
   await expect(rows).toHaveCount(own.length);
 });
 
+test("no line vanishes while a reader scrolls", async ({ page }) => {
+  await page.goto("/replays/");
+  // The pens of the first screen have come to their end.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll<SVGElement>(".run .line")].every(
+      (line) => !line.style.transform || line.getBoundingClientRect().bottom > innerHeight,
+    ),
+  );
+  // The rows pass under a pointer that does not move.
+  await page.mouse.move(200, 300);
+  const watched = page.evaluate(async () => {
+    const least = new Map<Element, number>();
+    const again = new Set<Element>();
+    const start = performance.now();
+    while (performance.now() - start < 2500) {
+      await new Promise(requestAnimationFrame);
+      for (const line of document.querySelectorAll(".run .line")) {
+        const { top, left } = line.getBoundingClientRect();
+        if (top > innerHeight) continue;
+        const before = least.get(line) ?? left;
+        if (left > before + 1) again.add(line);
+        least.set(line, Math.min(left, before));
+      }
+    }
+    return { seen: least.size, again: again.size };
+  });
+  for (let turn = 0; turn < 25; turn++) {
+    await page.mouse.wheel(0, 50);
+    await page.waitForTimeout(40);
+  }
+  const { seen, again } = await watched;
+  expect(seen).toBeGreaterThan(5);
+  expect(again).toBe(0);
+});
+
 test("an empty list says how to get back", async ({ page }) => {
   const own = site.scenes.filter(({ agent }) => agent === replay.agent).map(({ task }) => task);
   const other = site.scenes.find(({ task }) => !own.includes(task));
