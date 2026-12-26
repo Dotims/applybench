@@ -85,6 +85,9 @@ export function markAt(scene: Scene, field: FormField, now: number): Mark {
   return about.length === 0 && (over || (last >= 0 && last <= now)) ? "right" : "later";
 }
 
+/** How long a run takes on film, which begins before the clock of the agent. */
+export const filmed = ({ steps, seconds }: Scene): number => steps.at(-1)?.at ?? seconds;
+
 /** The beats of the line, as in `Cell.marks`. */
 export const LETTERS: Record<Mark, string> = {
   right: "r",

@@ -4,6 +4,7 @@ import type { Scene, Site } from "../../src/lib/data";
 import {
   answersAt,
   faultsByStep,
+  filmed,
   markAt,
   nearestFault,
   pause,
@@ -107,6 +108,11 @@ describe("markAt", () => {
     expect(markAt(scene, quiet, 3)).toBe("later");
     expect(markAt(scene, quiet, 4)).toBe("right");
   });
+});
+
+it("takes the length of the film from its last step", () => {
+  expect(filmed({ ...scene, seconds: 1 })).toBe(scene.steps.at(-1)?.at);
+  expect(filmed({ ...scene, steps: [], seconds: 7 })).toBe(7);
 });
 
 describe("tallyAt", () => {

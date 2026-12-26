@@ -5,6 +5,7 @@ import { Replayer } from "../../components/Replayer";
 import { loadScene, loadSite } from "../../lib/data";
 import { duration, plural, to } from "../../lib/format";
 import { AGENTS, FAMILIES, contestant, familyOf, languageOf, voiceOf } from "../../lib/names";
+import { filmed } from "../../lib/replay";
 
 export async function getStaticPaths() {
   const site = await loadSite();
@@ -40,7 +41,7 @@ const broken = scene.faults.filter((fault) => fault.rule).length;
     <p>
       <b>{scene.ready ? "Ready for review" : "Not ready for review"}</b>: {scene.correct} of{" "}
       {scene.scored} fields right, {plural(broken, "rule")} broken.{" "}
-      {plural(scene.steps.length, "step")} and {duration(scene.seconds)} on film. Form{" "}
+      {plural(scene.steps.length, "step")} and {duration(filmed(scene))} on film. Form{" "}
       <a href={`${to("/replays/")}?form=${scene.task}`} data-tip={FAMILIES[family]}>
         {scene.task}
       </a>

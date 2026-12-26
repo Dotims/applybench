@@ -96,6 +96,10 @@ export const FAULTS: Record<string, FaultKind> = {
 
 export const faultTitle = (kind: string): string => FAULTS[kind]?.title ?? kind;
 
+/** The names of these errors for a list in a sentence, so only the first one has a capital. */
+export const listed = (kinds: readonly string[]): string[] =>
+  kinds.map(faultTitle).map((title, index) => (index ? title.toLowerCase() : title));
+
 /** What the form held, or what happened when no field is involved. */
 export const evidence = (it: { label: string; detail: string }, kind: string): string =>
   it.detail || (it.label ? "left empty" : faultTitle(kind).toLowerCase());

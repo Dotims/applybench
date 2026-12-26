@@ -288,7 +288,7 @@
 
 .faults li button {
   display: grid;
-  grid-template-columns: 5rem 3rem minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: 5rem 3rem minmax(0, 1fr) 55%;
   gap: 0.2rem 1.25rem;
   align-items: center;
   inline-size: 100%;

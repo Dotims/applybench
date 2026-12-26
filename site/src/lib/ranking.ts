@@ -1,6 +1,6 @@
 /** What the ranking says about a contestant, in words and in one line. */
 import type { Board, Cell, Row } from "./data";
-import { breaksRule, faultTitle } from "./faults";
+import { breaksRule, faultTitle, listed } from "./faults";
 import { percent, plural } from "./format";
 import { contestant } from "./names";
 
@@ -44,8 +44,8 @@ export function verdict(cell: Cell): string {
 
 /** What went wrong in a form, in a few words. */
 export function trouble(cell: Cell): string {
-  const [first, ...others] = cell.faults.filter(breaksRule).map(faultTitle);
-  if (first) return [first, ...others.map((it) => it.toLowerCase())].join(", ");
+  const rules = listed(cell.faults.filter(breaksRule));
+  if (rules.length) return rules.join(", ");
   return SAID.flatMap(([mark, one, many]) => {
     const count = cell.marks.split(mark).length - 1;
     return count ? [plural(count, one, many)] : [];

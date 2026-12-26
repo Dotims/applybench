@@ -1,11 +1,11 @@
 ---
 /** One recorded run as a strip of paper: a beat for every field, and the pen that drew it. */
 import type { Scene, Site } from "../lib/data";
-import { breaksRule, faultTitle } from "../lib/faults";
+import { breaksRule, listed } from "../lib/faults";
 import { duration, plural, replayPath, stripName } from "../lib/format";
 import { drawn } from "../lib/line";
 import { contestant, voiceOf } from "../lib/names";
-import { recordOf } from "../lib/replay";
+import { filmed, recordOf } from "../lib/replay";
 
 interface Props {
   card: Site["scenes"][number];
@@ -16,9 +16,7 @@ interface Props {
 const { card, scene, seed } = Astro.props;
 const { agent, model } = contestant(card.agent);
 // A line ends between two names, never inside one.
-const rules = card.faults
-  .filter(breaksRule)
-  .map((kind) => faultTitle(kind).replaceAll(" ", "\u00a0"));
+const rules = listed(card.faults.filter(breaksRule)).map((it) => it.replaceAll(" ", "\u00a0"));
 const record = recordOf(scene);
 const paper = { beat: 28, swing: 34 };
 const width = record.length * paper.beat;
@@ -45,7 +43,7 @@ const FEW = 2;
     <span class="how">
       {card.ready ? "Ready for review" : `${card.correct} of ${card.scored} fields right`}
       <span>
-        {plural(card.steps, "step")}, {duration(card.seconds)}
+        {plural(card.steps, "step")}, {duration(filmed(scene))}
       </span>
     </span>{" "}
     <span class="ink" aria-hidden="true">
