@@ -1,11 +1,33 @@
 ---
 import Page from "../layouts/Page.astro";
 import { to } from "../lib/format";
+import { drawn } from "../lib/line";
+
+/** The line goes on for a while and then there is nothing more to record. */
+const record = "rrrrrwwmmmmmmmmmmmmm";
+const paper = { beat: 40, swing: 40 };
+const half = 34;
 ---
 
 <Page title="Page not found" description="There is no page at this address.">
   <div class="wrap">
     <h1>There is no page here</h1>
+  </div>
+  <div class="sheet" aria-hidden="true">
+    <svg
+      class="line"
+      viewBox={`0 ${-half} ${record.length * paper.beat} ${2 * half}`}
+      preserveAspectRatio="none"
+    >
+      {drawn(record, paper, { seed: 3, calm: 0.34, jitter: 0.7 }).map(({ d }) => (
+        <path d={d} />
+      ))}
+    </svg>
+    <span class="nib" data-voice="neon">
+      404
+    </span>
+  </div>
+  <div class="wrap">
     <p>
       The address may be from an earlier version of the site. The <a href={to("/")}>ranking</a> and
       the <a href={to("/replays/")}>list of replays</a> lead to everything there is.
@@ -15,6 +37,45 @@ import { to } from "../lib/format";
 
 <style>
   h1 {
-    margin-block: 2.5rem 0.9rem;
+    margin-block: 2.5rem 2rem;
+  }
+
+  .sheet {
+    --zone: clamp(7.5rem, 24vw, 19rem);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--zone);
+    align-items: center;
+    block-size: 13rem;
+    overflow: clip;
+  }
+
+  .line {
+    inline-size: 100%;
+    block-size: 7rem;
+  }
+
+  .nib {
+    --needle: 132;
+
+    position: relative;
+    padding-block: 1.1rem;
+    font-size: clamp(1.25rem, 2.6vw, 2.25rem);
+  }
+
+  p {
+    margin-block-start: 2rem;
+  }
+
+  @media (max-width: 62rem) {
+    .nib {
+      --needle: 48;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .line {
+      animation: draw 1800ms linear backwards;
+    }
   }
 </style>
