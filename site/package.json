@@ -18,6 +18,12 @@
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.1",
     "@fontsource-variable/chivo-mono": "5.3.1",
+    "@fontsource-variable/hubot-sans": "6.0.0",
+    "@fontsource-variable/monaspace-argon": "6.0.0",
+    "@fontsource-variable/monaspace-krypton": "6.0.0",
+    "@fontsource-variable/monaspace-neon": "6.0.0",
+    "@fontsource-variable/monaspace-radon": "6.0.0",
+    "@fontsource-variable/monaspace-xenon": "6.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

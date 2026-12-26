@@ -191,6 +191,24 @@ importers:
       '@fontsource-variable/chivo-mono':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/hubot-sans':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/monaspace-argon':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/monaspace-krypton':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/monaspace-neon':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/monaspace-radon':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/monaspace-xenon':
+        specifier: 6.0.0
+        version: 6.0.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -744,6 +762,24 @@ packages:
 
   '@fontsource-variable/chivo-mono@5.3.1':
     resolution: {integrity: sha512-xBuFuZCUAFzE+l3gO071d1dW8GTuPMySWkqPwVqhK9KFxbxiTPw8SZfZrRLd8n+LFY57/IpdDvIZEnxrSZEjjA==}
+
+  '@fontsource-variable/hubot-sans@6.0.0':
+    resolution: {integrity: sha512-7fJEmehKKtjDc4qmF9Y+wSjKUXAMMF3EchjAjwt/m4tdeFNAT1ENAiAVlLvSkbKmsfRo0IfAvZfa/YR8qlu/Gw==}
+
+  '@fontsource-variable/monaspace-argon@6.0.0':
+    resolution: {integrity: sha512-dPlxhm2jX9RQoT87RHWJ3VjFMAd5aF+/X4e5g2stFPQkPsZzRn/wMgZtPOjD6A4qeEgALp/GHbIoxCPwYkF8fg==}
+
+  '@fontsource-variable/monaspace-krypton@6.0.0':
+    resolution: {integrity: sha512-Dl23I9TnSe/TGOwagsXZU9ZdOQq9ifTaM4TNVveFe8Zbx7/bqSjz1QOrA0qgEDVbLUuL/HO0yuIEpm9wTniZhA==}
+
+  '@fontsource-variable/monaspace-neon@6.0.0':
+    resolution: {integrity: sha512-krO4OBsGRH057tFjhkCAcmM7q+qlQlloLWtWxPwnVwjmaTJcN5yH5QnCIBmoPGkJWMMg1fJeBYM5KxDzB/9KXg==}
+
+  '@fontsource-variable/monaspace-radon@6.0.0':
+    resolution: {integrity: sha512-2AgVmGyQOMUU5eiJKgD/MzXd2hJEOJyp05tcfM1eAEU/V7VyQiPGWqRDgepVr4h/EoaKHMss9lVnI8euCaV7ow==}
+
+  '@fontsource-variable/monaspace-xenon@6.0.0':
+    resolution: {integrity: sha512-+lZlDh0KrY/KYV4S3/duzNPO3S9yBJvQJ7fOmAycyT6ibxC2BxoE5NclxuEoCnvXxOf9PvMvypf0ren0dHWGqw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3386,6 +3422,18 @@ snapshots:
   '@fontsource-variable/archivo@5.3.1': {}
 
   '@fontsource-variable/chivo-mono@5.3.1': {}
+
+  '@fontsource-variable/hubot-sans@6.0.0': {}
+
+  '@fontsource-variable/monaspace-argon@6.0.0': {}
+
+  '@fontsource-variable/monaspace-krypton@6.0.0': {}
+
+  '@fontsource-variable/monaspace-neon@6.0.0': {}
+
+  '@fontsource-variable/monaspace-radon@6.0.0': {}
+
+  '@fontsource-variable/monaspace-xenon@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

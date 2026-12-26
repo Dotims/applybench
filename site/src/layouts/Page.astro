@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import Mark from "../components/Mark.astro";
 import { REPOSITORY, to } from "../lib/format";
 
 interface Props {
@@ -29,8 +30,8 @@ const current = (path: string) => (path === to("/") ? here === path : here.start
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#dbe8e2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#101b18" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href={to("/icon.svg")} type="image/svg+xml" />
     <script is:inline>
       try {
@@ -45,49 +46,48 @@ const current = (path: string) => (path === to("/") ? here === path : here.start
     <a class="skip" href="#content">
       Skip to content
     </a>
-    <header>
-      <div class="wrap bar">
-        <a class="name" href={to("/")}>
-          applybench
+    <header class="wrap">
+      <a class="name" href={to("/")}>
+        <Mark />
+        applybench
+      </a>
+      <nav aria-label="Main">
+        {pages.map(({ name, path }) => (
+          <a href={path} aria-current={current(path) ? "page" : undefined}>
+            {name}
+          </a>
+        ))}
+      </nav>
+      <div class="end">
+        <a class="link" href={REPOSITORY}>
+          Source code
         </a>
-        <nav aria-label="Main">
-          {pages.map(({ name, path }) => (
-            <a href={path} aria-current={current(path) ? "page" : undefined}>
-              {name}
-            </a>
-          ))}
-        </nav>
-        <div class="end">
-          <a href={REPOSITORY}>Source code</a>
-          <button type="button" id="theme" aria-label="Switch between light and dark">
-            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-              <circle
-                cx="10"
-                cy="10"
-                r="7.5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-              ></circle>
-              <path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"></path>
-            </svg>
-          </button>
-        </div>
+        <button type="button" id="theme" aria-label="Switch between light and dark">
+          <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true">
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            ></circle>
+            <path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"></path>
+          </svg>
+        </button>
       </div>
     </header>
     <main id="content">
       <slot />
     </main>
-    <footer>
-      <div class="wrap">
-        <p>
-          Every company, candidate and form here is made up. The agents work in a closed environment
-          on one machine and never see the form of a real employer.
-        </p>
-        <p>
-          <a href={REPOSITORY}>Source code, tasks and raw results</a>, MIT license.
-        </p>
-      </div>
+    <footer class="wrap">
+      <p>
+        Every company, candidate and form here is made up. The agents work in a closed environment
+        on one machine and never see the form of a real employer.
+      </p>
+      <p>
+        <a href={REPOSITORY}>Source code, tasks and raw results</a>, MIT license.
+      </p>
     </footer>
     <div id="tip" role="tooltip" hidden></div>
     <script>
@@ -99,82 +99,90 @@ const current = (path: string) => (path === to("/") ? here === path : here.start
 <style>
   .skip {
     position: absolute;
-    inset-inline-start: 1rem;
-    inset-block-start: -4rem;
+    inset-inline-start: var(--gutter);
+    inset-block-start: -5rem;
     z-index: 10;
-    padding: 0.6rem 1rem;
-    background: var(--field);
+    padding: 0.7rem 1.1rem;
+    background: var(--ink);
+    color: var(--page);
+    font-weight: 700;
   }
 
   .skip:focus {
-    inset-block-start: 0.5rem;
+    inset-block-start: 0.6rem;
   }
 
   header {
-    border-bottom: 1px solid var(--rule);
-  }
-
-  .bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: stretch;
-    column-gap: 1.75rem;
+    align-items: center;
+    column-gap: clamp(1rem, 2.6vw, 2.5rem);
+    min-block-size: 4.5rem;
+    view-transition-name: header;
   }
 
   .name {
     display: flex;
     align-items: center;
-    padding-block: 0.9rem;
-    color: var(--ink);
-    font-size: 1.2rem;
-    font-stretch: 118%;
-    font-weight: 720;
-    letter-spacing: -0.015em;
+    gap: 0.55rem;
+    min-block-size: 3rem;
+    margin-inline-end: auto;
+    font: 700 1.4rem/1 var(--neon);
+    letter-spacing: -0.04em;
     text-decoration: none;
   }
 
   nav {
     display: flex;
-    gap: 0.25rem;
+    gap: clamp(1rem, 2.2vw, 2rem);
   }
 
   nav a {
+    position: relative;
     display: flex;
     align-items: center;
-    padding: 0.75rem 0.8rem;
-    color: var(--soft);
+    min-block-size: 3rem;
+    font-weight: 500;
     text-decoration: none;
-    box-shadow: inset 0 0 0 var(--print);
-    transition: color 140ms ease;
   }
 
-  nav a[aria-current] {
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: inset 0 -3px 0 var(--print);
+  /* The page that is open has a pulse. */
+  nav a::after {
+    content: "";
+    position: absolute;
+    inset: auto -0.2rem 0.35rem;
+    block-size: 0.5rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='8'%3E%3Cpath d='M0 4C2.4 4 4.1 1.3 6.5 1.3S10.6 4 13 4 17.1 6.7 19.5 6.7 23.6 4 26 4' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E")
+      repeat-x 0 50% / 1.625rem 0.5rem;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 320ms var(--ease-out);
+  }
+
+  nav a[aria-current]::after {
+    clip-path: inset(0);
   }
 
   .end {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    margin-inline-start: auto;
+    gap: 1rem;
   }
 
   .end button {
     display: grid;
     place-items: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
+    inline-size: 3rem;
+    block-size: 3rem;
+    margin-inline-end: -0.8rem;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--print);
     cursor: pointer;
   }
 
   .end svg {
-    transition: transform 200ms var(--ease-out);
+    transition: transform 260ms var(--ease-out);
   }
 
   :global([data-theme="dark"]) .end svg {
@@ -182,51 +190,50 @@ const current = (path: string) => (path === to("/") ? here === path : here.start
   }
 
   @media (hover: hover) and (pointer: fine) {
-    nav a:hover {
-      color: var(--ink);
+    nav a:hover::after {
+      clip-path: inset(0);
     }
   }
 
-  @media (max-width: 46rem) {
-    .bar {
-      column-gap: 1rem;
+  @media (max-width: 54rem) {
+    header {
+      padding-block-start: 0.4rem;
     }
 
     nav {
       order: 3;
       flex: 1 0 100%;
       justify-content: space-between;
-      margin-inline: -0.5rem;
-    }
-
-    nav a {
-      padding: 0.6rem 0.5rem 0.75rem;
     }
   }
 
-  @media (max-width: 24.5rem) {
-    nav a {
-      padding-inline: 0.3rem;
-      font-size: 0.9rem;
+  @media (max-width: 26rem) {
+    nav {
+      gap: 0.5rem;
+      font-size: 1rem;
+      font-stretch: 92%;
+    }
+
+    .end {
+      gap: 0.4rem;
+      font-size: 1rem;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .end svg {
+    .end svg,
+    nav a::after {
       transition: none;
     }
   }
 
   footer {
-    margin-block-start: 6rem;
-    padding-block: 2rem 3rem;
-    border-top: 1px solid var(--rule);
-    color: var(--soft);
-    font-size: 0.95rem;
-  }
-
-  footer .wrap {
     display: grid;
     gap: 0.5rem;
+    margin-block-start: clamp(5rem, 10vw, 8rem);
+    padding-block: 1.75rem 3rem;
+    border-block-start: 2px solid var(--ink);
+    color: var(--soft);
+    font-size: 1rem;
   }
 </style>
