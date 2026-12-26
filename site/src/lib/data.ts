@@ -125,6 +125,7 @@ const step = z.object({
       id: z.string(),
       label: z.string(),
       text: z.string(),
+      asked: z.array(z.string()),
       by_form: z.boolean(),
     }),
   ),

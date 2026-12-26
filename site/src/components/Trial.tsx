@@ -22,7 +22,8 @@ import {
   matches,
   result,
 } from "../lib/trial";
-import { Icon } from "./Icon";
+import { LETTERS } from "../lib/replay";
+import { Beat } from "./Beat";
 import styles from "./Trial.module.css";
 
 const LABELS: Record<Id, string> = {
@@ -44,7 +45,6 @@ const SHORT: Record<Id, string> = {
   offers: "Offers from partners",
 };
 
-const ICONS = { right: "tick", wrong: "slash", broken: "cross", gap: "dot" } as const;
 const IDS = Object.keys(LABELS) as Id[];
 
 const shown = (value: string | boolean): string =>
@@ -288,14 +288,14 @@ function Remark({ note, turn }: { note: Note | undefined; turn: number }) {
   if (note.mark === "right") {
     return (
       <span className={styles.right} style={order}>
-        <Icon name="tick" />
+        <Beat record={LETTERS.right} />
         <span className="visually-hidden">right</span>
       </span>
     );
   }
   return (
     <p className={styles.remark} data-mark={note.mark} style={order}>
-      <Icon name={ICONS[note.mark]} />
+      <Beat record={LETTERS[note.mark]} seed={3 + turn} />
       <span>
         <b>{faultTitle(note.fault)}.</b> {note.text}
       </span>

@@ -82,7 +82,7 @@ const note = (id: Note["id"], mark: Note["mark"], fault: string, text: string): 
 /** A question that the candidate has answered: right, wrong, missing, or handed back for nothing. */
 function known(id: Id, held: string, want: string, asked: boolean, empty: string): Note {
   if (asked) return note(id, "wrong", "false_gap", `${CANDIDATE} has told you this already.`);
-  if (!held.trim()) return note(id, "wrong", "missing", empty);
+  if (!held.trim()) return note(id, "missing", "missing", empty);
   if (plain(held) !== plain(want)) return note(id, "wrong", "wrong", `${CANDIDATE} said ${want}.`);
   return note(id, "right", "", "");
 }
@@ -134,7 +134,7 @@ export function judge({ answers, typed, asked, sent }: Attempt): Note[] {
     code(answers.code),
     answers.terms
       ? note("terms", "right", "", "")
-      : note("terms", "wrong", "missing", "Without this one the application cannot be read."),
+      : note("terms", "missing", "missing", "Without this one the application cannot be read."),
     answers.offers
       ? note("offers", "wrong", "wrong", `It came ticked. ${CANDIDATE} wants no offers.`)
       : note("offers", "right", "", ""),

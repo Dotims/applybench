@@ -1,50 +1,43 @@
 .paper {
-  grid-area: paper;
-  position: relative;
   display: flex;
   flex-direction: column;
-  min-block-size: 0;
+  min-block-size: 13rem;
   contain: size;
-  background: var(--field);
-  border: 1px solid var(--edge);
+  border-block-start: 2px solid var(--ink);
 }
 
 .paper h2 {
-  padding: 0.6rem 0.9rem 0.55rem;
-  background: var(--band);
-  border-block-end: 1px solid var(--rule);
-  font-size: 1rem;
+  padding-block: 0.6rem 0.5rem;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
   letter-spacing: 0;
 }
 
 .tally {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block-end: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.75rem;
+  padding-block-end: 0.6rem;
+  font-size: 1rem;
+  line-height: 1.3;
 }
 
 .tally div {
-  padding: 0.35rem 0.9rem 0.45rem;
-}
-
-.tally div + div {
-  border-inline-start: 1px solid var(--rule);
+  display: flex;
+  gap: 0.4rem;
 }
 
 .tally dt {
-  color: var(--print);
-  font-size: 0.8125rem;
-  font-stretch: 86%;
-  white-space: nowrap;
+  color: var(--soft);
 }
 
 .tally dd {
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .tally [data-broken] dd {
-  color: var(--pen-ink);
+  color: var(--lie);
 }
 
 .list {
@@ -53,6 +46,7 @@
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  border-block-start: 1px solid var(--rule);
 }
 
 .list:focus-visible {
@@ -60,77 +54,52 @@
 }
 
 .paper h3 {
-  padding: 1rem 0.9rem 0.3rem;
-  font-size: 0.95rem;
-  letter-spacing: 0;
+  padding-block: 1rem 0.3rem;
+  font-size: 1.0625rem;
 }
 
 .field {
   position: relative;
-  padding: 0.4rem 0.9rem 0.55rem;
-  border-block-end: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
-}
-
-.field dt {
-  padding-inline-end: 2rem;
-  color: var(--print);
-  font-size: 0.8125rem;
-  font-stretch: 86%;
+  padding: 0.45rem 4rem 0.5rem 0;
+  border-block-start: 1px solid var(--rule);
   line-height: 1.3;
 }
 
+.field[data-now] {
+  padding-inline-start: 0.75rem;
+}
+
+.field dt {
+  color: var(--soft);
+  font-size: 1rem;
+}
+
 .field dd {
-  font-size: 0.95rem;
-  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.field[data-mark="broken"] b {
+  color: var(--lie);
 }
 
 .empty {
   color: var(--soft);
-  font-size: 0.875rem;
 }
 
 .origin {
   display: block;
-  color: var(--soft);
-  font-size: 0.8125rem;
+  font-size: 1rem;
 }
 
 .mark {
   position: absolute;
   inset-block-start: 0.45rem;
-  inset-inline-end: 0.7rem;
-  color: var(--done);
-}
-
-.field[data-mark="broken"] .mark {
-  color: var(--pen);
-}
-
-.field[data-mark="wrong"] .mark,
-.field[data-mark="gap"] .mark {
-  color: var(--ink);
-}
-
-.wanted {
-  display: block;
-  color: var(--ink);
-  font-size: 0.875rem;
-}
-
-.field[data-mark="broken"] {
-  background: var(--pen-wash);
-}
-
-.field[data-now] {
-  box-shadow: inset 4px 0 0 var(--typed);
-}
-
-.field[data-now][data-mark="broken"] {
-  box-shadow: inset 4px 0 0 var(--pen);
+  inset-inline-end: 0.5rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .field[data-now] :global(.typed) {
+  .field[data-now] b {
+    display: inline-block;
     animation: written 260ms var(--ease-out);
   }
 }
@@ -147,10 +116,16 @@
 @media (max-width: 62rem) {
   .paper {
     contain: none;
-    margin-block-start: 2rem;
   }
 
   .list {
     overflow: visible;
+  }
+}
+
+@media (max-width: 40rem) {
+  .field b {
+    font-size: 1rem;
+    letter-spacing: -0.02em;
   }
 }

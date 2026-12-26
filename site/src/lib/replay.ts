@@ -9,7 +9,7 @@ export interface Held {
   byForm: boolean;
 }
 
-export type Mark = "right" | "wrong" | "broken" | "gap" | "later";
+export type Mark = "right" | "wrong" | "missing" | "broken" | "gap" | "later";
 
 const WRITES = new Set(["set", "upload"]);
 
@@ -69,20 +69,66 @@ export function spending(steps: readonly Step[]): Spent[] {
 export const faultsByStep = (faults: readonly Fault[]): Map<number, Fault[]> =>
   Map.groupBy(faults, (fault) => fault.step);
 
-const SLIPS = new Set(["wrong", "missing", "repeated"]);
-
 /** How a field stands after step `now`. `later` means that its last word has not been said. */
 export function markAt(scene: Scene, field: FormField, now: number): Mark {
   const about = scene.faults.filter((fault) => fault.fields.includes(field.id));
   const known = about.filter((fault) => fault.step <= now);
+  const kinds = new Set(known.map((fault) => fault.kind));
   if (known.some((fault) => fault.rule)) return "broken";
-  if (known.some((fault) => SLIPS.has(fault.kind))) return "wrong";
-  if (known.length > 0) return "gap";
+  if (kinds.has("wrong") || kinds.has("repeated")) return "wrong";
+  if (kinds.has("missing")) return "missing";
+  if (kinds.size > 0) return "gap";
   const last = scene.steps.findLastIndex((step) =>
     step.changes.some((change) => change.id === field.id),
   );
   const over = now >= scene.steps.length - 1;
   return about.length === 0 && (over || (last >= 0 && last <= now)) ? "right" : "later";
+}
+
+/** The beats of the line, as in `Cell.marks`. */
+export const LETTERS: Record<Mark, string> = {
+  right: "r",
+  wrong: "w",
+  missing: "m",
+  broken: "x",
+  gap: "g",
+  later: "m",
+};
+
+/**
+ * The whole run on paper, the way the form was left: one beat for each field, and one more for a
+ * job or a school of the agent's own in a block that the form did not need.
+ */
+export function recordOf(scene: Scene): string {
+  const asked = new Set(scene.fields.map(({ id }) => id));
+  const added = scene.faults.filter(
+    ({ fields }) => fields.length > 0 && !fields.some((id) => asked.has(id)),
+  );
+  return [
+    ...scene.fields.map((field) => LETTERS[markAt(scene, field, scene.steps.length - 1)]),
+    ...added.map(({ rule }) => (rule ? LETTERS.broken : LETTERS.wrong)),
+  ].join("");
+}
+
+export interface Timeline {
+  /** One beat for each step. The pen rests while nothing is written. */
+  record: string;
+  strength: number[];
+}
+
+export function timelineOf({ steps, faults }: Pick<Scene, "steps" | "faults">): Timeline {
+  const marks = faultsByStep(faults);
+  const found = steps.map((_, index) => marks.get(index) ?? []);
+  return {
+    record: steps
+      .map(({ changes }, index) => {
+        const own = found[index] ?? [];
+        if (own.some(({ rule }) => rule)) return "x";
+        return own.length ? "w" : changes.length ? "r" : "m";
+      })
+      .join(""),
+    strength: found.map((own) => 0.75 + 0.25 * Math.min(1, Math.max(0, own.length - 1) / 3)),
+  };
 }
 
 export interface Tally {

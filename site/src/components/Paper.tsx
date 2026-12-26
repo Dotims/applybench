@@ -1,8 +1,9 @@
-/** The form as the server recorded it, up to one step, with marks where an answer is final. */
+/** The form as the server recorded it, up to one step, with a beat where an answer is final. */
 import { useEffect, useRef } from "react";
 import type { FormField } from "../lib/data";
-import type { Held, Mark, Section, Tally } from "../lib/replay";
-import { Icon } from "./Icon";
+import type { Voice } from "../lib/names";
+import { type Held, LETTERS, type Mark, type Section, type Tally } from "../lib/replay";
+import { Beat } from "./Beat";
 import styles from "./Paper.module.css";
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   moving: boolean;
   /** The language of the form, which is the one of its labels. */
   lang: string;
+  /** The face of the agent. */
+  voice: Voice;
   mark: (field: FormField) => Mark;
   tally: Tally;
   scored: number;
@@ -22,12 +25,11 @@ interface Props {
 const WORDS: Record<Mark, string> = {
   right: "right",
   wrong: "wrong",
+  missing: "missing",
   broken: "breaks a rule",
   gap: "not handed back as it should be",
   later: "",
 };
-
-const ICONS = { right: "tick", wrong: "slash", broken: "cross", gap: "dot" } as const;
 
 /** What would have been right, in one line. */
 function wanted({ expect, want }: FormField): string {
@@ -47,15 +49,17 @@ function wanted({ expect, want }: FormField): string {
   }
 }
 
-export function Paper({ parts, held, now, moving, lang, mark, tally, scored, ready }: Props) {
+export function Paper(props: Props) {
+  const { parts, held, now, moving, lang, voice, mark, tally, scored, ready } = props;
   const list = useRef<HTMLDivElement>(null);
 
-  // Scrolls the form itself. The page stays where the reader left it.
+  // Scrolls the form itself, down to the field before. The page stays where the reader left it.
   useEffect(() => {
     const paper = list.current;
     const row = paper?.querySelector<HTMLElement>("[data-now]");
     if (!paper || !row || paper.scrollHeight <= paper.clientHeight) return;
-    const top = row.offsetTop - paper.clientHeight / 3;
+    const above = row.previousElementSibling ?? row.closest("section");
+    const top = above instanceof HTMLElement ? above.offsetTop : row.offsetTop;
     paper.scrollTo({ top, behavior: moving ? "smooth" : "instant" });
   }, [now, moving]);
 
@@ -83,32 +87,37 @@ export function Paper({ parts, held, now, moving, lang, mark, tally, scored, rea
           <section key={title + (fields[0]?.id ?? "")}>
             <h3 lang={lang}>{title}</h3>
             <dl>
-              {fields.map((field) => {
+              {fields.map((field, index) => {
                 const answer = held.get(field.id);
                 const state = mark(field);
-                const off = state === "wrong" || state === "broken" || state === "gap";
+                const off = state !== "right" && state !== "later";
+                const written = answer?.step === now;
                 return (
                   <div
                     key={field.id}
-                    className={styles.field}
+                    className={`${styles.field ?? ""} ${written ? "sheet" : ""}`}
                     data-mark={state}
-                    data-now={answer?.step === now || undefined}
+                    data-now={written || undefined}
                   >
                     <dt lang={lang}>{field.label}</dt>
                     <dd>
-                      <span className={answer?.text ? "typed" : styles.empty} key={answer?.text}>
-                        {answer?.text ?? "empty"}
-                      </span>
+                      {answer?.text ? (
+                        <b data-voice={voice} key={answer.text}>
+                          {answer.text}
+                        </b>
+                      ) : (
+                        <span className={styles.empty}>empty</span>
+                      )}
                       {answer?.text && answer.byForm && (
                         <span className={styles.origin}>filled in by the form</span>
                       )}
+                      {off && <span className={styles.origin}>Right: {wanted(field)}</span>}
                       {state !== "later" && (
                         <span className={styles.mark}>
-                          <Icon name={ICONS[state]} />
+                          <Beat record={LETTERS[state]} seed={5 + index} />
                           <span className="visually-hidden">{WORDS[state]}</span>
                         </span>
                       )}
-                      {off && <span className={styles.wanted}>Right: {wanted(field)}</span>}
                     </dd>
                   </div>
                 );

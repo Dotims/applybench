@@ -1,26 +1,24 @@
 .replayer {
-  display: grid;
-  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(13rem, auto) auto auto;
-  grid-template-areas:
-    "window paper"
-    "deck paper"
-    "key paper"
-    "step paper"
-    "spent paper"
-    "faults faults";
-  column-gap: 1.5rem;
   scroll-margin-top: 1rem;
 }
 
+/* The picture is as tall as the screen allows, with the strip below it. */
+.desk {
+  --tall: clamp(19rem, 100svh - 23.75rem, 42rem);
+
+  display: grid;
+  grid-template-columns: calc(var(--tall) * 4 / 3) minmax(0, 1fr);
+  gap: 1rem clamp(1.5rem, 3vw, 3rem);
+}
+
 .window {
-  grid-area: window;
   position: relative;
+  align-self: start;
   /* The forms stand in the middle of a wide window, so its empty sides are cut off. */
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: var(--field);
-  border: 1px solid var(--edge);
+  background: #ffffff;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .window img {
@@ -31,17 +29,18 @@
 }
 
 :global([data-theme="dark"]) .window img {
-  filter: brightness(0.82);
+  filter: brightness(0.86);
 }
 
 @media (prefers-color-scheme: dark) {
   :global(:root:not([data-theme="light"])) .window img {
-    filter: brightness(0.82);
+    filter: brightness(0.86);
   }
 }
 
 .window p {
   padding: 2rem;
+  color: var(--on-paper);
 }
 
 .window svg {
@@ -49,367 +48,300 @@
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
+  mix-blend-mode: multiply;
 }
 
+/* A text marker in the colour of the paper. */
 .aim {
-  fill: none;
-  stroke: #26349a;
-  stroke-width: 4;
+  fill: var(--paper);
+  stroke: #111111;
+  stroke-width: 3;
 }
 
 .aim[data-broken] {
-  stroke: #b3122a;
+  stroke: var(--lie-on-paper);
+  stroke-width: 4;
+}
+
+.side {
+  display: grid;
+  grid-template-rows: minmax(13.5rem, auto) minmax(13rem, 1fr);
+  gap: 1.25rem;
+}
+
+.spent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-block-end: 0.75rem;
+  color: var(--soft);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.spent div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.spent dd {
+  color: var(--ink);
+}
+
+.step {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  line-height: 1.4;
+}
+
+.kind {
+  color: var(--soft);
+  font-size: 1rem;
+}
+
+.title {
+  max-inline-size: none;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.title[data-long] {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.step details {
+  font-size: 1rem;
+}
+
+.step summary {
+  inline-size: fit-content;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.step pre {
+  max-block-size: 14rem;
+  margin: 0.4rem 0 0;
+  padding-block: 0.5rem;
+  overflow: auto;
+  border-block: 1px solid var(--rule);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.note {
+  font-size: 1rem;
+}
+
+.note[data-rule] > p > b {
+  color: var(--lie);
+}
+
+/* The questions go on where the sentence ends. */
+.note p,
+.note ul,
+.note li {
+  display: inline;
+}
+
+.note li {
+  margin-inline-start: 0.7rem;
+  color: var(--soft);
+}
+
+.note li b {
+  color: var(--ink);
 }
 
 .deck {
-  grid-area: deck;
-  background: var(--field);
-  border: 1px solid var(--edge);
-  border-block-start: 0;
+  position: sticky;
+  /* One pixel more than the edge, which can lie between two pixels. */
+  inset-block-end: -1px;
+  z-index: 5;
+  margin-block-start: 1.25rem;
+  padding-block: 0.75rem 0.85rem;
+  overflow: clip;
 }
 
 .controls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  border-block-end: 1px solid var(--rule);
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.7rem;
 }
 
 .controls button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
-  padding: 0.4rem 0.8rem;
+  padding: 0.4rem 0.7rem;
   border: 0;
-  border-inline-end: 1px solid var(--rule);
   background: none;
-  color: var(--print);
-  font-weight: 560;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 140ms ease,
+    opacity 140ms ease;
 }
 
 .controls button:disabled {
-  color: var(--edge);
+  opacity: 0.35;
   cursor: default;
 }
 
+.controls button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
 .controls .play {
-  min-inline-size: 7.2rem;
-  background: var(--print);
-  color: var(--page);
-}
-
-.controls button:not(:disabled) svg {
-  transition: transform 140ms var(--ease-out);
-}
-
-.controls button:active:not(:disabled) svg {
-  transform: scale(0.86);
+  min-inline-size: 7.75rem;
+  background: var(--ink);
+  color: var(--paper);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .controls button:hover:not(:disabled) {
-    background: var(--band);
-  }
-
-  .controls .play:hover:not(:disabled) {
-    background: var(--ink);
+    background: #ffffff;
+    color: var(--ink);
   }
 }
 
 .count {
-  align-self: center;
-  padding-inline: 1rem;
+  margin-inline-start: 0.6rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .jumps {
   display: flex;
+  gap: 0.5rem;
   max-inline-size: none;
   margin-inline-start: auto;
 }
 
 .jumps button {
-  border-inline: 1px solid var(--rule);
-  border-inline-end: 0;
+  padding-inline: 0.8rem;
 }
 
-.jumps svg {
-  display: none;
-}
-
-.line {
-  position: relative;
-  container-type: inline-size;
-  margin: 0.7rem 0.9rem 0.8rem;
-}
-
-.cells {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: clamp(0px, 0.2cqi, 2px);
-}
-
-.cells span {
-  inline-size: auto;
-  block-size: 1.6rem;
-}
-
-.cells span[data-past]:not([data-state]),
-.key span[data-past] {
-  background: var(--part-fill);
-}
-
-.key {
-  grid-area: key;
-  margin-block-start: 0.7rem;
-  color: var(--soft);
-}
-
-.line input {
-  position: absolute;
-  inset: -0.3rem 0;
-  inline-size: 100%;
-  block-size: calc(100% + 0.6rem);
-  margin: 0;
-  background: none;
-  appearance: none;
-  cursor: pointer;
-}
-
-.line input::-webkit-slider-runnable-track {
-  block-size: 100%;
-  background: none;
-}
-
-.line input::-moz-range-track {
-  block-size: 100%;
-  background: none;
-}
-
-.line input::-webkit-slider-thumb {
-  appearance: none;
-  box-sizing: border-box;
-  inline-size: calc(100cqi / var(--steps));
-  block-size: 100%;
-  border: 2.5px solid var(--ink);
-  border-radius: 0;
-  background: none;
-}
-
-.line input::-moz-range-thumb {
-  box-sizing: border-box;
-  inline-size: calc(100cqi / var(--steps));
-  block-size: 100%;
-  border: 2.5px solid var(--ink);
-  border-radius: 0;
-  background: none;
-}
-
-.line input:focus-visible {
-  outline-offset: 3px;
-}
-
-.step {
-  grid-area: step;
-  padding-block: 1.1rem 1rem;
-}
-
-.kind {
-  color: var(--print);
-  font-size: 0.8125rem;
-  font-stretch: 86%;
-}
-
-.title {
-  max-inline-size: none;
-  font-size: 1.15rem;
-  font-weight: 560;
-  line-height: 1.4;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.step blockquote {
-  margin: 0.6rem 0 0;
-  padding-inline-start: 0.9rem;
-  border-inline-start: 3px solid var(--typed);
-  color: var(--typed);
-  font-family: var(--mono);
-  font-size: 0.95rem;
-}
-
-.step details {
-  margin-block-start: 0.7rem;
-}
-
-.step summary {
-  color: var(--print);
-  cursor: pointer;
-}
-
-.step pre {
-  max-block-size: 16rem;
-  margin: 0.5rem 0 0;
-  padding: 0.7rem 0.9rem;
-  overflow: auto;
-  background: var(--field);
-  border: 1px solid var(--rule);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.note {
-  margin-block-start: 0.9rem;
-  padding: 0.7rem 0.9rem 0.8rem;
-  background: var(--field);
-  border-inline-start: 4px solid var(--ink);
-}
-
-.note[data-rule] {
-  background: var(--pen-wash);
-  border-color: var(--pen);
-}
-
-.note p {
-  max-inline-size: 70ch;
-  font-size: 0.95rem;
-}
-
-.note p:first-child {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 1.05rem;
-  font-weight: 640;
-}
-
-.note[data-rule] p:first-child {
-  color: var(--pen-ink);
-}
-
-.spent {
-  grid-area: spent;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--rule);
-  border: 1px solid var(--rule);
-}
-
-.spent div {
-  padding: 0.35rem 0.8rem 0.5rem;
-  background: var(--field);
-}
-
-.spent dt {
-  color: var(--print);
-  font-size: 0.8125rem;
-  font-stretch: 86%;
-}
-
-.spent dd {
-  font-variant-numeric: tabular-nums;
+.after {
+  padding-block-start: 1.25rem;
 }
 
 .faults {
-  grid-area: faults;
-  margin-block-start: 3rem;
+  margin-block-start: clamp(3rem, 6vw, 4.5rem);
 }
 
 .kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block: 1rem;
+  gap: 0.2rem 1.75rem;
+  margin-block: 0.9rem 1.4rem;
 }
 
 .kinds button {
   min-block-size: 2.5rem;
-  padding: 0.35rem 0.9rem;
-  background: var(--field);
-  border: 1px solid var(--edge);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline wavy transparent 2px;
+  text-underline-offset: 0.4em;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: text-decoration-color 140ms ease;
 }
 
 .kinds button span {
-  margin-inline-start: 0.25rem;
+  color: var(--soft);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 
 .kinds button[data-rule] {
-  border-color: var(--pen);
+  color: var(--lie);
 }
 
 .kinds button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--page);
+  text-decoration-color: currentColor;
 }
 
 .faults ol {
   list-style: none;
-  background: var(--field);
-  border: 1px solid var(--rule);
+  border-block-end: 1px solid var(--rule);
 }
 
-.faults li + li {
-  border-block-start: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+.faults li {
+  border-block-start: 1px solid var(--rule);
 }
 
 .faults li button {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 0.2rem 1rem;
+  grid-template-columns: 5rem 3rem minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0.2rem 1.25rem;
+  align-items: center;
   inline-size: 100%;
-  padding: 0.65rem 0.9rem;
+  min-block-size: 3.6rem;
+  padding: 0.5rem 0;
   border: 0;
   background: none;
+  line-height: 1.3;
   text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.faults li button[aria-current] {
-  background: var(--band);
+.faults li button[aria-current] .at {
+  justify-self: start;
+  margin-inline: -0.4rem;
+  padding: 0.1rem 0.4rem;
+  background: var(--paper);
+  color: var(--on-paper);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .kinds button[aria-pressed="false"]:hover,
+  .kinds button[aria-pressed="false"]:hover {
+    text-decoration-color: var(--rule);
+  }
+
   .faults li button:hover {
-    background: var(--band);
+    --soft: var(--soft-on-paper);
+    --ink: var(--on-paper);
+    --lie: var(--lie-on-paper);
+
+    background: var(--paper);
+    color: var(--on-paper);
   }
 }
 
-.faults [data-rule] {
-  color: var(--pen-ink);
-  font-weight: 600;
+.faults li [data-rule] {
+  color: var(--lie);
 }
 
-.kinds [data-rule][aria-pressed="true"] {
-  background: var(--pen);
-  border-color: var(--pen);
-  color: #fff;
+.faults li [data-voice] {
+  font-weight: 700;
 }
 
 .at {
-  color: var(--print);
+  color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
 
 .about {
   display: block;
   color: var(--soft);
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -420,48 +352,89 @@
       width 380ms var(--ease-in-out),
       height 380ms var(--ease-in-out);
   }
-
-  .note {
-    animation: note 220ms var(--ease-out);
-  }
 }
 
-@keyframes note {
-  from {
-    opacity: 0;
-    transform: translateX(-0.5rem);
+@media (prefers-reduced-motion: reduce) {
+  .controls button,
+  .kinds button {
+    transition: none;
+  }
+
+  .controls button:active:not(:disabled) {
+    transform: none;
   }
 }
 
 @media (max-width: 62rem) {
-  .replayer {
+  .desk {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-template-areas: "window" "key" "step" "spent" "paper" "faults" "deck";
   }
 
   .window {
     aspect-ratio: 19 / 17;
     margin-inline: calc(-1 * var(--gutter));
-    border-inline: 0;
+    box-shadow: 0 0 0 2px var(--ink);
   }
 
-  .deck {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 5;
-    margin-inline: calc(-1 * var(--gutter));
-    margin-block-start: 1.5rem;
-    border-inline: 0;
-    border-block-start: 1px solid var(--edge);
-  }
-
-  .controls .play {
-    min-inline-size: 6.4rem;
+  .side {
+    grid-template-rows: none;
   }
 
   .faults li button {
-    grid-template-columns: 4.5rem minmax(0, 1fr);
+    grid-template-columns: 4rem 3rem minmax(0, 1fr);
+  }
+
+  .faults li button > :last-child {
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 40rem) {
+  .deck {
+    padding-block: 0.6rem 0.5rem;
+  }
+
+  .controls {
+    gap: 0.4rem;
+    margin-block-end: 0.5rem;
+  }
+
+  .controls .play {
+    gap: 0.35rem;
+    min-inline-size: 6.6rem;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+  }
+
+  /* The pen says it as well. */
+  .count,
+  .jumps span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .controls .jumps button {
+    gap: 0.1rem;
+    padding-inline: 0.35rem;
+  }
+
+  .jumps {
+    gap: 0.4rem;
+  }
+
+  .faults li button {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .at {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .faults li button svg {
+    grid-row: 1 / 3;
+    align-self: center;
   }
 
   .faults li button > :last-child {
@@ -469,31 +442,12 @@
   }
 }
 
-@media (max-width: 30rem) {
-  .count {
-    padding-inline: 0.7rem;
+@media (max-width: 24rem) {
+  .controls .play {
+    min-inline-size: 2.75rem;
   }
 
-  .count span {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
-  .controls button {
-    padding-inline: 0.6rem;
-  }
-
-  .controls .jumps button {
-    gap: 0;
-    min-inline-size: 3.1rem;
-    padding-inline: 0.4rem;
-  }
-
-  .jumps svg {
-    display: block;
-  }
-
-  .jumps span {
+  .play span {
     position: absolute;
     clip-path: inset(50%);
   }

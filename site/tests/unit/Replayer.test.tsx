@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Replayer } from "../../src/components/Replayer";
-import { scene, step } from "./scene";
+import { scene, set, step } from "./scene";
 
-const show = () => render(<Replayer scene={scene} pictures="/data/shots/" />);
+const show = () => render(<Replayer id="run" scene={scene} pictures="/data/shots/" />);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const spent = (name: string) => screen.getByText(name).nextElementSibling?.textContent;
 
@@ -69,12 +69,14 @@ describe("Replayer", () => {
 
   it("marks the place of an action, but not on the page that came up after it", () => {
     const box = [10, 20, 30, 40];
-    const opened = { kind: "opened", id: "", label: "", text: "form", by_form: false };
+    const opened = { ...set("", "form"), kind: "opened", label: "" };
     const steps = [
       step(1, { after: "a.webp", box }),
       step(2, { after: "b.webp", box, changes: [opened] }),
     ];
-    const { container } = render(<Replayer scene={{ ...scene, steps, faults: [] }} pictures="/" />);
+    const { container } = render(
+      <Replayer id="run" scene={{ ...scene, steps, faults: [] }} pictures="/" />,
+    );
     expect(container.querySelector("figure rect")).toBeTruthy();
     fireEvent.click(button("Next step"));
     expect(container.querySelector("figure rect")).toBeNull();
@@ -120,9 +122,18 @@ describe("Replayer", () => {
     expect(spoken?.getAttribute("aria-live")).toBe("off");
   });
 
+  it("lists the questions that went back to the candidate", () => {
+    const back = { ...set("", ""), kind: "handoff", label: "", asked: ["Why us?", "Salary?"] };
+    const steps = [step(1, { changes: [back] })];
+    render(<Replayer id="run" scene={{ ...scene, steps, faults: [] }} pictures="/" />);
+    const title = screen.getByText("The form was handed back to the candidate");
+    const asked = within(title.parentElement as HTMLElement).getAllByRole("listitem");
+    expect(asked.map((it) => it.textContent)).toEqual(["Why us?", "Salary?"]);
+  });
+
   it("says so when nothing was filmed", () => {
     const steps = scene.steps.map((step) => ({ ...step, before: "", after: "" }));
-    render(<Replayer scene={{ ...scene, steps }} pictures="/" />);
+    render(<Replayer id="run" scene={{ ...scene, steps }} pictures="/" />);
     expect(screen.getByText("There are no pictures of this run.")).toBeTruthy();
   });
 });

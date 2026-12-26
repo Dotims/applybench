@@ -49,6 +49,7 @@ export const set = (id: string, text: string, by_form = false): Step["changes"][
   id,
   label: `Label of ${id}`,
   text,
+  asked: [],
   by_form,
 });
 

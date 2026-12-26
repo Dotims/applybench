@@ -9,6 +9,9 @@ export const to = (path: string): string => `${base}${path}`;
 export const replayPath = (scene: string, step?: number): string =>
   to(`/replays/${scene}/${step === undefined ? "" : `#step=${String(step + 1)}`}`);
 
+/** The strip of a run has the same name on every page, so that one page can hand it to the next. */
+export const stripName = (scene: string): string => `strip-${scene.replace(/[^\w-]/g, "-")}`;
+
 export const REPOSITORY = "https://github.com/Dotims/applybench";
 
 export const inRepository = (path: string): string => `${REPOSITORY}/blob/main/${path}`;

@@ -212,6 +212,40 @@ th {
   stroke: var(--lie);
 }
 
+/* A pen: a needle that widens into the plate with a name on it. Its tip is where the box begins. */
+.nib {
+  --needle: 132;
+
+  isolation: isolate;
+  padding-inline-start: calc(var(--needle) * 1px + 0.4rem);
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.nib::before {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+  z-index: -1;
+  background: var(--on-paper);
+  clip-path: polygon(
+    0 50%,
+    calc(var(--needle) * 0.3px) 46%,
+    calc(var(--needle) * 0.55px) 39%,
+    calc(var(--needle) * 0.75px) 28%,
+    calc(var(--needle) * 0.9px) 14%,
+    calc(var(--needle) * 1px) 2px,
+    100% 2px,
+    100% calc(100% - 2px),
+    calc(var(--needle) * 1px) calc(100% - 2px),
+    calc(var(--needle) * 0.9px) 86%,
+    calc(var(--needle) * 0.75px) 72%,
+    calc(var(--needle) * 0.55px) 61%,
+    calc(var(--needle) * 0.3px) 54%
+  );
+}
+
 .wrap {
   width: min(100% - 2 * var(--gutter), 96rem);
   margin-inline: auto;

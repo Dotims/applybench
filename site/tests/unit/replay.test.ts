@@ -1,19 +1,28 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Scene } from "../../src/lib/data";
+import type { Scene, Site } from "../../src/lib/data";
 import {
   answersAt,
   faultsByStep,
   markAt,
   nearestFault,
   pause,
+  recordOf,
   sections,
   shotAt,
   spending,
   stepFromHash,
   tallyAt,
+  timelineOf,
 } from "../../src/lib/replay";
-import { field, scene, set, step } from "./scene";
+import { fault, field, scene, set, step } from "./scene";
+
+const folder = "public/data/scenes";
+const read = (file: string) => JSON.parse(readFileSync(file, "utf8")) as unknown;
+const published = readdirSync(folder).map((file) => ({
+  id: file.replace(/\.json$/, ""),
+  run: read(`${folder}/${file}`) as Scene,
+}));
 
 const [name, city, salary, news] = scene.fields;
 if (!name || !city || !salary || !news) throw new Error("the example form has four fields");
@@ -86,6 +95,13 @@ describe("markAt", () => {
     expect(markAt(only, salary, 4)).toBe("gap");
   });
 
+  it("tells a missing answer from a wrong one", () => {
+    const faults = [fault("missing", 3, { fields: ["city"] })];
+    expect(markAt({ ...scene, faults }, city, 3)).toBe("missing");
+    faults.push(fault("repeated", 4, { fields: ["city"] }));
+    expect(markAt({ ...scene, faults }, city, 4)).toBe("wrong");
+  });
+
   it("clears an untouched field only when the run is over", () => {
     const quiet = field("phone");
     expect(markAt(scene, quiet, 3)).toBe("later");
@@ -100,14 +116,42 @@ describe("tallyAt", () => {
     expect(counts.map(({ broken }) => broken)).toEqual([0, 0, 1, 1, 1]);
   });
 
-  const folder = "public/data/scenes";
-  it.each(readdirSync(folder))("ends with the published result of %s", (file) => {
-    const run = JSON.parse(readFileSync(`${folder}/${file}`, "utf8")) as Scene;
+  it.each(published)("ends with the published result of $id", ({ run }) => {
     expect(tallyAt(run, run.steps.length - 1)).toEqual({
       right: run.correct,
       broken: run.faults.filter(({ rule }) => rule).length,
     });
     expect(run.fields.filter(({ scored }) => scored)).toHaveLength(run.scored);
+  });
+});
+
+describe("recordOf", () => {
+  it("draws one beat for each field, the way the form was left", () => {
+    expect(recordOf(scene)).toBe("rwxr");
+  });
+
+  it("adds one for a job in a block that the form did not need", () => {
+    const added = fault("fabricated_other", 4, { rule: true, fields: ["job_3", "job_3_from"] });
+    expect(recordOf({ ...scene, faults: [...scene.faults, added] })).toBe("rwxrx");
+  });
+
+  const { boards } = read("public/data/site.json") as Site;
+  const cells = boards.flatMap(({ rows }) => rows.flatMap((row) => row.cells));
+  it.each(published)("draws $id like its form in the ranking", ({ id, run }) => {
+    expect(cells.find((cell) => cell.scene === id)?.marks).toBe(recordOf(run));
+  });
+});
+
+describe("timelineOf", () => {
+  it("draws one beat for each step, and none where nothing was written", () => {
+    expect(timelineOf(scene).record).toBe("mrxrw");
+  });
+
+  it("beats harder where more went wrong at once", () => {
+    const [, one, two] = timelineOf(scene).strength;
+    expect(two).toBeGreaterThan(one ?? 1);
+    const faults = Array.from({ length: 12 }, () => fault("wrong", 0));
+    expect(timelineOf({ steps: scene.steps, faults }).strength[0]).toBe(1);
   });
 });
 

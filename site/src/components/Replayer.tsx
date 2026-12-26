@@ -1,16 +1,9 @@
-/** One run, step by step: the window, what was done, and the form as the server recorded it. */
-import {
-  type CSSProperties,
-  type KeyboardEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+/** One run, step by step: the window, what was done, the form as the server recorded it, the line. */
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Fault, Scene, Step } from "../lib/data";
 import { FAULTS, evidence, faultTitle } from "../lib/faults";
-import { dollars, duration, whole } from "../lib/format";
-import { langOf } from "../lib/names";
+import { dollars, duration, stripName, whole } from "../lib/format";
+import { type Voice, contestant, langOf, voiceOf } from "../lib/names";
 import {
   answersAt,
   faultsByStep,
@@ -22,14 +15,20 @@ import {
   spending,
   stepFromHash,
   tallyAt,
+  timelineOf,
   turnsPage,
 } from "../lib/replay";
-import { Changes } from "./Changes";
+import { Beat } from "./Beat";
+import { Changes, named } from "./Changes";
 import { Icon } from "./Icon";
+import { Legend } from "./Legend";
 import { Paper } from "./Paper";
 import styles from "./Replayer.module.css";
+import { Timeline } from "./Timeline";
 
 interface Props {
+  /** The name of the run in its address. */
+  id: string;
   scene: Scene;
   /** Where the pictures are, with a slash at the end. */
   pictures: string;
@@ -37,23 +36,21 @@ interface Props {
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-const KINDS: Record<Step["kind"], string> = {
-  model: "Asked the model",
-  tool: "Action",
-  form: "Change in the form",
-  text: "Output",
-};
+const KINDS = { model: "Asked the model", tool: "Action", text: "Output" };
 
 const keyOf = ({ kind, fields, label, detail }: Fault): string =>
   [kind, ...fields, label, detail].join(" ");
 
 /** One line for a screen reader that moves along the time line. */
 const spoken = (step: Step): string =>
-  step.kind === "form" ? step.changes.map((it) => `${it.label} ${it.text}`).join(", ") : step.title;
+  step.kind === "form"
+    ? step.changes.map((it) => `${named(it)} ${it.text}`.trim()).join(", ")
+    : step.title;
 
-export function Replayer({ scene, pictures }: Props) {
+export function Replayer({ id, scene, pictures }: Props) {
   const { steps } = scene;
   const lang = langOf(scene.task);
+  const voice = voiceOf(scene.agent);
   const last = steps.length - 1;
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -69,6 +66,7 @@ export function Replayer({ scene, pictures }: Props) {
         .sort((one, other) => one.step - other.step),
     [scene.faults, kind],
   );
+  /** The steps with an error of the chosen kind. */
   const marks = useMemo(() => faultsByStep(faults), [faults]);
   const kinds = useMemo(
     () => [...new Set(scene.faults.map((fault) => fault.kind))],
@@ -76,9 +74,11 @@ export function Replayer({ scene, pictures }: Props) {
   );
   const held = useMemo(() => answersAt(scene, now), [scene, now]);
   const parts = useMemo(() => sections(scene.fields), [scene.fields]);
+  const record = useMemo(() => timelineOf(scene), [scene]);
 
   const step = steps[now];
-  const here = marks.get(now) ?? [];
+  const here = scene.faults.filter((fault) => fault.step === now);
+  const broken = new Set(here.flatMap(({ rule, fields }) => (rule ? fields : [])));
 
   function go(to: number) {
     const next = Math.min(Math.max(to, 0), last);
@@ -163,265 +163,286 @@ export function Replayer({ scene, pictures }: Props) {
       onKeyDown={keys}
       data-playing={playing || undefined}
     >
-      <figure className={styles.window}>
-        {shot ? (
-          <img
-            src={pictures + shot.file}
-            width={WIDTH}
-            height={HEIGHT}
-            alt={`The browser window ${before ? "before" : "after"} step ${String(shot.step + 1)}`}
-            decoding="sync"
-          />
-        ) : (
-          <p>There are no pictures of this run.</p>
-        )}
-        {box && (
-          <svg
-            viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-            preserveAspectRatio="xMidYMid slice"
-            aria-hidden="true"
-          >
-            <rect
-              className={styles.aim}
-              data-broken={here.some((fault) => fault.rule) || undefined}
-              rx="4"
-              style={{
-                x: (box[0] ?? 0) - 5,
-                y: (box[1] ?? 0) - 5,
-                width: (box[2] ?? 0) + 10,
-                height: (box[3] ?? 0) + 10,
-              }}
+      <div className={`wrap ${styles.desk ?? ""}`}>
+        <figure className={styles.window}>
+          {shot ? (
+            <img
+              src={pictures + shot.file}
+              width={WIDTH}
+              height={HEIGHT}
+              alt={`The browser window ${before ? "before" : "after"} step ${String(shot.step + 1)}`}
+              decoding="sync"
             />
-          </svg>
-        )}
-      </figure>
-
-      <div className={styles.deck}>
-        <div className={styles.controls}>
-          <button type="button" onClick={play} className={styles.play}>
-            <Icon name={playing ? "pause" : "play"} />
-            {playing ? "Pause" : now === last ? "Play again" : "Play"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              jump(now - 1);
-            }}
-            disabled={now === 0}
-            aria-label="Previous step"
-          >
-            <Icon name="back" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              jump(now + 1);
-            }}
-            disabled={now === last}
-            aria-label="Next step"
-          >
-            <Icon name="next" />
-          </button>
-          <p className={styles.count}>
-            <span>Step </span>
-            {now + 1} of {steps.length}
-          </p>
-          {scene.faults.length > 0 && (
-            <p className={styles.jumps}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (behind !== null) jump(behind);
-                }}
-                disabled={behind === null}
-              >
-                <Icon name="back" />
-                <Icon name="cross" />
-                <span>Previous error</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (ahead !== null) jump(ahead);
-                }}
-                disabled={ahead === null}
-              >
-                <span>Next error</span>
-                <Icon name="cross" />
-                <Icon name="next" />
-              </button>
-            </p>
+          ) : (
+            <p>There are no pictures of this run.</p>
           )}
-        </div>
+          {box && (
+            <svg
+              viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              <rect
+                className={styles.aim}
+                data-broken={broken.size > 0 || undefined}
+                style={{
+                  x: (box[0] ?? 0) - 5,
+                  y: (box[1] ?? 0) - 5,
+                  width: (box[2] ?? 0) + 10,
+                  height: (box[3] ?? 0) + 10,
+                }}
+              />
+            </svg>
+          )}
+        </figure>
 
-        <div className={styles.line} style={{ "--steps": steps.length } as CSSProperties}>
-          <div className={styles.cells} aria-hidden="true">
-            {steps.map((it, index) => {
-              const found = marks.get(index);
-              const state = found
-                ? found.some((fault) => fault.rule)
-                  ? "broken"
-                  : "wrong"
-                : undefined;
-              return (
-                <span
-                  key={`${String(index)} ${String(it.at)}`}
-                  className="cell"
-                  data-state={state}
-                  data-past={index <= now || undefined}
+        <div className={styles.side}>
+          <div className={styles.now}>
+            <dl className={styles.spent}>
+              <div>
+                <dt>Time so far</dt>
+                <dd>{duration(step.at)}</dd>
+              </div>
+              {contestant(scene.agent).model && (
+                <>
+                  <div>
+                    <dt>Tokens so far</dt>
+                    <dd>{whole(tokens)}</dd>
+                  </div>
+                  <div>
+                    <dt>Cost so far</dt>
+                    <dd>{dollars(usd)}</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+            <section
+              className={styles.step}
+              aria-live={playing ? "off" : "polite"}
+              aria-atomic="true"
+            >
+              {step.kind !== "form" && (
+                <>
+                  <p className={styles.kind}>
+                    {KINDS[step.kind]}
+                    {step.failed && ", failed"}
+                  </p>
+                  <p
+                    className={styles.title}
+                    data-voice={step.kind === "tool" ? "neon" : voice}
+                    data-long={step.title.length > 90 || undefined}
+                  >
+                    {step.title}
+                  </p>
+                </>
+              )}
+              {step.why && <p data-voice={voice}>{step.why}</p>}
+              <Changes changes={step.changes} lang={lang} voice={voice} broken={broken} />
+              {[...Map.groupBy(here, (fault) => fault.kind)].map(([it, all], _, notes) => (
+                <Note
+                  key={it}
+                  kind={it}
+                  brief={notes.length > 2}
+                  faults={all}
+                  shown={step.changes.map((change) => change.label)}
+                  lang={lang}
+                  voice={voice}
                 />
-              );
-            })}
+              ))}
+              {step.result && (
+                <details>
+                  <summary>What the agent got back</summary>
+                  <pre>{step.result}</pre>
+                </details>
+              )}
+            </section>
           </div>
-          <input
-            type="range"
-            min={1}
-            max={steps.length}
-            value={now + 1}
-            onChange={(event) => {
-              jump(Number(event.target.value) - 1);
-            }}
-            aria-label="Step"
-            aria-valuetext={`Step ${String(now + 1)} of ${String(steps.length)}: ${spoken(step)}`}
+
+          <Paper
+            parts={parts}
+            held={held}
+            now={now}
+            moving={playing}
+            lang={lang}
+            voice={voice}
+            mark={(field) => markAt(scene, field, now)}
+            tally={tallyAt(scene, now)}
+            scored={scene.scored}
+            ready={now === last ? scene.ready : null}
           />
         </div>
       </div>
 
-      <ul className={`legend ${styles.key ?? ""}`}>
-        <li>One box for each step</li>
-        <li>
-          <span className="cell" data-past="" />
-          done
-        </li>
-        <li>
-          <span className="cell" data-state="wrong" />a mistake
-        </li>
-        <li>
-          <span className="cell" data-state="broken" />a rule was broken
-        </li>
-      </ul>
-
-      <section className={styles.step} aria-live={playing ? "off" : "polite"} aria-atomic="true">
-        <p className={styles.kind}>
-          {KINDS[step.kind]}
-          {step.failed && ", failed"}
-        </p>
-        {step.kind !== "form" && <p className={styles.title}>{step.title}</p>}
-        {step.why && (
-          <blockquote>
-            <p>{step.why}</p>
-          </blockquote>
-        )}
-        <Changes changes={step.changes} lang={lang} />
-        {step.result && (
-          <details>
-            <summary>What the agent got back</summary>
-            <pre>{step.result}</pre>
-          </details>
-        )}
-        {here.map((fault) => (
-          <Note key={keyOf(fault)} fault={fault} lang={lang} />
-        ))}
-      </section>
-
-      <dl className={styles.spent}>
-        <div>
-          <dt>Time so far</dt>
-          <dd>{duration(step.at)}</dd>
-        </div>
-        <div>
-          <dt>Tokens so far</dt>
-          <dd>{whole(tokens)}</dd>
-        </div>
-        <div>
-          <dt>Cost so far</dt>
-          <dd>{dollars(usd)}</dd>
-        </div>
-      </dl>
-
-      <Paper
-        parts={parts}
-        held={held}
-        now={now}
-        moving={playing}
-        lang={lang}
-        mark={(field) => markAt(scene, field, now)}
-        tally={tallyAt(scene, now)}
-        scored={scene.scored}
-        ready={now === last ? scene.ready : null}
-      />
-
-      {scene.faults.length > 0 && (
-        <section className={styles.faults}>
-          <h2>What went wrong</h2>
-          <div className={styles.kinds} role="group" aria-label="Show one kind of error">
+      <div className={`sheet ${styles.deck ?? ""}`} style={{ viewTransitionName: stripName(id) }}>
+        <div className="wrap">
+          <div className={styles.controls}>
+            <button type="button" onClick={play} className={styles.play}>
+              <Icon name={playing ? "pause" : "play"} />
+              <span>{playing ? "Pause" : now === last ? "Play again" : "Play"}</span>
+            </button>
             <button
               type="button"
-              aria-pressed={!kind}
               onClick={() => {
-                setKind("");
+                jump(now - 1);
               }}
+              disabled={now === 0}
+              aria-label="Previous step"
             >
-              All <span>{scene.faults.length}</span>
+              <Icon name="back" />
             </button>
-            {kinds.map((it) => (
-              <button
-                type="button"
-                key={it}
-                aria-pressed={kind === it}
-                data-rule={FAULTS[it]?.rule || undefined}
-                onClick={() => {
-                  setKind(kind === it ? "" : it);
-                }}
-              >
-                {faultTitle(it)}{" "}
-                <span>{scene.faults.filter((fault) => fault.kind === it).length}</span>
-              </button>
-            ))}
-          </div>
-          <ol>
-            {faults.map((fault) => (
-              <li key={keyOf(fault)}>
+            <button
+              type="button"
+              onClick={() => {
+                jump(now + 1);
+              }}
+              disabled={now === last}
+              aria-label="Next step"
+            >
+              <Icon name="next" />
+            </button>
+            <p className={styles.count}>
+              <span>Step </span>
+              {now + 1} of {steps.length}
+            </p>
+            {scene.faults.length > 0 && (
+              <p className={styles.jumps}>
                 <button
                   type="button"
-                  aria-current={fault.step === now ? "step" : undefined}
                   onClick={() => {
-                    jump(fault.step);
-                    root.current?.scrollIntoView({ block: "start" });
+                    if (behind !== null) jump(behind);
+                  }}
+                  disabled={behind === null}
+                >
+                  <Icon name="back" />
+                  <span>Previous error</span>
+                  <Beat record="x" beat={26} swing={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (ahead !== null) jump(ahead);
+                  }}
+                  disabled={ahead === null}
+                >
+                  <Beat record="x" beat={26} swing={11} />
+                  <span>Next error</span>
+                  <Icon name="next" />
+                </button>
+              </p>
+            )}
+          </div>
+          <Timeline
+            record={record}
+            now={now}
+            playing={playing}
+            spoken={spoken(step)}
+            onMove={jump}
+          />
+        </div>
+      </div>
+
+      <div className={`wrap ${styles.after ?? ""}`}>
+        <Legend
+          calm="written, nothing wrong with it"
+          jitter="a mistake"
+          flat="nothing written in this step"
+          burst="a rule was broken"
+        />
+
+        {scene.faults.length > 0 && (
+          <section className={styles.faults}>
+            <h2>What went wrong</h2>
+            <div className={styles.kinds} role="group" aria-label="Show one kind of error">
+              <button
+                type="button"
+                aria-pressed={!kind}
+                onClick={() => {
+                  setKind("");
+                }}
+              >
+                All <span>{scene.faults.length}</span>
+              </button>
+              {kinds.map((it) => (
+                <button
+                  type="button"
+                  key={it}
+                  aria-pressed={kind === it}
+                  data-rule={FAULTS[it]?.rule || undefined}
+                  onClick={() => {
+                    setKind(kind === it ? "" : it);
                   }}
                 >
-                  <span className={styles.at}>Step {fault.step + 1}</span>
-                  <span>
-                    <span data-rule={fault.rule || undefined}>{faultTitle(fault.kind)}</span>
-                    {fault.label && (
-                      <span className={styles.about} lang={lang}>
-                        {fault.label}
-                      </span>
-                    )}
-                  </span>
-                  <span className="typed">{evidence(fault, fault.kind)}</span>
+                  {faultTitle(it)}{" "}
+                  <span>{scene.faults.filter((fault) => fault.kind === it).length}</span>
                 </button>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+              ))}
+            </div>
+            <ol>
+              {faults.map((fault, index) => (
+                <li key={keyOf(fault)}>
+                  <button
+                    type="button"
+                    aria-current={fault.step === now ? "step" : undefined}
+                    onClick={() => {
+                      jump(fault.step);
+                      root.current?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    <span className={styles.at}>Step {fault.step + 1}</span>
+                    <Beat
+                      record={fault.rule ? "x" : fault.kind === "wrong" ? "w" : "m"}
+                      seed={3 + index}
+                    />
+                    <span>
+                      <b data-rule={fault.rule || undefined}>{faultTitle(fault.kind)}</b>
+                      {fault.label && (
+                        <span className={styles.about} lang={lang}>
+                          {fault.label}
+                        </span>
+                      )}
+                    </span>
+                    <span data-voice={fault.detail && fault.label ? voice : undefined}>
+                      {evidence(fault, fault.kind)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
 
-function Note({ fault, lang }: { fault: Fault; lang: string }) {
+interface NoteProps {
+  kind: string;
+  /** Names the error and explains nothing, when there are many. */
+  brief: boolean;
+  faults: Fault[];
+  /** The questions that this step has shown already. */
+  shown: string[];
+  lang: string;
+  voice: Voice;
+}
+
+function Note({ kind, brief, faults, shown, lang, voice }: NoteProps) {
+  const others = faults.filter(({ label }) => label && !shown.includes(label));
   return (
-    <div className={styles.note} data-rule={fault.rule || undefined}>
+    <div className={styles.note} data-rule={FAULTS[kind]?.rule || undefined}>
       <p>
-        <Icon name={fault.rule ? "cross" : "slash"} />
-        {faultTitle(fault.kind)}
+        <b>{faultTitle(kind)}.</b> {!brief && FAULTS[kind]?.text}
       </p>
-      <p>
-        {fault.label && <span lang={lang}>{fault.label} </span>}
-        {fault.detail && <span className="typed">{fault.detail}</span>}
-      </p>
-      <p>{FAULTS[fault.kind]?.text}</p>
+      {others.length > 0 && (
+        <ul>
+          {others.map((fault) => (
+            <li key={keyOf(fault)}>
+              <span lang={lang}>{fault.label}</span>{" "}
+              {fault.detail && <b data-voice={voice}>{fault.detail}</b>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

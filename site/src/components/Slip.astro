@@ -24,7 +24,8 @@
 <style>
   .slip {
     position: sticky;
-    inset-block-end: 0;
+    /* One pixel more than the edge, which can lie between two pixels. */
+    inset-block-end: -1px;
     z-index: 5;
     margin-block-start: 1.5rem;
   }

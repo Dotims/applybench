@@ -1,0 +1,239 @@
+---
+/** One recorded run as a strip of paper: a beat for every field, and the pen that drew it. */
+import type { Scene, Site } from "../lib/data";
+import { breaksRule, faultTitle } from "../lib/faults";
+import { duration, plural, replayPath, stripName } from "../lib/format";
+import { drawn } from "../lib/line";
+import { contestant, voiceOf } from "../lib/names";
+import { recordOf } from "../lib/replay";
+
+interface Props {
+  card: Site["scenes"][number];
+  scene: Scene;
+  seed: number;
+}
+
+const { card, scene, seed } = Astro.props;
+const { agent, model } = contestant(card.agent);
+// A line ends between two names, never inside one.
+const rules = card.faults
+  .filter(breaksRule)
+  .map((kind) => faultTitle(kind).replaceAll(" ", "\u00a0"));
+const record = recordOf(scene);
+const paper = { beat: 28, swing: 34 };
+const width = record.length * paper.beat;
+/** So many kinds of error are named on a small screen. */
+const FEW = 2;
+---
+
+<li
+  class="sheet run"
+  style={`view-transition-name: ${stripName(card.id)}`}
+  data-errors={card.faults.join(" ")}
+  data-agent={card.agent}
+  data-form={card.task}
+  data-record={record}
+  data-seed={seed}
+>
+  <a href={replayPath(card.id)}>
+    <span class="what">
+      <b>
+        {card.job}, {card.company}
+      </b>
+      <span>{card.task}</span>
+    </span>{" "}
+    <span class="how">
+      {card.ready ? "Ready for review" : `${card.correct} of ${card.scored} fields right`}
+      <span>
+        {plural(card.steps, "step")}, {duration(card.seconds)}
+      </span>
+    </span>{" "}
+    <span class="ink" aria-hidden="true">
+      <svg
+        class="line"
+        viewBox={`0 ${-paper.swing - 2} ${width} ${2 * paper.swing + 4}`}
+        preserveAspectRatio="none"
+      >
+        {drawn(record, paper, { seed, calm: 0.2, jitter: 0.46 }).map(({ broken, d }) => (
+          <path d={d} class={broken ? "lie" : undefined} />
+        ))}
+      </svg>
+    </span>
+    <span class="rules" data-none={rules.length ? undefined : ""}>
+      <span class="all">{rules.join(", ") || "No rule broken"}</span>
+      {rules.length > FEW && (
+        <span class="few">
+          {rules.slice(0, FEW).join(", ")} and {rules.length - FEW} more
+        </span>
+      )}
+    </span>{" "}
+    <span class="pen nib" data-voice={voiceOf(card.agent)}>
+      {agent}
+      {model && <small>{model}</small>}
+    </span>
+  </a>
+</li>
+
+<style>
+  .run + .run {
+    margin-block-start: 0.4rem;
+  }
+
+  /* The paper goes from edge to edge, what is written on it keeps to the column of the page. */
+  a {
+    --zone: 17rem;
+
+    display: grid;
+    grid-template:
+      "what ink pen" minmax(4.6rem, 1fr)
+      "how rules ." auto / 21rem minmax(0, 1fr) var(--zone);
+    padding-block: 0.8rem 0.75rem;
+    padding-inline-start: max(var(--gutter), 50vw - 48rem);
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1.35;
+    text-decoration: none;
+    overflow: clip;
+    transition: background-color 140ms ease;
+  }
+
+  .what {
+    grid-area: what;
+    align-self: center;
+    padding-inline-end: 2rem;
+  }
+
+  .what b {
+    display: block;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .how {
+    grid-area: how;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    gap: 0 0.6rem;
+    padding-inline-end: 2rem;
+    white-space: nowrap;
+  }
+
+  .what span,
+  .how span {
+    color: var(--soft);
+  }
+
+  .ink {
+    grid-area: ink;
+    align-self: center;
+    overflow: clip;
+    overflow-clip-margin: 2px;
+  }
+
+  .line {
+    inline-size: 100%;
+    block-size: 4.5rem;
+  }
+
+  .rules {
+    grid-area: rules;
+    color: var(--lie);
+    text-wrap: pretty;
+  }
+
+  .rules[data-none] {
+    color: var(--soft);
+  }
+
+  .few {
+    display: none;
+  }
+
+  .pen {
+    --needle: 74;
+
+    position: relative;
+    grid-area: pen;
+    align-self: center;
+    display: grid;
+    align-content: center;
+    gap: 0.2rem;
+    block-size: 3rem;
+    font-size: 1.375rem;
+    letter-spacing: -0.03em;
+    transform: translateY(calc(var(--y, 0) * -2.1rem));
+  }
+
+  small {
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      background: #fff0a3;
+      color: inherit;
+    }
+  }
+
+  a:focus-visible {
+    outline-offset: -5px;
+  }
+
+  @media (max-width: 66rem) {
+    a {
+      --zone: 13rem;
+
+      grid-template-columns: 15.5rem minmax(0, 1fr) var(--zone);
+    }
+
+    .what,
+    .how {
+      padding-inline-end: 1.25rem;
+    }
+
+    .all:not(:only-child) {
+      display: none;
+    }
+
+    .few {
+      display: inline;
+    }
+
+    .pen {
+      --needle: 48;
+    }
+  }
+
+  @media (max-width: 48rem) {
+    a {
+      --zone: 8.75rem;
+
+      grid-template:
+        "what what" auto
+        "ink pen" 4.25rem
+        "how how" auto
+        "rules rules" auto / minmax(0, 1fr) var(--zone);
+    }
+
+    .what,
+    .how,
+    .rules {
+      padding-inline-end: var(--gutter);
+    }
+
+    .line {
+      block-size: 3.75rem;
+    }
+
+    .pen {
+      --needle: 34;
+
+      font-size: 1.0625rem;
+    }
+  }
+</style>

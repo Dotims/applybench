@@ -80,7 +80,7 @@ const size = (text: string) => (text.length > 24 ? "long" : text.length > 12 ? "
           </div>
         )}
         <a
-          class="pen"
+          class="pen nib"
           href={`#${agent}`}
           data-voice={voice}
           data-marks={marks}
@@ -275,30 +275,6 @@ const size = (text: string) => (text.length > 24 ? "long" : text.length > 12 ? "
   .large .pen {
     inset-block-end: calc((var(--high) - var(--plate) / 2) * 1px);
     font-size: 1.7rem;
-  }
-
-  /* A needle that becomes the plate with the name. */
-  .pen::before {
-    content: "";
-    position: absolute;
-    inset: -2px 0;
-    z-index: -1;
-    background: var(--on-paper);
-    clip-path: polygon(
-      0 50%,
-      calc(var(--needle) * 0.3px) 46%,
-      calc(var(--needle) * 0.55px) 39%,
-      calc(var(--needle) * 0.75px) 28%,
-      calc(var(--needle) * 0.9px) 14%,
-      calc(var(--needle) * 1px) 2px,
-      100% 2px,
-      100% calc(100% - 2px),
-      calc(var(--needle) * 1px) calc(100% - 2px),
-      calc(var(--needle) * 0.9px) 86%,
-      calc(var(--needle) * 0.75px) 72%,
-      calc(var(--needle) * 0.55px) 61%,
-      calc(var(--needle) * 0.3px) 54%
-    );
   }
 
   .pen:focus-visible {

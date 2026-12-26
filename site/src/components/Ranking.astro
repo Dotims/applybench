@@ -7,7 +7,7 @@ import { AGENTS, contestant, familyOf, voiceOf } from "../lib/names";
 import { parts, remarks, summed, withModel, withoutModel } from "../lib/ranking";
 import { breaksRule, faultTitle } from "../lib/faults";
 import Comb from "./Comb.astro";
-import Legend from "./Legend.astro";
+import { Legend } from "./Legend";
 import Slip from "./Slip.astro";
 
 interface Props {
@@ -36,7 +36,12 @@ const names = board.rows.map(({ summary }) => contestant(summary.agent).agent);
 
 <div class="ranking" data-ranking>
   <div class="wrap">
-    <Legend forms />
+    <Legend
+      calm="ready for review"
+      jitter="not ready, no rule broken"
+      flat="nothing right, no rule broken"
+      burst="a rule was broken"
+    />
     <p class="ranges">Ranges are 95% intervals.</p>
     <table role="table">
       <thead role="rowgroup">
