@@ -1,29 +1,42 @@
 ---
+import { Sign } from "../components/Sign";
 import Page from "../layouts/Page.astro";
 import { loadSite } from "../lib/data";
 import { FAULTS, evidence } from "../lib/faults";
 import { plural, replayPath, to } from "../lib/format";
-import { contestant, langOf } from "../lib/names";
+import { contestant, langOf, voiceOf } from "../lib/names";
 
 const site = await loadSite();
 const runs = new Map(site.scenes.map((scene) => [scene.id, scene]));
+const SHOWN = 3;
 
-/** One example of every agent, those with a model first. */
+/** One example of every agent, those with a model first, and then other questions of theirs. */
 function examples(kind: string) {
-  const found = new Map<string, NonNullable<(typeof site.examples)[string]>[number]>();
-  for (const example of site.examples[kind] ?? []) {
-    const agent = runs.get(example.scene)?.agent;
-    if (agent && !found.has(agent)) found.set(agent, example);
-  }
-  return [...found]
-    .sort(([one], [other]) => Number(other.includes("@")) - Number(one.includes("@")))
-    .slice(0, 3)
-    .map(([agent, example]) => ({
-      ...contestant(agent),
-      ...example,
-      lang: langOf(runs.get(example.scene)?.task ?? ""),
-    }));
+  const all = (site.examples[kind] ?? []).flatMap((example) => {
+    const run = runs.get(example.scene);
+    if (!run) return [];
+    const { agent: who, task } = run;
+    return [
+      { ...example, ...contestant(who), who, lang: langOf(task), said: evidence(example, kind) },
+    ];
+  });
+  const first = all.filter(({ who }, index) => all.findIndex((it) => it.who === who) === index);
+  const known = new Set(first.flatMap(({ label, said }) => [label, said]));
+  const more = all
+    .sort((one, other) => Number(one.lang === "pl") - Number(other.lang === "pl"))
+    .filter(({ label, said }) => {
+      if (known.has(label) || known.has(said)) return false;
+      known.add(label).add(said);
+      return true;
+    });
+  return [...first.sort((one, other) => Number(!one.model) - Number(!other.model)), ...more].slice(
+    0,
+    SHOWN,
+  );
 }
+
+/** The name of a file may break after an underline, the name of a machine may not break at all. */
+const pieces = (text: string) => text.split(/(?<=[_ ])/);
 
 const groups = [
   {
@@ -56,16 +69,36 @@ const groups = [
   <div class="wrap">
     <h1>Kinds of errors</h1>
     <p class="lead">
-      The form server decides what went wrong, from the changes it recorded. Each example opens the
-      replay at the moment it happened.
+      The form server decides what went wrong, from the changes it recorded. Each kind of error has
+      its own movement, in red when it breaks a rule. The examples open the replay at the moment it
+      happened.
     </p>
+  </div>
+
+  <nav class="sheet plate" aria-label="Kinds of errors">
+    <ul class="wrap">
+      {Object.entries(FAULTS).map(([kind, { title }], place) => (
+        <li style={`--turn: ${place}`}>
+          <a href={`#${kind}`}>
+            <Sign kind={kind} />
+            <span>{title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <div class="wrap">
     {groups.map(({ title, text, rule, kinds }) => (
       <section>
         <h2>{title}</h2>
         <p class="about">{text}</p>
-        <ul>
+        <ul class="kinds">
           {kinds.map((it) => (
             <li id={it.kind}>
+              <span class="sign">
+                <Sign kind={it.kind} />
+              </span>
               <div class="kind">
                 <h3 data-rule={rule ? "" : undefined}>{it.title}</h3>
                 <p>{it.text}</p>
@@ -77,21 +110,33 @@ const groups = [
                   <span class="soft">No replay shows it yet.</span>
                 )}
               </div>
-              <div class="shown">
+              <div class="quotes">
                 {it.examples.map((example) => (
-                  <a class="box" href={replayPath(example.scene, example.step)}>
-                    {example.label ? (
-                      <span class="box-label" lang={example.lang}>
-                        {example.label}
-                      </span>
-                    ) : (
-                      <span class="box-label">In the browser</span>
-                    )}
-                    <span class="typed">{evidence(example, it.kind)}</span>
+                  <a class="quote" href={replayPath(example.scene, example.step)}>
+                    <span class="asked" lang={example.label ? example.lang : undefined}>
+                      {example.label || "In the browser"}
+                    </span>
+                    <span
+                      class="said"
+                      data-voice={
+                        example.label && example.detail ? voiceOf(example.who) : undefined
+                      }
+                    >
+                      {pieces(example.said).map((it) =>
+                        it.includes("-") ? (
+                          <span class="whole">{it}</span>
+                        ) : (
+                          <Fragment>
+                            {it}
+                            <wbr />
+                          </Fragment>
+                        ),
+                      )}
+                    </span>
                     <small>
-                      {example.agent}
-                      {example.model && `, ${example.model}`}, step {example.step + 1}
-                      {example.lang === "pl" && ", form in Polish"}
+                      <b data-voice={voiceOf(example.who)}>{example.agent}</b>
+                      {example.model && `, ${example.model}`}, step&nbsp;{example.step + 1}
+                      {example.lang === "pl" && ", form\u00a0in\u00a0Polish"}
                     </small>
                   </a>
                 ))}
@@ -113,87 +158,249 @@ const groups = [
     margin-block-start: 0.9rem;
   }
 
-  section {
-    margin-block-start: 3rem;
-  }
-
-  .about {
-    margin-block: 0.6rem 1.4rem;
-  }
-
   ul {
     list-style: none;
   }
 
-  li {
+  .plate {
+    margin-block-start: 2.2rem;
+    padding-block: 2rem 2.4rem;
+  }
+
+  .plate ul {
     display: grid;
-    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
-    gap: 1rem 2.5rem;
-    padding-block: 1.4rem;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.9rem clamp(1.5rem, 3vw, 3rem);
+  }
+
+  .plate a {
+    display: grid;
+    gap: 0.5rem;
+    color: inherit;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration-color: transparent;
+  }
+
+  .plate :global(svg) {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  section {
+    margin-block-start: 4.5rem;
+  }
+
+  .about {
+    margin-block: 0.8rem 2rem;
+  }
+
+  .kinds > li {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 22rem) minmax(0, 1fr);
+    gap: 1rem 3rem;
+    padding-block: 1.8rem 2rem;
     border-block-start: 1px solid var(--rule);
+    scroll-margin-block-start: 1rem;
+  }
+
+  h3 {
+    inline-size: fit-content;
+    font-size: 1.5rem;
+    line-height: 1.15;
   }
 
   li:target h3 {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.25em;
+    background: var(--paper);
+    box-shadow: 0 0 0 0.35rem var(--paper);
+
+    --lie: var(--lie-on-paper);
+    color: var(--on-paper);
   }
 
-  h3[data-rule] {
-    color: var(--pen-ink);
+  h3[data-rule],
+  li:target h3[data-rule] {
+    color: var(--lie);
   }
 
   .kind p {
-    margin-block: 0.4rem 0.6rem;
-    font-size: 1rem;
+    margin-block: 0.5rem 0.7rem;
   }
 
   .soft {
     color: var(--soft);
   }
 
-  .shown {
+  .quotes {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-    gap: 1px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.2rem 2rem;
     align-content: start;
-    max-inline-size: 48rem;
   }
 
-  .shown .box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    outline: 1px solid var(--rule);
+  .quote {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 0.35rem;
     color: inherit;
+    line-height: 1.3;
     text-decoration: none;
+    overflow-wrap: anywhere;
   }
 
-  .shown .box:focus-visible {
-    outline: 3px solid var(--focus);
-    z-index: 1;
-  }
-
-  .shown .typed {
-    font-size: 0.95rem;
-  }
-
-  .shown small {
-    margin-block-start: auto;
-    padding-block-start: 0.3rem;
+  .asked,
+  small {
     color: var(--soft);
-    font-size: 0.85rem;
+    font-size: 1rem;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .shown .box:hover {
-      background: var(--page);
+  .said {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .said[data-voice] {
+    font-size: 1.375rem;
+    letter-spacing: -0.03em;
+  }
+
+  .whole {
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .plate :global(svg) {
+      animation: draw 700ms calc(var(--turn) * 35ms) linear backwards;
+    }
+
+    .plate a:is(:hover, :focus-visible) :global(svg) {
+      animation:
+        draw 700ms calc(var(--turn) * 35ms) linear backwards,
+        redraw 600ms linear;
+    }
+
+    @supports (animation-timeline: view()) {
+      .sign :global(svg) {
+        animation: draw linear both;
+        animation-timeline: view();
+        animation-range: entry 60% entry calc(100% + 13rem);
+      }
     }
   }
 
-  @media (max-width: 56rem) {
-    li {
+  @keyframes draw {
+    from {
+      clip-path: inset(-5% 100% -5% -2%);
+    }
+
+    to {
+      clip-path: inset(-5% -2%);
+    }
+  }
+
+  @keyframes redraw {
+    from {
+      clip-path: inset(-5% 100% -5% -2%);
+    }
+
+    to {
+      clip-path: inset(-5% -2%);
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .plate a:hover {
+      text-decoration-color: currentColor;
+    }
+
+    .plate li > a:hover {
+      background: none;
+    }
+
+    .quote:hover {
+      background: var(--paper);
+      box-shadow: 0 0 0 0.7rem var(--paper);
+      color: var(--on-paper);
+
+      --soft: var(--soft-on-paper);
+    }
+  }
+
+  @media (max-width: 80rem) {
+    .kinds > li {
+      grid-template-columns: 9rem minmax(0, 1fr);
+      column-gap: 2.5rem;
+    }
+
+    .quotes {
+      grid-column: 2;
+      margin-block-start: 0.5rem;
+    }
+  }
+
+  @media (max-width: 62rem) {
+    .plate ul {
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .plate {
+      padding-block: 0.6rem;
+    }
+
+    .plate ul {
       grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .plate a {
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      gap: 1.2rem;
+      align-items: center;
+      min-block-size: 3.4rem;
+    }
+
+    .plate :global(svg) {
+      inline-size: 100%;
+    }
+
+    /* The sign stands in front of the name, as on the yellow sheet. */
+    .kinds > li {
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      gap: 0 1.2rem;
+      padding-block: 1.2rem 1.6rem;
+    }
+
+    .sign {
+      align-self: center;
+      grid-area: 1 / 1;
+    }
+
+    .sign :global(svg) {
+      inline-size: 100%;
+      block-size: auto;
+    }
+
+    .kind {
+      display: contents;
+    }
+
+    h3 {
+      align-self: center;
+      grid-area: 1 / 2;
+    }
+
+    .kind > :not(h3) {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+
+    .quotes {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1fr);
+      margin-block-start: 1.3rem;
     }
   }
 </style>

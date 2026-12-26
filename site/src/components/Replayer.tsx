@@ -23,6 +23,7 @@ import { Changes, named } from "./Changes";
 import { Icon } from "./Icon";
 import { Legend } from "./Legend";
 import { Paper } from "./Paper";
+import { Sign } from "./Sign";
 import styles from "./Replayer.module.css";
 import { Timeline } from "./Timeline";
 
@@ -378,7 +379,7 @@ export function Replayer({ id, scene, pictures }: Props) {
               ))}
             </div>
             <ol>
-              {faults.map((fault, index) => (
+              {faults.map((fault) => (
                 <li key={keyOf(fault)}>
                   <button
                     type="button"
@@ -389,10 +390,7 @@ export function Replayer({ id, scene, pictures }: Props) {
                     }}
                   >
                     <span className={styles.at}>Step {fault.step + 1}</span>
-                    <Beat
-                      record={fault.rule ? "x" : fault.kind === "wrong" ? "w" : "m"}
-                      seed={3 + index}
-                    />
+                    <Sign kind={fault.kind} width={48} strokes={7} />
                     <span>
                       <b data-rule={fault.rule || undefined}>{faultTitle(fault.kind)}</b>
                       {fault.label && (

@@ -94,7 +94,7 @@ test("the questions of a Polish form are marked as Polish", async ({ page }) => 
   await page.goto(`/replays/${polish.id}/`);
   await expect(page.locator("dt[lang=pl]")).toHaveCount(sceneOf(polish.id).fields.length);
   await page.goto("/errors/");
-  const examples = page.locator("a.box", { hasText: "form in Polish" });
+  const examples = page.locator("a.quote", { hasText: "form in Polish" });
   await expect(examples.first()).toBeVisible();
-  await expect(page.locator("a.box [lang=pl]").first()).toBeVisible();
+  await expect(page.locator("a.quote [lang=pl]").first()).toBeVisible();
 });
