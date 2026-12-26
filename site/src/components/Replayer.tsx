@@ -26,6 +26,7 @@ import { Paper } from "./Paper";
 import { Sign } from "./Sign";
 import styles from "./Replayer.module.css";
 import { Timeline } from "./Timeline";
+import { Value } from "./Value";
 
 interface Props {
   /** The name of the run in its address. */
@@ -403,7 +404,7 @@ export function Replayer({ id, scene, pictures }: Props) {
                       )}
                     </span>
                     <span data-voice={fault.detail && fault.label ? voice : undefined}>
-                      {evidence(fault, fault.kind)}
+                      <Value text={evidence(fault, fault.kind)} />
                     </span>
                   </button>
                 </li>
@@ -439,7 +440,11 @@ function Note({ kind, brief, faults, shown, lang, voice }: NoteProps) {
           {others.map((fault) => (
             <li key={keyOf(fault)}>
               <span lang={lang}>{fault.label}</span>{" "}
-              {fault.detail && <b data-voice={voice}>{fault.detail}</b>}
+              {fault.detail && (
+                <b data-voice={voice}>
+                  <Value text={fault.detail} />
+                </b>
+              )}
             </li>
           ))}
         </ul>

@@ -1,6 +1,7 @@
 /** What the form server recorded in a step: the question, and the answer in the voice of the agent. */
 import type { Step } from "../lib/data";
 import type { Voice } from "../lib/names";
+import { Value } from "./Value";
 import styles from "./Changes.module.css";
 
 const EVENTS: Record<string, string> = {
@@ -47,7 +48,7 @@ export function Changes({ changes, lang, voice, broken }: Props) {
             <span lang={change.label ? lang : undefined}>{named(change)}</span>{" "}
             {change.text ? (
               <b data-voice={voice} data-broken={broken.has(change.id) || undefined}>
-                {change.text}
+                <Value text={change.text} />
               </b>
             ) : (
               change.label && <span className={styles.origin}>emptied</span>

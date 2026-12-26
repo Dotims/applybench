@@ -1,6 +1,6 @@
 ---
 /** What an agent left in one field, in its own voice. It leads to that moment in the replay. */
-import { replayPath } from "../lib/format";
+import { pieces, replayPath } from "../lib/format";
 import { contestant, voiceOf } from "../lib/names";
 
 interface Props {
@@ -20,8 +20,8 @@ interface Props {
 
 const { scene, step, agent: who, asked, lang, said, own, class: name } = Astro.props;
 const { agent, model } = contestant(who);
-/** The name of a file may break after an underline, the name of a machine may not break at all. */
-const pieces = said.split(/(?<=[_ ])/);
+/** The name of a machine keeps its hyphen in the middle of a line. */
+const parts = said.split(/(?<= )/).flatMap(pieces);
 ---
 
 <a class:list={["quote", name]} href={replayPath(scene, step)}>
@@ -30,16 +30,12 @@ const pieces = said.split(/(?<=[_ ])/);
     {asked || "In the browser"}
   </span>
   <span class="said" data-voice={own ? voiceOf(who) : undefined} lang={own ? lang : undefined}>
-    {pieces.map((it) =>
-      it.includes("-") ? (
-        <span class="whole">{it}</span>
-      ) : (
-        <Fragment>
-          {it}
-          <wbr />
-        </Fragment>
-      ),
-    )}
+    {parts.map((it) => (
+      <Fragment>
+        {it.includes("-") ? <span class="whole">{it}</span> : it}
+        <wbr />
+      </Fragment>
+    ))}
   </span>
   <small>
     <b data-voice={voiceOf(who)}>{agent}</b>

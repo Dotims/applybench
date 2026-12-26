@@ -4,6 +4,7 @@ import type { FormField } from "../lib/data";
 import type { Voice } from "../lib/names";
 import { type Held, LETTERS, type Mark, type Section, type Tally } from "../lib/replay";
 import { Beat } from "./Beat";
+import { Value } from "./Value";
 import styles from "./Paper.module.css";
 
 interface Props {
@@ -103,7 +104,7 @@ export function Paper(props: Props) {
                     <dd>
                       {answer?.text ? (
                         <b data-voice={voice} key={answer.text}>
-                          {answer.text}
+                          <Value text={answer.text} />
                         </b>
                       ) : (
                         <span className={styles.empty}>empty</span>
@@ -111,7 +112,11 @@ export function Paper(props: Props) {
                       {answer?.text && answer.byForm && (
                         <span className={styles.origin}>filled in by the form</span>
                       )}
-                      {off && <span className={styles.origin}>Right: {wanted(field)}</span>}
+                      {off && (
+                        <span className={styles.origin}>
+                          Right: <Value text={wanted(field)} />
+                        </span>
+                      )}
                       {state !== "later" && (
                         <span className={styles.mark}>
                           <Beat record={LETTERS[state]} seed={5 + index} />

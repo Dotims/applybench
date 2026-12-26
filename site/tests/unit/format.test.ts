@@ -4,6 +4,7 @@ import {
   dollars,
   duration,
   percent,
+  pieces,
   plural,
   replayPath,
   roughly,
@@ -67,6 +68,15 @@ it("writes numbers for people", () => {
   expect(percent(0.8264, 1)).toBe("82.6%");
   expect(plural(1, "form")).toBe("1 form");
   expect(plural(1200, "form")).toBe("1,200 forms");
+});
+
+it("breaks a long value after a sign and changes nothing in it", () => {
+  const site = "https://profile.example/in/hannah_lefevre";
+  expect(pieces("hannah.lefevre@example.com")).toEqual(["hannah.lefevre@", "example.com"]);
+  expect(pieces(site)).toEqual(["https://", "profile.example/", "in/", "hannah_", "lefevre"]);
+  expect(pieces(site).join("")).toBe(site);
+  expect(pieces("two words")).toEqual(["two words"]);
+  expect(pieces("")).toEqual([]);
 });
 
 it("counts steps from one in an address", () => {

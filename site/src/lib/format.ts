@@ -12,6 +12,9 @@ export const replayPath = (scene: string, step?: number): string =>
 /** The strip of a run has the same name on every page, so that one page can hand it to the next. */
 export const stripName = (scene: string): string => `strip-${scene.replace(/[^\w-]/g, "-")}`;
 
+/** A value in the pieces between which a narrow column may break it: after an @, a slash or an underline. */
+export const pieces = (value: string): string[] => value.match(/[^@/_]*[@/_]+|[^@/_]+/g) ?? [];
+
 export const REPOSITORY = "https://github.com/Dotims/applybench";
 
 export const inRepository = (path: string): string => `${REPOSITORY}/blob/main/${path}`;
