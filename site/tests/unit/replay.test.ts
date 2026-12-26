@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Scene, Site } from "../../src/lib/data";
 import {
+  answerTo,
   answersAt,
   faultsByStep,
   filmed,
@@ -107,6 +108,27 @@ describe("markAt", () => {
     const quiet = field("phone");
     expect(markAt(scene, quiet, 3)).toBe("later");
     expect(markAt(scene, quiet, 4)).toBe("right");
+  });
+});
+
+describe("answerTo", () => {
+  it("finds a question by its first words and says how it ended", () => {
+    expect(answerTo(scene, "Label of ci")).toEqual({
+      label: "Label of city",
+      text: "London",
+      step: 2,
+      mark: "wrong",
+    });
+    expect(answerTo(scene, "Label of name")?.mark).toBe("right");
+    expect(answerTo(scene, "Shoe size")).toBeNull();
+  });
+
+  it("takes the step of the verdict for a field that is empty", () => {
+    const steps = scene.steps.map((it) => ({ ...it, changes: [] }));
+    const faults = [fault("missing", 3, { fields: ["city"] })];
+    const empty = { ...scene, steps, faults };
+    expect(answerTo(empty, "Label of city")).toMatchObject({ text: "", step: 3, mark: "missing" });
+    expect(answerTo(empty, "Label of name")).toMatchObject({ text: "", step: 4, mark: "right" });
   });
 });
 

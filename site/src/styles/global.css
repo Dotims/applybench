@@ -212,6 +212,27 @@ th {
   stroke: var(--lie);
 }
 
+/* The way a line comes onto the paper. It has two names, so that it can run again under the pointer. */
+@keyframes draw {
+  from {
+    clip-path: inset(-5% 100% -5% -2%);
+  }
+
+  to {
+    clip-path: inset(-5% -2%);
+  }
+}
+
+@keyframes redraw {
+  from {
+    clip-path: inset(-5% 100% -5% -2%);
+  }
+
+  to {
+    clip-path: inset(-5% -2%);
+  }
+}
+
 /* A pen: a needle that widens into the plate with a name on it. Its tip is where the box begins. */
 .nib {
   --needle: 132;

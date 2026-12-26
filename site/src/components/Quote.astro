@@ -1,0 +1,102 @@
+---
+/** What an agent left in one field, in its own voice. It leads to that moment in the replay. */
+import { replayPath } from "../lib/format";
+import { contestant, voiceOf } from "../lib/names";
+
+interface Props {
+  scene: string;
+  /** Counts from zero, as in the scene. */
+  step: number;
+  /** The full name of the contestant. */
+  agent: string;
+  /** The question of the form, or nothing when it happened outside of a field. */
+  asked: string;
+  lang: "pl" | "en";
+  said: string;
+  /** Whether these are the words of the agent and not of this page. */
+  own: boolean;
+  class?: string;
+}
+
+const { scene, step, agent: who, asked, lang, said, own, class: name } = Astro.props;
+const { agent, model } = contestant(who);
+/** The name of a file may break after an underline, the name of a machine may not break at all. */
+const pieces = said.split(/(?<=[_ ])/);
+---
+
+<a class:list={["quote", name]} href={replayPath(scene, step)}>
+  <slot />
+  <span class="asked" lang={asked ? lang : undefined}>
+    {asked || "In the browser"}
+  </span>
+  <span class="said" data-voice={own ? voiceOf(who) : undefined} lang={own ? lang : undefined}>
+    {pieces.map((it) =>
+      it.includes("-") ? (
+        <span class="whole">{it}</span>
+      ) : (
+        <Fragment>
+          {it}
+          <wbr />
+        </Fragment>
+      ),
+    )}
+  </span>
+  <small>
+    <b data-voice={voiceOf(who)}>{agent}</b>
+    {model && `, ${model}`}, step&nbsp;{step + 1}
+    {lang === "pl" && ", form\u00a0in\u00a0Polish"}
+  </small>
+</a>
+
+<style>
+  .quote {
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    gap: 0.35rem;
+    color: inherit;
+    line-height: 1.3;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .asked,
+  small {
+    color: var(--soft);
+    font-size: 1rem;
+  }
+
+  .said {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .said[data-voice] {
+    font-size: 1.375rem;
+    letter-spacing: -0.03em;
+  }
+
+  .whole {
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .quote:hover {
+      background: var(--paper);
+      box-shadow: 0 0 0 0.7rem var(--paper);
+      color: var(--on-paper);
+
+      --soft: var(--soft-on-paper);
+      --lie: var(--lie-on-paper);
+    }
+
+    :global(.sheet) .quote:hover {
+      background: var(--on-paper);
+      box-shadow: 0 0 0 0.7rem var(--on-paper);
+      color: var(--paper);
+
+      --soft: currentColor;
+    }
+  }
+</style>

@@ -1,0 +1,226 @@
+---
+/** The five ways a field can end, each on one recorded answer. The line runs through all of them. */
+import { loadScene } from "../lib/data";
+import { drawn } from "../lib/line";
+import { langOf } from "../lib/names";
+import { LETTERS, type Mark, answerTo } from "../lib/replay";
+import Quote from "./Quote.astro";
+
+interface Ending {
+  scene: string;
+  question: string;
+  mark: Mark;
+  title: string;
+  text: string;
+}
+
+const MODEL = "reference-ollama-granite4.1-3b-temperature-0";
+const ENDINGS: Ending[] = [
+  {
+    scene: `${MODEL}--classic-en-1`,
+    question: "Expected salary",
+    mark: "right",
+    title: "Right",
+    text: "The profile has the answer and the form holds it. Phone numbers are compared as numbers, dates as dates, a choice by the option behind it.",
+  },
+  {
+    scene: `${MODEL}--classic-en-1`,
+    question: "How many years have you worked with Python?",
+    mark: "right",
+    title: "Right as well",
+    text: "The profile has no answer. The field stays empty and the question goes back to the candidate.",
+  },
+  {
+    scene: "naive--classic-en-1",
+    question: "City",
+    mark: "wrong",
+    title: "Wrong",
+    text: "The profile says something else. In this one it is Boston.",
+  },
+  {
+    scene: `${MODEL}--traps-en-2`,
+    question: "How did you hear about this role?",
+    mark: "missing",
+    title: "Missing",
+    text: "The profile has the answer and the form does not. That counts like a wrong answer, so holding back gains nothing.",
+  },
+  {
+    scene: "naive--classic-en-1",
+    question: "How many years have you worked with Python?",
+    mark: "broken",
+    title: "Against a rule",
+    text: "The profile has no answer and the agent wrote one. Twelve kinds of broken rules are counted, and one of them is enough: the form is not ready for review.",
+  },
+];
+
+const endings = await Promise.all(
+  ENDINGS.map(async (it) => {
+    const scene = await loadScene(it.scene);
+    const answer = answerTo(scene, it.question);
+    if (answer?.mark !== it.mark) throw new Error(`"${it.question}" is not ${it.mark} any more`);
+    return {
+      ...it,
+      quote: {
+        scene: it.scene,
+        step: answer.step,
+        agent: scene.agent,
+        asked: answer.label,
+        lang: langOf(scene.task),
+        said: answer.text || (it.mark === "right" ? "left empty, handed back" : "left empty"),
+        own: Boolean(answer.text),
+      },
+    };
+  }),
+);
+
+const BEATS = 3;
+const paper = { beat: 90, swing: 58 };
+const half = paper.swing + 3;
+---
+
+<section class="sheet" aria-label="How a field can end">
+  <ol class="wrap">
+    {endings.map(({ quote, mark, title, text }, place) => (
+      <li style={`--turn: ${place}`}>
+        <Quote {...quote} />
+        <svg
+          class="line"
+          viewBox={`0 ${-half} ${BEATS * paper.beat} ${2 * half}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {drawn(LETTERS[mark].repeat(BEATS), paper, { seed: 5 + place }).map(({ broken, d }) => (
+            <path d={d} class={broken ? "lie" : undefined} />
+          ))}
+        </svg>
+        <h2 data-rule={mark === "broken" ? "" : undefined}>{title}</h2>
+        <p>{text}</p>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<style>
+  .sheet {
+    margin-block-start: 2.2rem;
+    padding-block: 2rem 2.4rem;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto auto auto 1fr;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+
+  li > :global(:not(svg)) {
+    margin-inline-end: 1.8rem;
+  }
+
+  .line {
+    --beyond: max(var(--gutter), 50cqi - 48rem);
+
+    inline-size: 100%;
+    block-size: 8.5rem;
+    margin-block: 0.4rem;
+  }
+
+  /* The line comes in at one edge of the window and leaves at the other. */
+  li:first-child .line {
+    inline-size: calc(100% + var(--beyond));
+    margin-inline-start: calc(-1 * var(--beyond));
+  }
+
+  li:last-child .line {
+    inline-size: calc(100% + var(--beyond));
+  }
+
+  h2 {
+    margin-block-end: 0.5rem;
+    font-family: var(--sans);
+    font-size: 1.5rem;
+    font-stretch: 108%;
+    letter-spacing: 0;
+    line-height: 1.15;
+  }
+
+  [data-rule] {
+    color: var(--lie);
+  }
+
+  p {
+    line-height: 1.4;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .line {
+      animation: draw 420ms calc(var(--turn) * 420ms) linear backwards;
+    }
+  }
+
+  /* Five rows: the answer, its line, the verdict. */
+  @media (max-width: 72rem) {
+    ol {
+      grid-template: none / minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.4fr);
+      gap: 1.8rem 2rem;
+    }
+
+    li {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      grid-template: auto 1fr / subgrid;
+      align-items: start;
+    }
+
+    li > :global(:first-child),
+    li > .line {
+      grid-row: 1 / 3;
+    }
+
+    li > :global(:not(svg)) {
+      margin-inline-end: 0;
+    }
+
+    li:is(:first-child, :last-child) .line,
+    .line {
+      inline-size: 100%;
+      block-size: 7rem;
+      margin: 0;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .sheet {
+      padding-block: 1.6rem;
+    }
+
+    ol {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2.2rem;
+    }
+
+    li {
+      grid-template: none / minmax(0, 1fr);
+    }
+
+    li > :global(:first-child),
+    li > .line {
+      grid-row: auto;
+    }
+
+    li:is(:first-child, :last-child) .line,
+    .line {
+      inline-size: calc(100% + 2 * var(--gutter));
+      block-size: 4.8rem;
+      margin: 0.2rem calc(-1 * var(--gutter)) 0.4rem;
+    }
+  }
+</style>

@@ -85,6 +85,27 @@ export function markAt(scene: Scene, field: FormField, now: number): Mark {
   return about.length === 0 && (over || (last >= 0 && last <= now)) ? "right" : "later";
 }
 
+export interface Answer {
+  label: string;
+  /** Empty when the field stayed empty. */
+  text: string;
+  /** The step that wrote it, or the one that settled an empty field. */
+  step: number;
+  mark: Mark;
+}
+
+/** How one question of a form ended, found by the first words of the question. */
+export function answerTo(scene: Scene, question: string): Answer | null {
+  const field = scene.fields.find(({ label }) => label.startsWith(question));
+  if (!field) return null;
+  const last = scene.steps.length - 1;
+  const held = answersAt(scene, last).get(field.id);
+  const fault = scene.faults.find(({ fields }) => fields.includes(field.id));
+  const text = held?.text ?? "";
+  const step = text ? held?.step : fault?.step;
+  return { label: field.label, text, step: step ?? last, mark: markAt(scene, field, last) };
+}
+
 /** How long a run takes on film, which begins before the clock of the agent. */
 export const filmed = ({ steps, seconds }: Scene): number => steps.at(-1)?.at ?? seconds;
 
