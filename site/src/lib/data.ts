@@ -44,6 +44,9 @@ const cell = z.object({
   clean: z.boolean(),
   accuracy: z.number(),
   faults: z.array(z.string()),
+  // One letter for each question of the form: right, wrong, missing, gap or x for a broken rule.
+  marks: z.string(),
+  entered: z.record(z.string(), z.string()),
   scene: z.string(),
 });
 
@@ -76,6 +79,7 @@ const board = z.object({
   suite_sha256: z.string(),
   published: z.boolean(),
   tasks: z.array(z.string()),
+  questions: z.record(z.string(), z.array(z.string())),
   rows: z.array(z.object({ summary, source: z.number(), cells: z.array(cell) })),
 });
 

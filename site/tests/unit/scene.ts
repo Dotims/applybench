@@ -1,5 +1,19 @@
 /** A small run by hand: a form with four fields, two of them filled in wrongly. */
-import type { Fault, FormField, Scene, Step } from "../../src/lib/data";
+import type { Cell, Fault, FormField, Scene, Step } from "../../src/lib/data";
+
+/** One form in the ranking. */
+export const cell = (task: string, more: Partial<Cell> = {}): Cell => ({
+  task,
+  attempt: 1,
+  ready: false,
+  clean: true,
+  accuracy: 0.5,
+  faults: [],
+  marks: "",
+  entered: {},
+  scene: "",
+  ...more,
+});
 
 export const field = (id: string, more: Partial<FormField> = {}): FormField => ({
   id,

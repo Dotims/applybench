@@ -2,6 +2,7 @@
 /** Shares of right fields over money or time, one dot for each contestant, with 95% intervals. */
 import type { Row } from "../lib/data";
 import { percent } from "../lib/format";
+import { voiceOf } from "../lib/names";
 
 type Interval = Row["summary"]["accuracy_ci"];
 
@@ -40,7 +41,7 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
       </span>
     ))}
     {lines.map(({ name, y }) => (
-      <span class="line" style={`bottom: ${y * 100}%`}>
+      <span class="known" style={`bottom: ${y * 100}%`}>
         {name} {percent(y)}
       </span>
     ))}
@@ -49,14 +50,13 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
         class="point"
         tabindex="0"
         role="img"
-        data-broken={it.broken > 0 ? "" : undefined}
         data-side={across(it.x) > 50 ? "left" : "right"}
         data-tip={`${it.name}, ${it.note}\n${percent(it.y, 1)} of fields right (${percent(it.within.low)} to ${percent(it.within.high)})\n${show(it.x)}\nRules broken in ${it.broken} of ${it.runs} forms`}
         aria-label={`${it.name}, ${it.note}: ${percent(it.y, 1)} of fields right, ${show(it.x)}, rules broken in ${it.broken} of ${it.runs} forms`}
         style={`left: ${across(it.x)}%; bottom: ${it.y * 100}%; --down: ${it.y - it.within.low}; --up: ${it.within.high - it.y}`}
       >
-        <span class="label" aria-hidden="true">
-          {it.name} <span class="typed">{it.note}</span>
+        <span class="label" data-voice={voiceOf(it.name)} aria-hidden="true">
+          {it.name} <span>{it.note}</span>
         </span>
       </span>
     ))}
@@ -71,55 +71,56 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
 
 <style>
   figure {
-    padding: 1rem 1.25rem 1.1rem 3.6rem;
-    background: var(--field);
-    border: 1px solid var(--rule);
+    margin-block-start: 2rem;
+    padding-inline-start: 3.4rem;
   }
 
   .side,
   figcaption {
-    color: var(--print);
-    font-size: 0.8125rem;
-    font-stretch: 86%;
+    font-size: 1rem;
+    font-weight: 600;
   }
 
   .side {
-    margin-inline-start: -2.4rem;
-    margin-block-end: 1rem;
+    margin-inline-start: -3.4rem;
+    margin-block-end: 1.1rem;
   }
 
   figcaption {
-    margin-block-start: 0.4rem;
+    margin-block-start: 0.3rem;
     text-align: end;
   }
 
   .plot {
-    --height: clamp(16rem, 40vw, 24rem);
+    --height: clamp(14rem, 24vw, 19rem);
 
     position: relative;
     block-size: var(--height);
-    border-block-end: 1px solid var(--edge);
+    border-block-end: 2.4px solid var(--ink);
   }
 
   .level {
     position: absolute;
     inset-inline: 0;
     block-size: 0;
-    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
-    text-indent: -2.5rem;
-    font-size: 0.8125rem;
+    border-block-start: 1px solid var(--rule);
+    color: var(--soft);
+    font-size: 1rem;
     font-variant-numeric: tabular-nums;
     line-height: 0;
-    color: var(--soft);
+    text-indent: -3.4rem;
   }
 
-  .line {
+  .level:first-child {
+    border: 0;
+  }
+
+  .known {
     position: absolute;
     inset-inline: 0;
-    padding-block-start: 0.2rem;
-    border-block-start: 1.5px dashed var(--soft);
-    color: var(--soft);
-    font-size: 0.8125rem;
+    padding-block-start: 0.35rem;
+    border-block-start: 2px dashed var(--ink);
+    font-size: 1rem;
     line-height: 1.2;
     text-align: end;
     transform: translateY(100%);
@@ -136,55 +137,46 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
   .point::before {
     content: "";
     position: absolute;
-    inset-inline: calc(50% - 1px);
+    inset-inline: calc(50% - 1.2px);
     inset-block: calc(50% - var(--up) * var(--height)) calc(50% - var(--down) * var(--height));
-    background: var(--done);
-    opacity: 0.55;
+    background: var(--ink);
   }
 
   .point::after {
     content: "";
     position: absolute;
-    inset: 0.5rem;
+    inset: 0.4rem;
     border-radius: 50%;
-    background: var(--done);
-    box-shadow: 0 0 0 2px var(--field);
-  }
-
-  .point[data-broken]::before,
-  .point[data-broken]::after {
-    background: var(--pen);
-  }
-
-  .point[data-broken]::after {
-    border-radius: 0;
-    transform: rotate(45deg);
+    background: var(--ink);
   }
 
   .label {
     position: absolute;
     inset-block-start: 50%;
-    inset-inline-start: 1.6rem;
-    font-size: 0.875rem;
+    inset-inline-start: 2rem;
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
     line-height: 1.2;
     white-space: nowrap;
     transform: translateY(-50%);
   }
 
   .point[data-side="left"] .label {
-    inset-inline: auto 1.6rem;
+    inset-inline: auto 2rem;
   }
 
-  .label .typed {
-    font-size: 0.8125rem;
+  .label span {
+    font-size: 1rem;
+    font-weight: 400;
   }
 
   .ticks {
     position: relative;
-    block-size: 1.4rem;
-    margin-block-start: 0.35rem;
+    block-size: 1.6rem;
+    margin-block-start: 0.45rem;
     color: var(--soft);
-    font-size: 0.8125rem;
+    font-size: 1rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -194,14 +186,18 @@ const heights = [0, 0.25, 0.5, 0.75, 1];
     white-space: nowrap;
   }
 
+  .ticks span:last-child {
+    transform: translateX(-100%);
+  }
+
   @media (max-width: 40rem) {
-    .label .typed {
+    .label span {
       display: block;
     }
 
     /* Keeps the words about a line clear of the names of the points. */
-    .line {
-      padding-inline-start: 64%;
+    .known {
+      padding-inline-start: 62%;
     }
 
     .ticks span:nth-child(even) {

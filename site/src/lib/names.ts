@@ -19,6 +19,18 @@ export function contestant(name: string): Contestant {
   };
 }
 
+export type Voice = "neon" | "argon" | "xenon" | "radon" | "krypton";
+
+const VOICES: Record<string, Voice> = {
+  reference: "xenon",
+  hybrid: "argon",
+  naive: "krypton",
+  obedient: "radon",
+};
+
+/** The face for everything that an agent wrote. Those that never answer a question share one. */
+export const voiceOf = (agent: string): Voice => VOICES[contestant(agent).agent] ?? "neon";
+
 export const AGENTS: Record<string, string> = {
   hybrid: "Rules fill in the contact details, a model reads the rest.",
   reference: "This project's agent. The model points at facts, code acts.",

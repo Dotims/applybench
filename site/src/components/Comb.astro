@@ -1,51 +1,118 @@
 ---
-import type { Cell } from "../lib/data";
+/** One line for a whole contestant, with a place to point at for every form. */
+import type { Board, Cell } from "../lib/data";
 import { replayPath } from "../lib/format";
-import { groups, perLine, stateOf, told } from "../lib/ranking";
+import { knots, trace } from "../lib/line";
+import { langOf } from "../lib/names";
+import {
+  PER_PART,
+  beatsOf,
+  parts,
+  stateOf,
+  strengthOf,
+  told,
+  trouble,
+  verdict,
+} from "../lib/ranking";
 
 interface Props {
   cells: Cell[];
+  agent: string;
+  questions: Board["questions"];
+  seed: number;
 }
 
-const { cells } = Astro.props;
+const { cells, agent, questions, seed } = Astro.props;
+const beat = 32;
+const swing = 34;
+const half = 38;
+const turns = knots(beatsOf(cells), { seed, strokes: 7, strength: cells.map(strengthOf) });
+/** A little more than the part itself, so that a wave goes on in the next part. */
+const lineOf = (part: number) => {
+  const [from, to] = [part * PER_PART, (part + 1) * PER_PART];
+  return trace(
+    turns.filter(({ at }) => at >= from - 0.8 && at <= to + 0.8),
+    { beat, swing },
+  );
+};
+/** One of the answers that broke a rule, another one for each form. */
+const quote = (cell: Cell, index: number) => {
+  const all = Object.entries(cell.entered);
+  const [place, said] = all[index % Math.max(1, all.length)] ?? [];
+  return place === undefined ? {} : { asked: questions[cell.task]?.[Number(place)], said };
+};
 ---
 
-<div class="comb">
-  {groups(cells).map(({ cells: own }) => (
-    <div class="group" style={`--line: ${perLine(own.length)}`}>
-      {own.map((cell) =>
-        cell.scene ? (
-          <a
-            class="cell"
-            href={replayPath(cell.scene)}
-            data-state={stateOf(cell)}
-            data-tip={told(cell)}
-            aria-label={`Replay. ${told(cell)}`}
-            style={`--part: ${cell.accuracy}`}
-          />
+<div class="comb" role="group" aria-label={`${agent}, every form`}>
+  {parts(cells).map((own, part) => (
+    <div class="part">
+      <svg
+        class="line"
+        viewBox={`${part * PER_PART * beat} ${-half} ${PER_PART * beat} ${2 * half}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {lineOf(part).map(({ broken, d }) => (
+          <path d={d} class={broken ? "lie" : undefined} />
+        ))}
+      </svg>
+      {own.map((cell, index) => {
+        const form = part * PER_PART + index;
+        const { asked, said } = quote(cell, form);
+        const shared = {
+          class: "cell",
+          "data-form": form,
+          "data-task": cell.task,
+          "data-state": stateOf(cell),
+          "data-marks": cell.marks,
+          "data-verdict": verdict(cell),
+          "data-trouble": trouble(cell),
+          "data-asked": asked,
+          "data-said": said,
+          "data-lang": langOf(cell.task),
+        };
+        return cell.scene ? (
+          <a {...shared} href={replayPath(cell.scene)} aria-label={`Replay. ${told(cell)}`} />
         ) : (
-          <span
-            class="cell"
-            aria-hidden="true"
-            data-state={stateOf(cell)}
-            data-tip={told(cell)}
-            style={`--part: ${cell.accuracy}`}
-          />
-        ),
-      )}
+          <span {...shared} data-told={told(cell)} aria-hidden="true" />
+        );
+      })}
     </div>
   ))}
 </div>
 
 <style>
   .comb {
-    display: flex;
-    gap: 0.7rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.5rem), 1fr));
   }
 
-  .group {
+  .part {
+    position: relative;
     display: grid;
-    grid-template-columns: repeat(var(--line), var(--cell));
-    gap: 2px;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    block-size: 5.25rem;
+  }
+
+  .line {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .cell {
+    cursor: pointer;
+  }
+
+  /* The same form in every row. */
+  .cell[data-same] {
+    background: var(--mark);
+  }
+
+  .cell:focus-visible {
+    outline-offset: -3px;
   }
 </style>

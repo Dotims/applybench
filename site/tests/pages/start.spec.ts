@@ -42,6 +42,53 @@ test("the ranking has a row for every contestant and a box for every form", asyn
   );
 });
 
+test("pointing at a form shows how it ended, with a pointer and with the keyboard", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const slip = page.getByRole("complementary", { name: "The form you point at" });
+  const rows = page.locator(".ranking .row");
+  const [first, second] = board.rows[0]?.cells ?? [];
+  await rows.first().scrollIntoViewIfNeeded();
+  await rows.first().locator(".cell").first().focus();
+  await expect(slip).toContainText(first?.task ?? "no form");
+  await page.keyboard.press("ArrowRight");
+  await expect(slip).toContainText(second?.task ?? "no form");
+  await expect(page.locator(".cell[data-same]")).toHaveCount(board.rows.length);
+  await page.keyboard.press("ArrowDown");
+  await expect(slip).toContainText((await rows.nth(1).getAttribute("data-agent")) ?? "nobody");
+  await expect(slip.getByText(/^(Ready|Not ready|Nothing right|A rule|\d+ rules)/)).toBeVisible();
+});
+
+test("the paper on the start page can be stopped", async ({ page }) => {
+  await page.goto("/");
+  const place = () =>
+    page
+      .locator(".questions")
+      .evaluate((it) => Number(getComputedStyle(it).getPropertyValue("--u")));
+  const start = await place();
+  await expect.poll(place).not.toBe(start);
+  await page.getByRole("button", { name: "Stop the paper" }).click();
+  await expect(page.getByRole("button", { name: "Move the paper" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  const rest = await place();
+  await page.waitForTimeout(300);
+  expect(await place()).toBe(rest);
+});
+
+test("the pens draw the runs that were measured", async ({ page }) => {
+  await page.goto("/");
+  const drawn = await page
+    .locator(".pen")
+    .evaluateAll((pens) => pens.map((it) => [it.textContent.trim(), it.dataset["marks"]]));
+  expect(drawn.length).toBeGreaterThan(3);
+  for (const [agent, marks = ""] of drawn) {
+    const own = board.rows.filter(({ summary }) => summary.agent.split("@")[0] === agent);
+    const kept = own.flatMap(({ cells }) => cells.map((cell) => cell.marks));
+    expect(kept.some((it) => marks && it.startsWith(marks))).toBe(true);
+  }
+});
+
 test("an unknown address leads back to the ranking", async ({ page }) => {
   const answer = await page.goto("/nothing-here/");
   expect(answer?.status()).toBe(404);

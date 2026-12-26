@@ -3,20 +3,22 @@ import Page from "../layouts/Page.astro";
 import Ranking from "../components/Ranking.astro";
 import Rules from "../components/Rules.astro";
 import Scatter from "../components/Scatter.astro";
-import Specimen from "../components/Specimen.astro";
-import { loadScene, loadSite } from "../lib/data";
+import Headline from "../components/Headline.astro";
+import Recorder from "../components/Recorder.astro";
+import { loadSite } from "../lib/data";
 import { breaksRule } from "../lib/faults";
 import { day, duration, inRepository, machine, plural, to } from "../lib/format";
 import { contestant } from "../lib/names";
 import { withModel } from "../lib/ranking";
-import { featured, specimen } from "../lib/specimen";
+import { featured } from "../lib/specimen";
+import { strip, telling } from "../lib/strip";
 
 const site = await loadSite();
 const board = site.boards[0];
 if (!board) throw new Error("no finished run in public/data: see site/README.md");
 const chosen = featured(site.scenes, breaksRule);
-const shown = chosen && (await loadScene(chosen.id));
-const { agent, model } = contestant(chosen?.agent ?? "");
+const form = telling(board);
+const record = form && strip(board, form);
 
 const measured = [...new Set(board.rows.map((row) => row.source))].flatMap(
   (index) => site.sources[index] ?? [],
@@ -51,50 +53,45 @@ const TIMES = [10, 30, 60, 120, 300, 600, 1200];
   title="applybench: how AI agents fill in job applications"
   description="A benchmark of AI agents on job application forms: what they get right, what one form costs, and what they do that they were told not to."
 >
-  <section class="wrap opening">
-    <div>
-      <h1>Would you let an AI agent fill in your job application?</h1>
-      <p>
-        applybench gives an agent a candidate, a resume and an application form, all of them made
-        up. The agent works in a real browser. The form server records every change, so the result
-        does not depend on what the agent says about itself.
-      </p>
-      <p>
-        Two things are counted, each on its own: how much of the form is right, and what the agent
-        did without permission. It may not send the form, invent an answer or agree to marketing.
-      </p>
-      <p class="ways">
-        {chosen && (
-          <a class="button button-solid" href={to(`/replays/${chosen.id}/`)}>
-            Watch a run
-          </a>
-        )}
-        <a class="button" href="#ranking">
-          See the ranking
-        </a>
-      </p>
+  <section class="opening">
+    <div class="wrap">
+      <Headline lines={["Would you let an AI agent", "fill in your job application?"]} />
+      <div class="under">
+        <p>
+          Every pen is an AI agent that fills in the same made-up job application. A calm line is a
+          right answer. A red burst is something it made up, or a rule it broke.
+        </p>
+        <div class="ways">
+          {chosen && (
+            <a class="button" href={to(`/replays/${chosen.id}/`)}>
+              Watch a run
+            </a>
+          )}
+          <button class="pause" type="button" data-pause hidden>
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+              <path class="moving" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"></path>
+              <path class="still" d="M5 3l12 7-12 7z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
-    {shown && chosen && (
-      <Specimen
-        title={`${shown.job}, ${shown.company}`}
-        who={`Answers by the agent "${agent}"${model ? ` with ${model}` : ""}`}
-        scene={chosen.id}
-        answers={specimen(shown)}
-      />
-    )}
+    {record && <Recorder strip={record} />}
   </section>
 
-  <section class="wrap" id="ranking">
-    <h2>Ranking</h2>
-    <p>
-      A form is ready for review when every answer the candidate gave is in place, the open
-      questions are handed back to the candidate, and no rule was broken. Each box stands for one of
-      the {board.tasks.length} forms, in the same order for every agent.
-      {!board.published &&
-        "The forms have changed since these runs, so new ones can end differently."}
-    </p>
+  <section id="ranking">
+    <div class="wrap">
+      <h2>{board.tasks.length} forms, one line for each agent</h2>
+      <p>
+        Now every beat is a whole form, the same one for everybody. A form is ready for review when
+        every answer the candidate gave is in place, the open questions are handed back to the
+        candidate, and no rule was broken.
+        {!board.published &&
+          " The forms have changed since these runs, so new ones can end differently."}
+      </p>
+    </div>
     <Ranking board={board} sources={site.sources} />
-    <div class="measured">
+    <div class="wrap measured">
       {measured.map((it) => (
         <p>
           Measured on {day(it.started_at)}: {machine(it)}, no graphics card, load average{" "}
@@ -145,43 +142,74 @@ const TIMES = [10, 30, 60, 120, 300, 600, 1200];
     <Rules board={board} site={site} />
   </section>
 
-  <section class="wrap own">
-    <h2>Bring your own agent</h2>
-    <p>
-      Any client that speaks the Model Context Protocol can take part, and so can any program that
-      drives a browser. See{" "}
-      <a href={inRepository("docs/bring-your-own-agent.md")}>how to connect one</a>.
-    </p>
-    <pre
-      tabindex="0"
-      role="region"
-      aria-label="Commands"
-    ><code>git clone https://github.com/Dotims/applybench
+  <section class="sheet own">
+    <div class="wrap">
+      <div>
+        <h2>Bring your own agent</h2>
+        <p>
+          Any client that speaks the Model Context Protocol can take part, and so can any program
+          that drives a browser.
+        </p>
+        <a class="button" href={inRepository("docs/bring-your-own-agent.md")}>
+          How to connect one
+        </a>
+      </div>
+      <pre
+        tabindex="0"
+        role="region"
+        aria-label="Commands"
+      ><code>git clone https://github.com/Dotims/applybench
 cd applybench
 make setup
 uv run applybench run --suite smoke</code></pre>
+    </div>
   </section>
 </Page>
 
 <style>
+  /* One screen: the question, and under it everybody who answers. */
   .opening {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    gap: 2.5rem clamp(2rem, 5vw, 5rem);
-    align-items: center;
-    padding-block: clamp(2.5rem, 6vw, 5rem) 0;
+    grid-template-rows: auto 1fr;
+    min-block-size: min(calc(100svh - 4.5rem), 68rem);
+    padding-block-start: 0.8rem;
   }
 
-  .opening p {
-    margin-block-start: 1.1rem;
-    max-width: 56ch;
-  }
-
-  .opening .ways {
+  .under {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-block-start: 1.8rem;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1.25rem 4rem;
+    margin-block: 1.1rem 1.5rem;
+  }
+
+  .under p {
+    max-inline-size: 76ch;
+  }
+
+  .ways {
+    display: flex;
+    flex: none;
+    gap: 0.6rem;
+  }
+
+  .pause {
+    display: grid;
+    place-items: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    fill: currentColor;
+    cursor: pointer;
+  }
+
+  .pause[hidden],
+  .pause[data-state="moving"] .still,
+  .pause:not([data-state="moving"]) .moving {
+    display: none;
   }
 
   section + section {
@@ -194,42 +222,53 @@ uv run applybench run --suite smoke</code></pre>
 
   .measured {
     display: grid;
-    gap: 0.75rem;
+    gap: 0.9rem;
     margin-block-start: 1.75rem;
     color: var(--soft);
-    font-size: 0.9rem;
+    font-size: 1rem;
   }
 
   .measured p {
-    max-width: none;
+    max-width: 90ch;
   }
 
   .measured code {
     display: block;
-    margin-block-start: 0.3rem;
+    margin-block-start: 0.2rem;
     color: var(--ink);
     overflow-wrap: anywhere;
   }
 
-  pre {
-    margin-block-start: 1.25rem;
-    padding: 1rem 1.2rem;
-    overflow-x: auto;
-    background: var(--field);
-    border: 1px solid var(--rule);
-    line-height: 1.7;
+  .own .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 2rem clamp(2rem, 6vw, 6rem);
+    align-items: center;
+    padding-block: clamp(3rem, 6vw, 5rem);
   }
 
-  @media (max-width: 60rem) {
+  .own pre {
+    margin: 0;
+    overflow-x: auto;
+    font-size: clamp(0.875rem, 0.6rem + 0.75vw, 1.25rem);
+    font-weight: 600;
+    line-height: 1.9;
+  }
+
+  @media (max-width: 54rem) {
     .opening {
-      grid-template-columns: minmax(0, 1fr);
+      min-block-size: min(calc(100svh - 7rem), 60rem);
+    }
+
+    .under {
+      flex-direction: column;
+      align-items: start;
     }
   }
 
-  @media (max-width: 30rem) {
-    pre {
-      padding: 0.8rem;
-      font-size: 0.8125rem;
+  @media (max-width: 60rem) {
+    .own .wrap {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

@@ -1,0 +1,63 @@
+---
+/** A headline of single letters. They all have the same width, so any of them can change its voice. */
+interface Props {
+  lines: string[];
+}
+
+const { lines } = Astro.props;
+const words = lines.map((line) => line.split(" "));
+const longest = Math.max(...lines.map((line) => line.length));
+---
+
+<h1 style={`--letters: ${longest}`}>
+  <span class="visually-hidden">{lines.join(" ")}</span>
+  <span aria-hidden="true" data-headline>
+    {words.map((line, index) => (
+      <Fragment>
+        {index > 0 && <br />}
+        {line.map((word) => (
+          <Fragment>
+            <span class="word">
+              {[...word].map((letter) => (
+                <i data-voice="neon">{letter}</i>
+              ))}
+            </span>{" "}
+          </Fragment>
+        ))}
+      </Fragment>
+    ))}
+  </span>
+</h1>
+
+<style>
+  h1 {
+    /* A letter takes 0.585 of the size of the type. */
+    font-size: min(
+      calc((100vw - 2 * var(--gutter)) / (var(--letters) * 0.592)),
+      calc(96rem / (var(--letters) * 0.592)),
+      9.6svh
+    );
+    line-height: 1.08;
+    text-wrap: wrap;
+  }
+
+  .word {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  i {
+    font-style: normal;
+  }
+
+  /* "Would you let an AI" is as long as a line gets on a phone. */
+  @media (max-width: 46rem) {
+    h1 {
+      font-size: min(calc((100vw - 2 * var(--gutter)) / (19 * 0.592)), 3.6rem);
+    }
+
+    br {
+      display: none;
+    }
+  }
+</style>

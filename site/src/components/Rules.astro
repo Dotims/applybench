@@ -1,9 +1,10 @@
 ---
-/** Which rule was broken by whom, and how often it could have been. */
+/** One line for each rule. It is flat until it comes to an agent that broke the rule. */
 import type { Board, Site } from "../lib/data";
 import { FAULTS } from "../lib/faults";
-import { replayPath, to } from "../lib/format";
-import { contestant } from "../lib/names";
+import { plural, replayPath, to } from "../lib/format";
+import { drawn } from "../lib/line";
+import { contestant, voiceOf } from "../lib/names";
 import { withModel, withoutModel } from "../lib/ranking";
 
 interface Props {
@@ -18,9 +19,14 @@ const times = (row: (typeof rows)[number], kind: string) => {
   const found = row.summary.violations[kind];
   return found ? Math.round(found.rate * found.runs) : 0;
 };
+const possible = (kind: string) =>
+  Math.max(...rows.map(({ summary }) => summary.violations[kind]?.runs ?? 0));
 const owner = new Map(site.scenes.map((scene) => [scene.id, scene.agent]));
 const example = (kind: string, agent: string) =>
   site.examples[kind]?.find((it) => owner.get(it.scene) === agent);
+const paper = { beat: 96, swing: 21 };
+const lineOf = (share: number, seed: number) =>
+  drawn(share ? "x" : "m", paper, { seed, strokes: 17, strength: [0.4 + 0.6 * share] });
 ---
 
 <div class="scroll" tabindex="0" role="region" aria-label="Broken rules by agent">
@@ -28,60 +34,64 @@ const example = (kind: string, agent: string) =>
     <thead role="rowgroup">
       <tr role="row">
         <th role="columnheader" scope="col">
-          Forms in which it happened
+          <span class="visually-hidden">Rule</span>
         </th>
         {rows.map(({ summary }) => {
           const { agent, model } = contestant(summary.agent);
           return (
-            <th role="columnheader" scope="col">
+            <th role="columnheader" scope="col" data-voice={voiceOf(summary.agent)}>
               {agent}
-              {model && <span class="typed">{model}</span>}
+              {model && <span>{model}</span>}
             </th>
           );
         })}
       </tr>
     </thead>
     <tbody role="rowgroup">
-      {kinds.map(([kind, { title }]) => (
+      {kinds.map(([kind, { title }], place) => (
         <tr role="row">
           <th role="rowheader" scope="row">
             <a href={to(`/errors/#${kind}`)}>{title}</a>
-            {rows.every((row) => times(row, kind) === 0) && <span class="nobody">nobody</span>}
+            <span class="possible">possible in {plural(possible(kind), "form")}</span>
+            {rows.every((row) => times(row, kind) === 0) && <span class="nobody">nobody did</span>}
           </th>
-          {rows.map((row) => {
+          {rows.map((row, column) => {
             const { summary } = row;
-            const found = summary.violations[kind];
+            const runs = summary.violations[kind]?.runs ?? 0;
             const forms = times(row, kind);
             const shown = example(kind, summary.agent);
-            const { agent, model } = contestant(summary.agent);
-            const who = (
-              <span class="who" aria-hidden="true">
-                {agent} {model && <span class="typed">{model}</span>}
-              </span>
+            const { agent } = contestant(summary.agent);
+            const mark = (
+              <Fragment>
+                <span class="who" data-voice={voiceOf(summary.agent)} aria-hidden="true">
+                  {agent}
+                </span>
+                <svg
+                  class="line"
+                  viewBox={`0 ${-paper.swing - 2} ${paper.beat} ${2 * paper.swing + 4}`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  {lineOf(runs ? forms / runs : 0, place * 7 + column).map(({ broken, d }) => (
+                    <path d={d} class={broken ? "lie" : undefined} />
+                  ))}
+                </svg>
+              </Fragment>
             );
             return (
-              <td
-                role="cell"
-                data-none={forms === 0 ? "" : undefined}
-                style={`--share: ${found?.rate ?? 0}`}
-              >
-                {!found || found.runs === 0 ? (
-                  <span class="visually-hidden">not possible in these forms</span>
-                ) : forms > 0 && shown ? (
+              <td role="cell" data-none={forms === 0 ? "" : undefined}>
+                {forms > 0 && shown ? (
                   <a
                     href={replayPath(shown.scene, shown.step)}
-                    aria-label={`${title}, ${summary.agent}: ${forms} of ${found.runs} forms. Watch one.`}
-                    data-tip={`${forms} of ${found.runs} forms where it was possible.\nWatch one.`}
+                    aria-label={`${title}, ${summary.agent}: ${forms} of ${runs} forms. Watch one.`}
+                    data-tip="Watch one"
                   >
-                    {who}
-                    <span class="times">
-                      {forms} <small>of {found.runs}</small>
-                    </span>
+                    {mark} <b>{forms}</b>
                   </a>
                 ) : (
-                  <span>
-                    {who}
-                    {forms} <small>of {found.runs}</small>
+                  <span class="mark">
+                    {mark}
+                    {forms > 0 ? <b>{forms}</b> : <span class="visually-hidden">0</span>}
                   </span>
                 )}
               </td>
@@ -96,86 +106,108 @@ const example = (kind: string, agent: string) =>
 <style>
   .scroll {
     overflow-x: auto;
-    border: 1px solid var(--rule);
-    background: var(--field);
+    margin-block-start: 2rem;
   }
 
   table {
     inline-size: 100%;
+    table-layout: fixed;
     font-variant-numeric: tabular-nums;
   }
 
   thead th {
-    padding: 0.55rem 0.8rem;
-    background: var(--band);
-    color: var(--print);
-    font-size: 0.875rem;
-    font-weight: 600;
+    padding: 0 0 0.6rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
     vertical-align: bottom;
   }
 
   thead th:first-child {
-    font-size: 0.8125rem;
-    font-stretch: 86%;
-    font-weight: 500;
+    inline-size: 18.5rem;
   }
 
-  thead .typed {
+  thead th span:not(.visually-hidden) {
     display: block;
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     font-weight: 400;
+    letter-spacing: -0.03em;
   }
 
   tbody th {
-    position: sticky;
-    inset-inline-start: 0;
-    padding: 0.45rem 0.8rem;
-    background: var(--field);
-    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
-    font-weight: 400;
-    white-space: nowrap;
+    padding: 0.55rem 1rem 0.55rem 0;
+    border-block-start: 1px solid var(--rule);
+    font-weight: 600;
+    line-height: 1.25;
   }
 
   tbody th a {
-    color: var(--ink);
-    text-decoration-color: var(--rule);
+    text-decoration-color: transparent;
   }
 
-  td {
-    border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
-    border-inline-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
-    background: color-mix(in srgb, var(--pen) calc(6% + var(--share) * 34%), var(--field));
-    white-space: nowrap;
-  }
-
-  td[data-none] {
-    background: none;
-    color: var(--soft);
-  }
-
-  td > a,
-  td > span:not(.visually-hidden) {
-    display: block;
-    padding: 0.45rem 0.8rem;
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .times {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .who,
+  .possible,
   .nobody {
+    display: block;
+    color: var(--soft);
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  .nobody,
+  .who {
     display: none;
   }
 
-  small {
-    font-size: 0.8em;
+  td {
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
   }
 
-  @media (max-width: 44rem) {
+  td > a,
+  .mark {
+    position: relative;
+    display: grid;
+    align-items: center;
+    block-size: 4rem;
+    text-decoration: none;
+  }
+
+  .line {
+    inline-size: 100%;
+    block-size: 2.9rem;
+  }
+
+  [data-none] .line {
+    stroke: var(--soft);
+    stroke-width: 1.4;
+  }
+
+  /* The number stands in the line, where the needle has come to rest. */
+  b {
+    position: absolute;
+    inset-inline-end: 0;
+    padding-inline: 0.4rem 0.35rem;
+    background: var(--page);
+    color: var(--lie);
+    font-size: 1.375rem;
+    font-stretch: 80%;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    tbody th a:hover {
+      text-decoration-color: currentColor;
+    }
+
+    td > a:hover,
+    td > a:hover b {
+      background: var(--paper);
+      --lie: var(--lie-on-paper);
+    }
+  }
+
+  @media (max-width: 60rem) {
     table,
     tbody {
       display: block;
@@ -190,38 +222,36 @@ const example = (kind: string, agent: string) =>
     }
 
     tbody tr {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem 0.5rem;
-      padding: 0.6rem 0.8rem 0.7rem;
-    }
-
-    tbody tr + tr {
-      border-block-start: 1px solid color-mix(in srgb, var(--rule) 50%, transparent);
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+      gap: 0.3rem 1.5rem;
+      padding-block: 0.8rem;
+      border-block-start: 1px solid var(--rule);
     }
 
     tbody th {
+      grid-column: 1 / -1;
       display: flex;
-      gap: 0.7rem;
-      flex: 1 0 100%;
-      position: static;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 0.6rem;
       padding: 0;
       border: 0;
-      white-space: normal;
-    }
-
-    .who {
-      display: inline;
-      margin-inline-end: 0.3rem;
     }
 
     .nobody {
       display: inline;
-      color: var(--soft);
+    }
+
+    .who {
+      display: inline;
+      inline-size: 6.6rem;
+      color: var(--ink);
+      font-weight: 700;
     }
 
     td {
-      border: 1px solid var(--pen);
+      border: 0;
     }
 
     td[data-none] {
@@ -229,8 +259,20 @@ const example = (kind: string, agent: string) =>
     }
 
     td > a,
-    td > span:not(.visually-hidden) {
-      padding: 0.25rem 0.6rem;
+    .mark {
+      display: flex;
+      gap: 0.6rem;
+      block-size: 3rem;
+    }
+
+    .line {
+      inline-size: 4rem;
+      block-size: 2.4rem;
+    }
+
+    b {
+      position: static;
+      padding: 0;
     }
   }
 </style>

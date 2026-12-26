@@ -1,0 +1,402 @@
+---
+/** Every agent is a pen and one form is the paper. Without a script the paper rests. */
+import { heightAt, repeated, trace } from "../lib/line";
+import { PAPER, type Strip, brief, turnsOf } from "../lib/strip";
+
+interface Props {
+  strip: Strip;
+}
+
+const { channels, questions, still } = Astro.props.strip;
+const beats = questions.length;
+const now = beats + still;
+const { beat, swing } = PAPER;
+const pens = channels.map((channel, index) => {
+  const turns = turnsOf(channel.marks, channel.seed, index === 0);
+  const last = turns.at(-1);
+  // The line comes in from the end of the record, so that the paper has no seam.
+  const closed = [...(last ? [{ ...last, at: last.at - beats }] : []), ...turns];
+  return {
+    ...channel,
+    large: index === 0,
+    pieces: trace(closed, index === 0 ? PAPER : { beat, swing }),
+    rests: heightAt(repeated(turns, beats, 3), now).toFixed(3),
+  };
+});
+const rounds = [0, beats];
+const written = (at: number) => (at < now ? "" : undefined);
+const size = (text: string) => (text.length > 24 ? "long" : text.length > 12 ? "middle" : "short");
+---
+
+<div
+  class="sheet recorder"
+  data-recorder
+  data-beats={beats}
+  data-still={still}
+  style={`--beats: ${2 * beats}`}
+>
+  <ol class="roll questions" style={`--u: ${now}`} aria-hidden="true">
+    {rounds.map((from) =>
+      questions.map((question, index) => (
+        <li style={`--at: ${from + index}`} data-on={written(from + index)}>
+          {brief(question)}
+        </li>
+      )),
+    )}
+  </ol>
+  <ul class="pens" aria-label="Agents that filled in this form">
+    {pens.map(({ agent, voice, marks, seed, said, large, pieces, rests }) => (
+      <li class:list={["channel", { large, talks: !large && said.length > 0 }]} data-agent={agent}>
+        <div class="ink" aria-hidden="true">
+          <svg
+            class="line roll"
+            viewBox={`0 ${-swing} ${2 * beats * beat} ${2 * swing}`}
+            preserveAspectRatio="none"
+            style={`--u: ${now}`}
+          >
+            {rounds.map((from) => (
+              <g transform={`translate(${from * beat})`}>
+                {pieces.map(({ broken, d }) => (
+                  <path d={d} class={broken ? "lie" : undefined} />
+                ))}
+              </g>
+            ))}
+          </svg>
+        </div>
+        {said.length > 0 && (
+          <div class="roll says" style={`--u: ${now}`} aria-hidden="true">
+            {rounds.map((from) =>
+              said.map(({ beat: at, text }) => (
+                <span
+                  data-voice={voice}
+                  data-size={size(text)}
+                  data-on={written(from + at)}
+                  style={`--at: ${from + at}`}
+                >
+                  {text}
+                </span>
+              )),
+            )}
+          </div>
+        )}
+        <a
+          class="pen"
+          href={`#${agent}`}
+          data-voice={voice}
+          data-marks={marks}
+          data-seed={seed}
+          style={`--y: ${rests}`}
+        >
+          {agent}
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<script>
+  import "../scripts/headline";
+  import "../scripts/recorder";
+</script>
+
+<style>
+  /* Plain numbers of pixels, because an angle can only be computed from numbers. */
+  .recorder {
+    --beat: 262;
+    --high: 76;
+    --low: 18;
+    --zone: 300;
+    --needle: 132;
+    /* As long as the arm that bent the strokes of the line. */
+    --arm: calc(var(--high) * var(--high) * 380 * 240 / (80 * 80 * var(--beat)));
+    /* The answers of the first pen need this much room above its line. */
+    --room: 5rem;
+    --top: 1.4rem;
+    --asked: 3.1rem;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding-block: calc(var(--top) + var(--asked)) 0.7rem;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+  }
+
+  .recorder[data-held] {
+    cursor: grabbing;
+  }
+
+  /* Everything on the paper starts where the pens stand and has moved on by so many beats. */
+  .roll {
+    position: absolute;
+    inset-inline-start: calc(100% - var(--zone) * 1px);
+    inline-size: calc(var(--beats) * var(--beat) * 1px);
+    transform: translateX(calc(var(--u) * var(--beat) * -1px));
+    will-change: transform;
+  }
+
+  .roll > :is(li, span) {
+    position: absolute;
+    inset-inline-start: calc(var(--at) * var(--beat) * 1px);
+    inline-size: calc(var(--beat) * 1px - 1.25rem);
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+
+  .roll > [data-on] {
+    opacity: 1;
+  }
+
+  .questions {
+    inset-block-start: var(--top);
+    list-style: none;
+    font-size: 1.0625rem;
+    font-stretch: 86%;
+    font-weight: 600;
+    line-height: 1.3rem;
+    text-wrap: balance;
+  }
+
+  .pens {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    list-style: none;
+  }
+
+  .channel {
+    --size: var(--low);
+    --plate: 26;
+
+    position: relative;
+    block-size: calc(var(--plate) * 1px + 0.5rem);
+    transition: opacity 200ms ease;
+  }
+
+  .channel.large {
+    --size: var(--high);
+    --plate: 44;
+
+    block-size: calc(var(--high) * 2px + var(--room));
+  }
+
+  .channel.talks {
+    block-size: calc(var(--plate) * 1px + 2.1rem);
+  }
+
+  .ink {
+    position: absolute;
+    inset: auto calc(var(--zone) * 1px) calc(var(--plate) * 0.5px + 0.25rem - var(--size) * 1px) 0;
+    block-size: calc(var(--size) * 2px);
+    /* The tip of a pen moves on a bow, and the ink ends where the tip is. */
+    --bow: calc(var(--size) * var(--size) / (2 * var(--arm)) * 1px);
+    clip-path: polygon(
+      0 -10%,
+      calc(100% + var(--bow)) -10%,
+      calc(100% + var(--bow)) 0,
+      calc(100% + var(--bow) * 0.56) 12.5%,
+      calc(100% + var(--bow) * 0.25) 25%,
+      calc(100% + var(--bow) * 0.06) 37.5%,
+      100% 50%,
+      calc(100% + var(--bow) * 0.06) 62.5%,
+      calc(100% + var(--bow) * 0.25) 75%,
+      calc(100% + var(--bow) * 0.56) 87.5%,
+      calc(100% + var(--bow)) 100%,
+      calc(100% + var(--bow)) 110%,
+      0 110%
+    );
+  }
+
+  .ink .roll {
+    inset-inline-start: 100%;
+    block-size: 100%;
+  }
+
+  .large .ink {
+    inset-block-end: 0;
+  }
+
+  .large .line {
+    stroke-width: 3.2;
+  }
+
+  .says {
+    inset-block-start: 0;
+    color: var(--lie);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .says > [data-size="short"] {
+    font-size: 2rem;
+  }
+
+  .says > [data-size="middle"] {
+    font-size: 1.4rem;
+  }
+
+  .says > [data-size="long"] {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .talks .says {
+    inset-block-start: -0.1rem;
+  }
+
+  .talks .says > span {
+    font-size: 1.35rem;
+  }
+
+  .pen {
+    position: absolute;
+    inset-block-end: 0.25rem;
+    inset-inline-start: calc(100% - var(--zone) * 1px);
+    display: flex;
+    align-items: center;
+    inline-size: calc(var(--arm) * 1px + 8rem);
+    block-size: calc(var(--plate) * 1px);
+    padding-inline-start: calc(var(--needle) * 1px + 0.4rem);
+    color: var(--paper);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1;
+    text-decoration: none;
+    /* Nobody sees it, but with it the browser smooths the edges of the turning plate. */
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--paper) 1%, transparent);
+    transform: rotate(asin(calc(var(--y) * var(--size) / var(--arm))));
+    transform-origin: calc(var(--arm) * 1px) 50%;
+  }
+
+  .large .pen {
+    inset-block-end: calc((var(--high) - var(--plate) / 2) * 1px);
+    font-size: 1.7rem;
+  }
+
+  /* A needle that becomes the plate with the name. */
+  .pen::before {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+    z-index: -1;
+    background: var(--on-paper);
+    clip-path: polygon(
+      0 50%,
+      calc(var(--needle) * 0.3px) 46%,
+      calc(var(--needle) * 0.55px) 39%,
+      calc(var(--needle) * 0.75px) 28%,
+      calc(var(--needle) * 0.9px) 14%,
+      calc(var(--needle) * 1px) 2px,
+      100% 2px,
+      100% calc(100% - 2px),
+      calc(var(--needle) * 1px) calc(100% - 2px),
+      calc(var(--needle) * 0.9px) 86%,
+      calc(var(--needle) * 0.75px) 72%,
+      calc(var(--needle) * 0.55px) 61%,
+      calc(var(--needle) * 0.3px) 54%
+    );
+  }
+
+  .pen:focus-visible {
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .pens:has(.pen:hover) .channel:not(:has(.pen:hover)) {
+      opacity: 0.3;
+    }
+  }
+
+  @media (min-height: 61rem) and (min-width: 60rem) {
+    .recorder {
+      --high: 92;
+      --low: 21;
+    }
+  }
+
+  @media (max-height: 54rem) {
+    .recorder {
+      --high: 62;
+    }
+
+    .channel:is([data-agent="hybrid"], [data-agent="rules"]) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 60rem) {
+    .recorder {
+      --beat: 210;
+      --zone: 226;
+      --needle: 84;
+      --high: 60;
+      --asked: 4.4rem;
+    }
+
+    .says > [data-size="long"] {
+      font-size: 0.9375rem;
+      line-height: 1.2;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .recorder {
+      --beat: 170;
+      --high: 46;
+      --low: 13;
+      --zone: 146;
+      --needle: 42;
+      --room: 4.9rem;
+      --top: 1rem;
+      --asked: 3.9rem;
+    }
+
+    .channel {
+      --plate: 24;
+
+      block-size: calc(var(--plate) * 1px + 0.3rem);
+    }
+
+    .channel.large {
+      --plate: 36;
+    }
+
+    .channel:is([data-agent="hybrid"], [data-agent="rules"]) {
+      display: none;
+    }
+
+    .pen {
+      padding-inline-start: calc(var(--needle) * 1px + 0.25rem);
+      font-size: 1rem;
+    }
+
+    .large .pen {
+      font-size: 1.35rem;
+    }
+
+    .questions {
+      font-size: 1rem;
+      line-height: 1.2rem;
+    }
+
+    .says > [data-size="short"] {
+      font-size: 1.6rem;
+    }
+
+    .says > [data-size="long"] {
+      font-size: 0.875rem;
+      line-height: 1.15;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .channel,
+    .roll > :is(li, span) {
+      transition: none;
+    }
+  }
+</style>

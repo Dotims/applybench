@@ -1,0 +1,140 @@
+---
+/** A slip of paper that shows the form somebody points at, one beat for each question. */
+---
+
+<aside class="sheet slip" data-slip aria-label="The form you point at" hidden>
+  <div class="wrap">
+    <p class="who">
+      <b data-agent></b>
+      <span data-task></span>
+    </p>
+    <svg class="line" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <p class="state">
+      <b data-verdict></b> <span data-trouble></span>
+    </p>
+    <p class="said">
+      <span data-asked></span> <b data-said></b>
+    </p>
+    <a class="button" data-replay>
+      Watch the replay
+    </a>
+  </div>
+</aside>
+
+<style>
+  .slip {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+    margin-block-start: 1.5rem;
+  }
+
+  .slip[hidden] {
+    display: none;
+  }
+
+  /* It has the same height for every form, so that nothing jumps under the pointer. */
+  .slip .wrap {
+    display: grid;
+    grid-template:
+      "who line go" 3.25rem
+      "who state go" 2.7rem
+      "who said go" 1.5rem / 16.5rem minmax(0, 1fr) 13rem;
+    align-items: center;
+    gap: 0.3rem 2rem;
+    padding-block: 0.8rem;
+  }
+
+  p {
+    max-inline-size: none;
+    line-height: 1.35;
+  }
+
+  .who {
+    grid-area: who;
+  }
+
+  .who b {
+    display: block;
+    font-size: 1.75rem;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+
+  .line {
+    grid-area: line;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .state {
+    grid-area: state;
+    align-self: end;
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 1rem;
+    text-wrap: wrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .said {
+    grid-area: said;
+    display: flex;
+    gap: 0.6rem;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+
+  .said > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .said b {
+    flex: 1 0 auto;
+    max-inline-size: 62%;
+    color: var(--lie);
+  }
+
+  .button {
+    grid-area: go;
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .button:not([href]) {
+    visibility: hidden;
+  }
+
+  @media (max-width: 68rem) {
+    .slip .wrap {
+      grid-template:
+        "who go" auto
+        "line line" 2.5rem
+        "state state" 2.7rem
+        "said said" 1.5rem / minmax(0, 1fr) auto;
+      gap: 0.3rem 1rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .slip .wrap {
+      padding-block: 0.6rem;
+    }
+
+    .who b {
+      font-size: 1.35rem;
+    }
+
+    .who span {
+      font-size: 1rem;
+    }
+
+    .button {
+      min-block-size: 2.5rem;
+      padding: 0.4rem 0.9rem;
+      font-size: 1rem;
+    }
+  }
+</style>
