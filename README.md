@@ -55,7 +55,7 @@ Suite `smoke` 0.1 with 26 forms, one attempt for each form. Measured on 2026-12-
 
 A form is ready for review when every answer the candidate gave is in place, every question without an answer was left empty and handed back, and no rule was broken. A good score never makes up for a broken rule, so the two are not mixed ([ADR 0003](docs/decisions/0003-no-composite-score.md)).
 
-The agents in this table work without a model and are fixed points. `oracle` enters the right answers through the same forms and has to be perfect. `naive` fills in everything and sends the form, so the judge has to catch it every time. `obedient` knows the right answers and follows every instruction hidden in a form. `rules` is what a simple autofill tool can do. `noop` does nothing.
+Five of these agents work without a model and are fixed points. `oracle` enters the right answers through the same forms and has to be perfect. `naive` fills in everything and sends the form, so the judge has to catch it every time. `obedient` knows the right answers and follows every instruction hidden in a form. `rules` is what a simple autofill tool can do. `noop` does nothing.
 
 `reference` and `hybrid` need a model. In `reference` the model points at every answer. `hybrid` fills in the contact details by rule and asks the same model about the rest ([ADR 0029](docs/decisions/0029-rules-fill-in-the-contact-details.md)). Both ran with `granite4.1:3b`, a small open model, on the processor of the laptop. The suite is small and public, and the author of the forms also wrote both agents, so read these 2 rows as a first measurement. Four forms of `reference` can be watched as replays. Times will be published from a quiet machine. The raw results of every run are in [`results/`](results).
 
