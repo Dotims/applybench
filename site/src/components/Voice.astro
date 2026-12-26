@@ -1,0 +1,17 @@
+---
+/** Code in the article. The name of an agent stands in the voice of that agent. */
+import { AGENTS, voiceOf } from "../lib/names";
+
+const text = await Astro.slots.render("default");
+const name = text.trim();
+---
+
+<code data-voice={name in AGENTS ? voiceOf(name) : undefined}>
+  <Fragment set:html={text} />
+</code>
+
+<style>
+  code[data-voice] {
+    font-weight: 700;
+  }
+</style>

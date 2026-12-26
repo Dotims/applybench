@@ -193,6 +193,18 @@ th {
   --ink: var(--on-paper);
 }
 
+/* A sheet at the bottom of the window. One pixel more, as its edge can lie between two. */
+.low {
+  position: sticky;
+  inset-block-end: -1px;
+  z-index: 5;
+}
+
+/* What gets the focus must not end up under it. */
+html:has(.low:not([hidden])) {
+  scroll-padding-block-end: 13rem;
+}
+
 /* What a pen has drawn. */
 .line {
   display: block;
@@ -299,6 +311,7 @@ th {
     transform 140ms var(--ease-out),
     background-color 140ms ease,
     color 140ms ease;
+  text-wrap: balance;
 }
 
 .button:active {

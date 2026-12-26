@@ -274,7 +274,10 @@ export function Replayer({ id, scene, pictures }: Props) {
         </div>
       </div>
 
-      <div className={`sheet ${styles.deck ?? ""}`} style={{ viewTransitionName: stripName(id) }}>
+      <div
+        className={`sheet low ${styles.deck ?? ""}`}
+        style={{ viewTransitionName: stripName(id) }}
+      >
         <div className="wrap">
           <div className={styles.controls}>
             <button type="button" onClick={play} className={styles.play}>

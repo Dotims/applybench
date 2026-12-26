@@ -27,31 +27,33 @@ const { title, moments } = Astro.props;
   section {
     display: grid;
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    gap: 1.5rem clamp(2rem, 5vw, 4.5rem);
-    margin-block-start: 4.5rem;
+    gap: 2rem clamp(2rem, 5vw, 5rem);
+    margin-block-start: 5.5rem;
   }
 
   h2 {
-    max-inline-size: 24ch;
-    margin-block-end: 1rem;
+    margin-block-end: 1.1rem;
   }
 
-  .text :global(* + p),
-  .text :global(* + ul) {
+  .text :global(p + p),
+  .text :global(* + ul),
+  .text :global(ul + p) {
     margin-block-start: 1rem;
   }
 
-  .text :global(h2 + p) {
-    margin-block-start: 0;
+  .text :global(ul) {
+    max-inline-size: 64ch;
+    list-style: none;
   }
 
-  .text :global(ul) {
-    padding-inline-start: 1.3rem;
+  .text :global(li) {
+    padding-block: 0.7rem;
+    border-block-start: 1px solid var(--rule);
   }
 
   .moments {
     display: grid;
-    gap: 1rem;
+    gap: 2.2rem;
     align-content: start;
   }
 

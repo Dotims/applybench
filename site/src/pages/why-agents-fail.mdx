@@ -7,9 +7,11 @@ description: Recorded moments in which agents got a job application wrong, the r
 
 import Section from "../components/Section.astro";
 import { Trial } from "../components/Trial";
+import Voice from "../components/Voice.astro";
 import { loadSite } from "../lib/data";
 import { percent } from "../lib/format";
 
+export const components = { code: Voice };
 export const site = await loadSite();
 export const board = site.boards[0];
 export const row = (agent) => board.rows.find(({ summary }) => summary.agent === agent).summary;

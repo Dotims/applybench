@@ -1,5 +1,6 @@
 /** The form in the article, filled in the right way, the naive way, and with the keyboard alone. */
 import { expect, test } from "@playwright/test";
+import { barriers } from "./access";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/why-agents-fail/");
@@ -48,6 +49,18 @@ test("a form that is filled in without a second look breaks rules", async ({ pag
   await expect(name).toHaveValue("");
   await expect(form.getByLabel(/Send me job offers/)).toBeChecked();
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the remarks can be read by everybody in the ${colorScheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const form = page.getByRole("group", { name: "Application form" });
+    await form.getByLabel("Full name", { exact: true }).fill("Nora Fernsby");
+    await form.getByLabel("Expected salary, EUR gross a year").fill("60000");
+    await form.getByRole("button", { name: "Send application" }).click();
+    await expect(form).toContainText("Made up a fact.");
+    expect(await barriers(page)).toEqual([]);
+  });
+}
 
 test("typed text stays out of the form until an option is picked", async ({ page }) => {
   const held = page.getByRole("region", { name: "What the form holds" });

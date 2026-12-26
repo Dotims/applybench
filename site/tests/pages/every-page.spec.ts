@@ -1,8 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { PAGES } from "./data";
-
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+import { barriers } from "./access";
+import { PAGES, replay } from "./data";
 
 for (const path of PAGES) {
   test(`${path} fits the screen and says nothing on the console`, async ({ page }) => {
@@ -29,18 +27,34 @@ for (const path of PAGES) {
     test(`${path} is accessible in the ${colorScheme} theme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto(path, { waitUntil: "networkidle" });
-      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
-      const found = violations.flatMap(({ id, nodes }) =>
-        nodes
-          // The small boxes of the ranking have a second link in the table of words below it.
-          .filter(({ html }) => id !== "target-size" || !html.includes('class="cell"'))
-          .map(
-            ({ target, failureSummary }) => `${id}: ${target.join(" ")}: ${failureSummary ?? ""}`,
-          ),
-      );
-      expect(found).toEqual([]);
+      expect(await barriers(page)).toEqual([]);
     });
   }
+}
+
+for (const path of ["/", "/why-agents-fail/", `/replays/${replay.id}/`]) {
+  test(`the strip at the bottom of ${path} never covers what has the focus`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path, { waitUntil: "networkidle" });
+    const covered: string[] = [];
+    let stops = 0;
+    for (; stops < 200; stops += 1) {
+      await page.keyboard.press("Tab");
+      const now = await page.evaluate(() => {
+        const it = document.activeElement;
+        if (!it || it === document.body) return null;
+        const strip = document.querySelector(".low:not([hidden])");
+        const { top, bottom } = it.getBoundingClientRect();
+        const over = strip?.getBoundingClientRect();
+        const hidden = over && !strip?.contains(it) && top >= over.top && bottom <= over.bottom;
+        return hidden ? it.outerHTML.slice(0, 120) : "";
+      });
+      if (now === null) break;
+      if (now) covered.push(now);
+    }
+    expect(covered).toEqual([]);
+    expect(stops).toBeGreaterThan(10);
+  });
 }
 
 test("every link inside the site leads somewhere", async ({ request }) => {

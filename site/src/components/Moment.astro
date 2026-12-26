@@ -1,10 +1,12 @@
 ---
 /** One recorded moment in which an agent made an error, cut out of the window. It leads to the replay. */
 import { loadScene } from "../lib/data";
-import { faultTitle } from "../lib/faults";
-import { replayPath, to } from "../lib/format";
+import { evidence, faultTitle } from "../lib/faults";
+import { to } from "../lib/format";
 import { cutout } from "../lib/moment";
-import { contestant, langOf } from "../lib/names";
+import { langOf } from "../lib/names";
+import Quote from "./Quote.astro";
+import { Sign } from "./Sign";
 
 interface Props {
   scene: string;
@@ -22,11 +24,18 @@ const at = fault?.step ?? -1;
 const step = (later && scene.steps[at + 1]) || scene.steps[at];
 if (!fault || !step?.after) throw new Error(`no picture of ${kind} "${question}" in ${id}`);
 const cut = cutout(step.box);
-const { agent, model } = contestant(scene.agent);
-const lang = langOf(scene.task) === "pl" ? "pl" : undefined;
 ---
 
-<a class="moment" href={replayPath(id, fault.step)}>
+<Quote
+  class="moment"
+  scene={id}
+  step={fault.step}
+  agent={scene.agent}
+  asked={fault.label}
+  lang={langOf(scene.task)}
+  said={evidence(fault, kind)}
+  own={Boolean(fault.label && fault.detail)}
+>
   <span class="shot">
     <img
       src={to(`/data/frames/${step.after}`)}
@@ -36,37 +45,29 @@ const lang = langOf(scene.task) === "pl" ? "pl" : undefined;
       loading="lazy"
       style={cut.picture}
     />
-    {cut.aim && <span class="aim" style={cut.aim} />}
+    {cut.aim && <span class="aim" data-rule={fault.rule ? "" : undefined} style={cut.aim} />}
   </span>
-  <span class="said">
-    <b>{faultTitle(kind)}</b>
-    {fault.label && <span lang={lang}>{fault.label}</span>}
-    <span class={fault.label && "typed"} lang={lang}>
-      {fault.detail || "left empty"}
-    </span>
-    <small>
-      {[agent, model, `step ${String(fault.step + 1)}`, lang && "form in Polish"]
-        .filter(Boolean)
-        .join(", ")}
-    </small>
-  </span>
-</a>
+  <b class="kind" data-rule={fault.rule ? "" : undefined}>
+    <Sign kind={kind} width={64} strokes={9} />
+    {faultTitle(kind)}
+  </b>
+</Quote>
 
 <style>
-  .moment {
-    display: block;
-    background: var(--field);
-    border: 1px solid var(--rule);
-    color: inherit;
-    text-decoration: none;
-  }
-
   .shot {
     display: block;
     position: relative;
     aspect-ratio: 480 / 200;
+    margin-block-end: 0.3rem;
     overflow: hidden;
-    border-block-end: 1px solid var(--rule);
+    background: #ffffff;
+  }
+
+  .shot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--ink);
   }
 
   img {
@@ -77,43 +78,36 @@ const lang = langOf(scene.task) === "pl" ? "pl" : undefined;
   }
 
   :global([data-theme="dark"]) img {
-    filter: brightness(0.82);
+    filter: brightness(0.86);
   }
 
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) img {
-      filter: brightness(0.82);
+      filter: brightness(0.86);
     }
   }
 
+  /* A text marker in the colour of the paper, as in the replays. */
   .aim {
     position: absolute;
-    border: 2.5px solid #b3122a;
-    border-radius: 3px;
+    border: 2px solid var(--on-paper);
+    background: var(--paper);
+    mix-blend-mode: multiply;
   }
 
-  .said {
-    display: grid;
-    gap: 0.1rem;
-    padding: 0.6rem 0.8rem 0.7rem;
-    font-size: 0.95rem;
-    line-height: 1.4;
-    transition: background-color 140ms ease;
+  .aim[data-rule] {
+    border-color: var(--lie-on-paper);
   }
 
-  b {
-    font-weight: 640;
+  .kind {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    font-size: 1.25rem;
+    font-stretch: 108%;
   }
 
-  small {
-    margin-block-start: 0.2rem;
-    color: var(--soft);
-    font-size: 0.85rem;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .moment:hover .said {
-      background: var(--band);
-    }
+  .kind[data-rule] {
+    color: var(--lie);
   }
 </style>

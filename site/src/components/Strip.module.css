@@ -1,0 +1,93 @@
+/* Plain numbers of pixels, because the needle is stretched by a number. */
+.strip {
+  --plate: 26;
+  /* From the plate to the middle of the line, and from there to the top of the highest stroke. */
+  --drop: 38;
+  --swing: 24;
+
+  position: relative;
+  container-type: inline-size;
+  block-size: calc((var(--plate) + var(--drop) + var(--swing) + 4) * 1px);
+}
+
+/* The rail on which the pen slides. It is as long as the sheet. */
+.strip::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--plate) * 0.5px - 1px) -50vw auto;
+  block-size: 2px;
+  background: var(--ink);
+}
+
+.strip svg {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  inline-size: 100%;
+  block-size: calc(var(--swing) * 2px + 4px);
+  pointer-events: none;
+}
+
+.ahead {
+  opacity: 0.28;
+}
+
+.drawn {
+  clip-path: inset(-4px calc(100% - var(--at) * 100%) -4px -4px);
+}
+
+.pen {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--at) * 100%));
+  pointer-events: none;
+}
+
+.plate {
+  /* So much of it would stick out of a narrow screen at either end of the line. */
+  --over: calc(var(--at) * 100cqi - 100cqi + 1.5rem - var(--gutter));
+  --under: calc(1.5rem - var(--gutter) - var(--at) * 100cqi);
+
+  position: absolute;
+  inset-block-start: 0;
+  min-inline-size: 2.6rem;
+  padding-inline: 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: calc(var(--plate) * 1px);
+  text-align: center;
+  transform: translateX(calc(-50% - max(0px, var(--over)) + max(0px, var(--under))));
+}
+
+.strip :focus-visible ~ .pen .plate {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* 10 px long, and as many times longer as the way down to the line takes. */
+.needle {
+  position: absolute;
+  inset-block-start: calc(var(--plate) * 1px);
+  inset-inline-start: -7px;
+  inline-size: 14px;
+  block-size: 10px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 58% 100%, 42% 100%);
+  transform: scaleY(calc((var(--drop) - var(--y) * var(--swing)) / 10));
+  transform-origin: 50% 0;
+}
+
+@media (max-width: 40rem) {
+  .strip {
+    --plate: 24;
+    --drop: 30;
+    --swing: 19;
+  }
+
+  .strip svg {
+    stroke-width: 1.5;
+  }
+}

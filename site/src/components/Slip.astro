@@ -2,7 +2,7 @@
 /** A slip of paper that shows the form somebody points at, one beat for each question. */
 ---
 
-<aside class="sheet slip" data-slip aria-label="The form you point at" hidden>
+<aside class="sheet low slip" data-slip aria-label="The form you point at" hidden>
   <div class="wrap">
     <p class="who">
       <b data-agent></b>
@@ -23,10 +23,6 @@
 
 <style>
   .slip {
-    position: sticky;
-    /* One pixel more than the edge, which can lie between two pixels. */
-    inset-block-end: -1px;
-    z-index: 5;
     margin-block-start: 1.5rem;
   }
 

@@ -18,7 +18,8 @@
   aspect-ratio: 4 / 3;
   overflow: hidden;
   background: #ffffff;
-  box-shadow: 0 0 0 2px var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 .window img {
@@ -160,10 +161,6 @@
 }
 
 .deck {
-  position: sticky;
-  /* One pixel more than the edge, which can lie between two pixels. */
-  inset-block-end: -1px;
-  z-index: 5;
   margin-block-start: 1.25rem;
   padding-block: 0.75rem 0.85rem;
   overflow: clip;
@@ -373,7 +370,7 @@
   .window {
     aspect-ratio: 19 / 17;
     margin-inline: calc(-1 * var(--gutter));
-    box-shadow: 0 0 0 2px var(--ink);
+    outline-offset: 0;
   }
 
   .side {

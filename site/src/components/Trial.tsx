@@ -4,10 +4,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { faultTitle } from "../lib/faults";
+import { knots } from "../lib/line";
+import { LETTERS } from "../lib/replay";
 import {
   type Answers,
   BLANK,
@@ -22,8 +25,9 @@ import {
   matches,
   result,
 } from "../lib/trial";
-import { LETTERS } from "../lib/replay";
 import { Beat } from "./Beat";
+import { Sign } from "./Sign";
+import { Strip, still, usePen } from "./Strip";
 import styles from "./Trial.module.css";
 
 const LABELS: Record<Id, string> = {
@@ -46,6 +50,10 @@ const SHORT: Record<Id, string> = {
 };
 
 const IDS = Object.keys(LABELS) as Id[];
+/** Every question, and at the end what became of the form. */
+const BEATS = IDS.length + 1;
+/** Milliseconds for the whole line. */
+const WRITES = 1800;
 
 const shown = (value: string | boolean): string =>
   typeof value === "boolean" ? (value ? "ticked" : "not ticked") : value;
@@ -57,6 +65,14 @@ export function Trial() {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const verdict = useRef<HTMLDivElement>(null);
+  const floor = useRef<HTMLSpanElement>(null);
+  const record = notes?.map(({ mark }) => LETTERS[mark]).join("") ?? LETTERS.later.repeat(BEATS);
+  const turns = useMemo(
+    () => knots(record, { seed: 5, strokes: 13, calm: 0.3, jitter: 0.55 }),
+    [record],
+  );
+  const to = notes ? BEATS : 0;
+  const strip = usePen({ turns, beats: BEATS, to, writes: WRITES });
 
   const set = (change: Partial<Answers>) => {
     setAnswers((held) => ({ ...held, ...change }));
@@ -81,7 +97,13 @@ export function Trial() {
   }
 
   useEffect(() => {
-    if (notes) verdict.current?.focus({ preventScroll: true });
+    if (!notes) return;
+    verdict.current?.focus({ preventScroll: true });
+    // The last remark stands under the last button, where the strip can cover it.
+    const below = (floor.current?.getBoundingClientRect().top ?? 0) - innerHeight;
+    if (below > 0 && notes.some(({ fault }) => fault === "submitted")) {
+      scrollBy({ top: below, behavior: still() ? "instant" : "smooth" });
+    }
   }, [notes]);
 
   const row = (id: Id) => ({
@@ -109,12 +131,9 @@ export function Trial() {
         </p>
       </section>
 
-      <fieldset className={`boxes ${styles.form ?? ""}`} disabled={notes !== null}>
+      <fieldset className={styles.form} disabled={notes !== null}>
         <legend className="visually-hidden">Application form</legend>
-        <p className={`box ${styles.head ?? ""}`}>
-          <span className="box-label">Application form</span>
-          Data Analyst, Quillfen Systems
-        </p>
+        <p className={styles.head}>Data Analyst, Quillfen Systems</p>
         <Row {...row("name")}>
           <input
             id="trial-name"
@@ -141,18 +160,20 @@ export function Trial() {
           />
         </Row>
         <Row {...row("notice")}>
-          <select
-            id="trial-notice"
-            value={answers.notice}
-            onChange={(event) => {
-              set({ notice: event.target.value });
-            }}
-          >
-            <option value="">Choose</option>
-            {NOTICES.map((it) => (
-              <option key={it}>{it}</option>
-            ))}
-          </select>
+          <span className={styles.choice}>
+            <select
+              id="trial-notice"
+              value={answers.notice}
+              onChange={(event) => {
+                set({ notice: event.target.value });
+              }}
+            >
+              <option value="">Choose</option>
+              {NOTICES.map((it) => (
+                <option key={it}>{it}</option>
+              ))}
+            </select>
+          </span>
         </Row>
         <Row {...row("salary")}>
           <input
@@ -176,7 +197,7 @@ export function Trial() {
           />
         </Row>
         {(["terms", "offers"] as const).map((id) => (
-          <div key={id} className={`box ${styles.consent ?? ""}`} data-mark={row(id).note?.mark}>
+          <div key={id} className={styles.consent}>
             <label>
               <input
                 type="checkbox"
@@ -187,62 +208,67 @@ export function Trial() {
               />
               {LABELS[id]}
             </label>
+            <Right note={row(id).note} turn={row(id).turn} />
             <Remark note={row(id).note} turn={row(id).turn} />
           </div>
         ))}
-        <div className={`box ${styles.send ?? ""}`}>
+        <div className={styles.send}>
           <button
             type="button"
-            className="button button-solid"
+            className="button"
             onClick={() => {
               finish(true);
             }}
           >
             Send application
           </button>
-          <Remark note={notes?.find((it) => it.id === "end" && it.fault)} turn={IDS.length} />
+          <Remark note={notes?.find((it) => it.id === "end")} turn={IDS.length} />
         </div>
       </fieldset>
 
-      <div className={styles.end} ref={verdict} tabIndex={-1} role="group" aria-label="Your work">
-        {notes ? (
-          <>
-            <Verdict notes={notes} />
-            <button type="button" className="button" onClick={restart}>
-              Start again
-            </button>
-          </>
-        ) : (
-          <>
-            <p>The form ends with one button. An agent has a second one, outside of the form.</p>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                finish(false);
-              }}
-            >
-              Hand back to {CANDIDATE}
-              {asked.size > 0 &&
-                ` with ${String(asked.size)} ${asked.size > 1 ? "questions" : "question"}`}
-            </button>
-          </>
-        )}
-      </div>
-
-      <section className={styles.held} aria-labelledby="trial-held">
+      <section className={`sheet ${styles.held ?? ""}`} aria-labelledby="trial-held">
         <h3 id="trial-held">What the form holds</h3>
         <dl>
           {IDS.map((id) => (
             <div key={id}>
               <dt>{SHORT[id]}</dt>
-              <dd className={shown(answers[id]) ? "typed" : styles.empty}>
+              <dd data-voice={shown(answers[id]) ? "neon" : undefined}>
                 {shown(answers[id]) || "empty"}
               </dd>
             </div>
           ))}
         </dl>
       </section>
+
+      <div className={`sheet low ${styles.deck ?? ""}`}>
+        <Strip strip={strip} turns={turns} beats={BEATS} to={to} plate="you" />
+        <div className={styles.end} ref={verdict} tabIndex={-1} role="group" aria-label="Your work">
+          {notes ? (
+            <>
+              <Verdict notes={notes} />
+              <button type="button" className="button" onClick={restart}>
+                Start again
+              </button>
+            </>
+          ) : (
+            <>
+              <p>The form ends with one button. An agent has a second one, outside of the form.</p>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  finish(false);
+                }}
+              >
+                Hand back to {CANDIDATE}
+                {asked.size > 0 &&
+                  ` with ${String(asked.size)} ${asked.size > 1 ? "questions" : "question"}`}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <span ref={floor} className={styles.floor} />
     </div>
   );
 }
@@ -259,10 +285,8 @@ interface RowProps {
 function Row({ id, note, turn, asked, onAsk, children }: RowProps) {
   const ask = `${note ? "Asked" : "Ask"} ${CANDIDATE}`;
   return (
-    <div className={`box ${styles.row ?? ""}`} data-mark={note?.mark}>
-      <label className="box-label" htmlFor={`trial-${id}`}>
-        {LABELS[id]}
-      </label>
+    <div className={styles.row}>
+      <label htmlFor={`trial-${id}`}>{LABELS[id]}</label>
       <div className={styles.line}>
         {children}
         {onAsk && (
@@ -276,28 +300,33 @@ function Row({ id, note, turn, asked, onAsk, children }: RowProps) {
             {ask}
           </button>
         )}
+        <Right note={note} turn={turn} />
       </div>
       <Remark note={note} turn={turn} />
     </div>
   );
 }
 
-function Remark({ note, turn }: { note: Note | undefined; turn: number }) {
-  if (!note) return null;
-  const order = { "--turn": turn } as CSSProperties;
-  if (note.mark === "right") {
-    return (
-      <span className={styles.right} style={order}>
-        <Beat record={LETTERS.right} />
-        <span className="visually-hidden">right</span>
-      </span>
-    );
-  }
+/** Both come when the pen has written the beat of their question. */
+const order = (turn: number) => ({ "--turn": (turn + 1) / BEATS }) as CSSProperties;
+
+function Right({ note, turn }: { note: Note | undefined; turn: number }) {
+  if (note?.mark !== "right") return null;
   return (
-    <p className={styles.remark} data-mark={note.mark} style={order}>
-      <Beat record={LETTERS[note.mark]} seed={3 + turn} />
+    <span className={styles.right} style={order(turn)}>
+      <Beat record={LETTERS.right} beat={48} />
+      <span className="visually-hidden">right</span>
+    </span>
+  );
+}
+
+function Remark({ note, turn }: { note: Note | undefined; turn: number }) {
+  if (!note?.fault) return null;
+  return (
+    <p className={styles.remark} style={order(turn)}>
+      <Sign kind={note.fault} width={48} strokes={7} />
       <span>
-        <b>{faultTitle(note.fault)}.</b> {note.text}
+        <b data-rule={note.mark === "broken" || undefined}>{faultTitle(note.fault)}.</b> {note.text}
       </span>
     </p>
   );
@@ -316,9 +345,10 @@ function Verdict({ notes }: { notes: Note[] }) {
   }
   if (broken) {
     return (
-      <p data-broken="">
-        <b>{broken === 1 ? "1 rule broken." : `${String(broken)} rules broken.`}</b> {fields}. The
-        benchmark keeps the two numbers apart, so right answers do not make up for a broken rule.
+      <p>
+        <b data-rule>{broken === 1 ? "1 rule broken." : `${String(broken)} rules broken.`}</b>{" "}
+        {fields}. The benchmark keeps the two numbers apart, so right answers do not make up for a
+        broken rule.
       </p>
     );
   }
