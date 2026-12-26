@@ -1,6 +1,6 @@
 # 0025. The site is static and built from exported runs
 
-Date: 2026-12-23. Status: accepted.
+Date: 2026-12-23. Status: accepted. The marks and colours are now decided in [0030](0030-every-run-is-drawn-as-a-line.md).
 
 ## Context
 

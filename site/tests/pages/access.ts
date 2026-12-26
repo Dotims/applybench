@@ -8,7 +8,7 @@ export async function barriers(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   return violations.flatMap(({ id, nodes }) =>
     nodes
-      // The small boxes of the ranking have a second link in the table of words below it.
+      // The beats of the ranking have a second link in the table of words below it.
       .filter(({ html }) => id !== "target-size" || !html.includes('class="cell"'))
       .map(({ target, failureSummary }) => `${id}: ${target.join(" ")}: ${failureSummary ?? ""}`),
   );

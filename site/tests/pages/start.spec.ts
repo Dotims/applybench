@@ -31,7 +31,7 @@ test("the keyboard reaches the content without the menu", async ({ page }) => {
   await expect(page).toHaveURL(/#content$/);
 });
 
-test("the ranking has a row for every contestant and a box for every form", async ({ page }) => {
+test("the ranking has a line for every contestant and a beat for every form", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".ranking .row")).toHaveCount(board.rows.length);
   for (const { cells } of board.rows.slice(0, 2)) {
@@ -96,7 +96,7 @@ test("an unknown address leads back to the ranking", async ({ page }) => {
   await expect(page.locator(".ranking .row")).toHaveCount(board.rows.length);
 });
 
-test("a box with a replay opens it", async ({ page }) => {
+test("a beat with a replay opens it", async ({ page }) => {
   await page.goto("/");
   await page.locator(".comb a.cell").first().click();
   await expect(page).toHaveURL(/\/replays\/[^/]+\/$/);
