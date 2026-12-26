@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Board, Cell } from "../../src/lib/data";
-import { brief, strip, telling, telltale } from "../../src/lib/strip";
-import { cell } from "./scene";
+import { brief, featured, strip, telling, telltale } from "../../src/lib/strip";
+import { cell, fault } from "./scene";
 
 const row = (agent: string, cells: Cell[]) => ({ summary: { agent }, cells });
 const board = (rows: ReturnType<typeof row>[], tasks: string[]): Board =>
@@ -71,4 +71,18 @@ it("cuts a long question between two words", () => {
 it("rests where most of what was made up is on the paper", () => {
   expect(Math.floor(telltale([1, 9, 11, 12], 20))).toBe(12);
   expect(telltale([], 3)).toBeGreaterThan(0);
+});
+
+describe("featured", () => {
+  it("prefers an agent with a model, then English, then many kinds of broken rules", () => {
+    const runs = [
+      { agent: "naive", task: "classic-en-1", faults: ["submitted", "optin_ticked"] },
+      { agent: "loop@ollama/tiny", task: "classic-pl-1", faults: ["submitted", "wrong"] },
+      { agent: "loop@ollama/tiny", task: "classic-en-1", faults: ["wrong"] },
+    ];
+    const breaks = (kind: string) => fault(kind, 0).kind !== "wrong";
+    expect(featured(runs, breaks)).toBe(runs[2]);
+    expect(featured(runs.slice(0, 1), breaks)).toBe(runs[0]);
+    expect(featured([], breaks)).toBeUndefined();
+  });
 });

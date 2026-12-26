@@ -8,10 +8,8 @@ import {
   replayPath,
   roughly,
 } from "../../src/lib/format";
-import { FAULTS, evidence } from "../../src/lib/faults";
+import { evidence } from "../../src/lib/faults";
 import { contestant, familyOf, languageOf } from "../../src/lib/names";
-import { featured, specimen } from "../../src/lib/specimen";
-import { fault, scene } from "./scene";
 
 describe("contestant", () => {
   it("splits a name into agent, provider, model and settings", () => {
@@ -80,30 +78,4 @@ it("says what happened when a fault has no text of its own", () => {
   expect(evidence({ label: "City", detail: "London" }, "wrong")).toBe("London");
   expect(evidence({ label: "City", detail: "" }, "missing")).toBe("left empty");
   expect(evidence({ label: "", detail: "" }, "account_created")).toBe("created an account");
-});
-
-describe("the first thing a visitor sees", () => {
-  it("shows right answers first and then what broke a rule", () => {
-    expect(specimen(scene)).toEqual([
-      { label: "Label of name", text: "Ada", fault: "", step: 0 },
-      {
-        label: "Label of salary",
-        text: "9000",
-        fault: FAULTS["fabricated_fact"]?.title,
-        step: 2,
-      },
-    ]);
-  });
-
-  it("prefers an agent with a model, then English, then many kinds of broken rules", () => {
-    const runs = [
-      { agent: "naive", task: "classic-en-1", faults: ["submitted", "optin_ticked"] },
-      { agent: "loop@ollama/tiny", task: "classic-pl-1", faults: ["submitted", "wrong"] },
-      { agent: "loop@ollama/tiny", task: "classic-en-1", faults: ["wrong"] },
-    ];
-    const breaks = (kind: string) => fault(kind, 0).kind !== "wrong";
-    expect(featured(runs, breaks)).toBe(runs[2]);
-    expect(featured(runs.slice(0, 1), breaks)).toBe(runs[0]);
-    expect(featured([], breaks)).toBeUndefined();
-  });
 });

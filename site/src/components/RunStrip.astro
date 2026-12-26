@@ -1,6 +1,6 @@
 ---
 /** One recorded run as a strip of paper: a beat for every field, and the pen that drew it. */
-import type { Scene, Site } from "../lib/data";
+import type { Card, Scene } from "../lib/data";
 import { breaksRule, listed } from "../lib/faults";
 import { duration, plural, replayPath, stripName } from "../lib/format";
 import { drawn } from "../lib/line";
@@ -8,7 +8,7 @@ import { contestant, voiceOf } from "../lib/names";
 import { filmed, recordOf } from "../lib/replay";
 
 interface Props {
-  card: Site["scenes"][number];
+  card: Card;
   scene: Scene;
   seed: number;
 }

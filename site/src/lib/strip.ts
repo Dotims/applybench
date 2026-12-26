@@ -41,6 +41,18 @@ export function telling(board: Board): string | undefined {
   return english.sort((one, other) => worth(other) - worth(one))[0];
 }
 
+/** An English form with many kinds of broken rules, by an agent with a model when there is one. */
+export function featured<T extends { agent: string; task: string; faults: string[] }>(
+  runs: readonly T[],
+  breaks: (kind: string) => boolean,
+): T | undefined {
+  const worth = (run: T) =>
+    run.faults.filter(breaks).length +
+    (contestant(run.agent).model ? 100 : 0) +
+    (langOf(run.task) === "en" ? 10 : 0);
+  return [...runs].sort((one, other) => worth(other) - worth(one))[0];
+}
+
 /** A question that fits into two lines, cut between two words. */
 export function brief(question: string, most = 56): string {
   if (question.length <= most) return question;
