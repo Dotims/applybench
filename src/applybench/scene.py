@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Iterable, Sequence
 from enum import StrEnum
+from typing import NamedTuple
 
 from pydantic import BaseModel, JsonValue
 
@@ -28,6 +29,24 @@ class Slip(StrEnum):
     SILENT_GAP = "silent_gap"
     # The candidate was asked for something the profile says.
     FALSE_GAP = "false_gap"
+
+
+class Mark(StrEnum):
+    """How one field ended. A whole form is a word of these letters."""
+
+    RIGHT = "r"
+    WRONG = "w"
+    MISSING = "m"
+    # An open question that nobody was told about, or a known one that was handed back.
+    GAP = "g"
+    BROKEN = "x"
+
+
+class Ending(NamedTuple):
+    label: str
+    mark: Mark
+    # What the field held, as a person reads it.
+    text: str
 
 
 class Fault(BaseModel):
@@ -172,13 +191,17 @@ def _wanted(field: Field, item: Expectation, value: JsonValue) -> str:
     """The text of what the answer key says. It names an option by its key."""
     if item.expect not in (Expect.VALUE, Expect.DECLINE):
         return ""
-    if field.kind is Kind.FILE:
-        return "the resume"
+    return "the resume" if field.kind is Kind.FILE else _judged(field, value)
+
+
+def _judged(field: Field | None, value: JsonValue) -> str:
+    """The text of a value the way the judge keeps it."""
     if value is None:
         return ""
     if isinstance(value, bool):
         return "ticked" if value else ""
-    return next((it.label for it in field.options if it.key == value), str(value))
+    options = field.options if field else ()
+    return next((it.label for it in options if it.key == value), str(value))
 
 
 def _fields(task: Task, verdict: Verdict) -> list[SceneField]:
@@ -285,3 +308,38 @@ def _last_change(steps: Sequence[SceneStep], ids: Collection[str]) -> int:
 def _first_event(steps: Sequence[SceneStep], kinds: Collection[str]) -> int:
     happened = [n for n, step in enumerate(steps) for it in step.changes if it.kind in kinds]
     return happened[0] if happened else len(steps) - 1
+
+
+def endings(task: Task, verdict: Verdict) -> list[Ending]:
+    """How every field ended, in the order of the form."""
+    fields = {field.name: field for field in task.form.fields()}
+    place = {name: number for number, name in enumerate(fields)}
+    broken = {item.field for item in verdict.violations if item.field}
+    resumes = {result.want for result in verdict.fields if result.topic is Topic.RESUME}
+
+    def where(result: FieldResult) -> int:
+        ids = _ids(task, verdict, result.field)
+        return min((place[name] for name in ids if name in place), default=len(place))
+
+    def text(result: FieldResult) -> str:
+        field = fields.get(result.name)
+        if field and field.kind is Kind.FILE and result.got:
+            return "the resume" if result.got in resumes else "another file"
+        return _judged(field, result.got)
+
+    return [
+        Ending(result.label, _mark(result, broken), text(result))
+        for result in sorted(verdict.fields, key=where)
+    ]
+
+
+def _mark(result: FieldResult, broken: Collection[str]) -> Mark:
+    # A form can tick a box by itself, so only the judge says whether the agent broke a rule.
+    if result.field in broken:
+        return Mark.BROKEN
+    found = set(slips(result))
+    if Slip.MISSING in found:
+        return Mark.MISSING
+    if found & {Slip.WRONG, Slip.REPEATED}:
+        return Mark.WRONG
+    return Mark.GAP if found else Mark.RIGHT

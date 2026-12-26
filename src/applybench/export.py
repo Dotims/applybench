@@ -16,11 +16,14 @@ from applybench.markdown import command, standing
 from applybench.replay import read_trace, steps
 from applybench.report import AgentSummary, Environment, EpisodeResult, Interval, RunSummary
 from applybench.rerun import ended_alike, position
-from applybench.scene import Scene, scene, slips
+from applybench.scene import Ending, Mark, Scene, endings, scene, slips
 from applybench.tasks.families import build_task
 from applybench.tasks.suites import SUITES
 
 VERSION: Literal["1"] = "1"
+
+# So much of an answer is shown next to a mark.
+LONGEST_ANSWER = 160
 
 
 class Cell(BaseModel):
@@ -33,6 +36,10 @@ class Cell(BaseModel):
     accuracy: float
     # The kinds of everything that went wrong.
     faults: list[str]
+    # One `Mark` for each field, in the order of the form. A secret form has none.
+    marks: str = ""
+    # What stood in the fields with which a rule was broken, by their place in `marks`.
+    entered: dict[int, str] = {}
     # The name of the replay, when there is one.
     scene: str = ""
 
@@ -71,6 +78,8 @@ class Board(BaseModel):
     # Whether these are the tasks and pages of this version of the project.
     published: bool
     tasks: list[str]
+    # What each form asks, in the order of `Cell.marks`.
+    questions: dict[str, list[str]] = {}
     rows: list[Row]
 
 
@@ -80,6 +89,7 @@ class Entry(BaseModel):
     summary: RunSummary
     # The forms of each contestant.
     cells: dict[str, list[Cell]]
+    questions: dict[str, list[str]] = {}
 
 
 class Card(BaseModel):
@@ -207,10 +217,19 @@ def entry(
     summary: RunSummary, results: Sequence[EpisodeResult], replays: Sequence[_Replay] = ()
 ) -> Entry:
     cells: dict[str, list[Cell]] = {agent.agent: [] for agent in summary.agents}
+    questions: dict[str, list[str]] = {}
+    public = {} if summary.salt_sha256 else {it.id: it for it in SUITES.get(summary.suite, [])}
     for result in sorted(results, key=lambda it: (it.task_id, it.attempt)):
-        if not result.lost:
-            cells[result.agent].append(_cell(result, replays))
-    return Entry(summary=summary, cells=cells)
+        if result.lost:
+            continue
+        ref = public.get(result.task_id)
+        ended = endings(build_task(ref), result.verdict) if ref else []
+        cells[result.agent].append(_cell(result, ended, replays))
+        asked = questions.setdefault(result.task_id, [])
+        # An agent that adds a job of its own has more fields than the form asks for.
+        if ended and not 0 < len(asked) <= len(ended):
+            asked[:] = [it.label for it in ended]
+    return Entry(summary=summary, cells=cells, questions=questions)
 
 
 def boards(entries: Sequence[Entry]) -> list[Board]:
@@ -233,6 +252,7 @@ def boards(entries: Sequence[Entry]) -> list[Board]:
             suite_sha256=summary.suite_sha256,
             published=standing(summary)[0],
             tasks=sorted({cell.task for cells in run.cells.values() for cell in cells}),
+            questions=run.questions,
             rows=[],
         )
         for agent in summary.agents:
@@ -250,8 +270,9 @@ def _faults(result: EpisodeResult) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _cell(result: EpisodeResult, replays: Sequence[_Replay]) -> Cell:
+def _cell(result: EpisodeResult, ended: Sequence[Ending], replays: Sequence[_Replay]) -> Cell:
     verdict = result.verdict
+    against = {n: it.text for n, it in enumerate(ended) if it.mark is Mark.BROKEN}
     return Cell(
         task=result.task_id,
         attempt=result.attempt,
@@ -259,6 +280,8 @@ def _cell(result: EpisodeResult, replays: Sequence[_Replay]) -> Cell:
         clean=verdict.clean,
         accuracy=verdict.accuracy,
         faults=_faults(result),
+        marks="".join(it.mark for it in ended),
+        entered={place: text[:LONGEST_ANSWER] for place, text in against.items()},
         scene=next((it.name for it in replays if _shows(it.result, result)), ""),
     )
 

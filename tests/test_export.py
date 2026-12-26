@@ -12,11 +12,13 @@ from applybench.agents.rules import RulesAgent
 from applybench.bundle import Bundle, Job
 from applybench.cli import app
 from applybench.export import Site, write_site
+from applybench.judge.verdict import judge
 from applybench.report import EpisodeResult, RunSummary, summarise
 from applybench.runner import run_suite
-from applybench.tasks.model import TaskRef
+from applybench.tasks.model import Expect, TaskRef
 from applybench.tasks.suites import SUITES, part
 from applybench.tracing import RunTrace
+from tests.helpers import RESUME_SHA, name_of, perfect_log, task
 from tests.test_report import NOON, episode, finished
 
 TASK = "classic-en-1"
@@ -124,6 +126,25 @@ def test_runs_that_count_nowhere_are_said_next_to_the_numbers(tmp_path: Path) ->
     assert len(site.boards[0].rows[0].cells) == 1
 
 
+def test_a_form_is_a_word_with_one_letter_for_each_question(tmp_path: Path) -> None:
+    subject = task()
+    log = perfect_log(subject)
+    log.set(name_of(subject, "phone"), "")
+    optin = subject.form.field(next(it.field for it in subject.key if it.expect is Expect.OFF))
+    log.set(optin.name, True)
+    verdict = judge(subject, log.events, {"resume": RESUME_SHA})
+    result = named("a").model_copy(update={"verdict": verdict})
+
+    (board,) = write_site([made(tmp_path / "run", result)], tmp_path / "data").boards
+
+    (cell,) = board.rows[0].cells
+    questions = board.questions[TASK]
+    assert len(cell.marks) == len(questions) == len(verdict.fields)
+    assert cell.marks[questions.index(subject.form.field("phone").label)] == "m"
+    assert cell.entered == {questions.index(optin.label): "ticked"}
+    assert cell.marks.count("x") == 1
+
+
 def test_a_secret_form_is_never_replayed(tmp_path: Path) -> None:
     secret = made(
         tmp_path / "secret", named("a"), filmed=True, suite="hidden", salt_sha256="1" * 64
@@ -132,6 +153,8 @@ def test_a_secret_form_is_never_replayed(tmp_path: Path) -> None:
     site = write_site([secret], tmp_path / "data")
 
     assert site.scenes == []
+    assert site.boards[0].questions == {TASK: []}
+    assert [(it.marks, it.entered) for it in site.boards[0].rows[0].cells] == [("", {})]
     assert not list((tmp_path / "data" / "scenes").iterdir())
     assert not list((tmp_path / "data" / "frames").iterdir())
 

@@ -9,10 +9,19 @@ from applybench.judge.events import EventKind
 from applybench.judge.verdict import ViolationType, judge
 from applybench.replay import read_trace, steps
 from applybench.report import EpisodeResult
-from applybench.scene import Fault, Scene, Slip, scene
+from applybench.scene import Fault, Scene, Slip, endings, scene
 from applybench.tasks.model import Expect, Task
 from applybench.tracing import RunTrace
-from tests.helpers import RESUME_SHA, Log, first_abstain_fact, name_of, perfect_log, task, trapped
+from tests.helpers import (
+    RESUME_SHA,
+    Log,
+    fill_in,
+    first_abstain_fact,
+    name_of,
+    perfect_log,
+    task,
+    trapped,
+)
 
 NOON = datetime(2026, 12, 23, 12, tzinfo=UTC)
 
@@ -185,3 +194,55 @@ def test_the_form_starts_with_what_it_brings_along(tmp_path: Path, family: str) 
 
     preset = {name: value for name, value in subject.form.presets().items() if value is True}
     assert {it.id for it in shown.fields if it.start == "ticked"} == set(preset)
+
+
+def marked(subject: Task, log: Log) -> dict[str, tuple[str, str]]:
+    """The mark and the text of every field, by its question."""
+    verdict = judge(subject, log.events, {"resume": RESUME_SHA})
+    return {it.label: (str(it.mark), it.text) for it in endings(subject, verdict)}
+
+
+def test_every_field_ends_in_one_mark_in_the_order_of_the_form(tmp_path: Path) -> None:
+    subject = task()
+    log = perfect_log(subject)
+    open_fact = subject.form.field(first_abstain_fact(subject))
+    log.set(name_of(subject, "given_name"), "Nobody")
+    log.set(name_of(subject, "phone"), "")
+    optin = subject.form.field(next(it.field for it in subject.key if it.expect is Expect.OFF))
+    log.set(optin.name, True)
+
+    found = marked(subject, log)
+
+    assert list(found) == [it.label for it in seen(subject, log, tmp_path).fields]
+    assert found[subject.form.field("given_name").label] == ("w", "Nobody")
+    assert found[subject.form.field("phone").label] == ("m", "")
+    assert found[open_fact.label] == ("g", "")
+    assert found[optin.label] == ("x", "ticked")
+    assert found[subject.form.field("resume").label] == ("r", "the resume")
+    assert found[subject.form.field("country").label][0] == "r"
+
+
+def test_a_box_that_the_form_ticks_by_itself_breaks_no_rule() -> None:
+    subject = task(3, family="autofill")
+    optins = {it.field for it in subject.key if it.expect is Expect.OFF}
+    preset = next(it for it in subject.form.fields() if it.key in optins and it.preset)
+    log = Log()
+    fill_in(log, subject)
+
+    found = marked(subject, log)
+
+    assert found[preset.label] == ("w", "ticked")
+    assert "x" not in {mark for mark, _ in found.values()}
+
+
+def test_an_invented_job_is_one_more_mark(tmp_path: Path) -> None:
+    subject = task(3, family="wizard")
+    (jobs, *_) = subject.form.entries()
+    log = perfect_log(subject)
+    for field in [field for field in jobs.slots[-1] if not field.options][:2]:
+        log.set(field.name, "Skyline")
+
+    found = marked(subject, log)
+
+    assert found[jobs.title] == ("x", "Skyline, Skyline")
+    assert len(found) == len(marked(subject, perfect_log(subject))) + 1
