@@ -226,7 +226,7 @@ def entry(
         ended = endings(build_task(ref), result.verdict) if ref else []
         cells[result.agent].append(_cell(result, ended, replays))
         asked = questions.setdefault(result.task_id, [])
-        # An agent that adds a job of its own has more fields than the form asks for.
+        # An agent that adds a job of its own has more marks than the form has fields.
         if ended and not 0 < len(asked) <= len(ended):
             asked[:] = [it.label for it in ended]
     return Entry(summary=summary, cells=cells, questions=questions)

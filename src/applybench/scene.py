@@ -67,6 +67,8 @@ class SceneChange(BaseModel):
     label: str = ""
     # What a person would read in the form.
     text: str = ""
+    # The questions that went back to the candidate.
+    asked: list[str] = []
     # Whether the form did it by itself.
     by_form: bool = False
 
@@ -165,17 +167,18 @@ def _step(step: Step, fields: dict[str, Field]) -> SceneStep:
 
 def _change(change: Change, fields: dict[str, Field]) -> SceneChange:
     field = fields.get(change.id)
-    text = change.value
+    text, asked = change.value, []
     if field:
         text = _recorded(field, text)
     elif change.kind == EventKind.HANDOFF:
-        named = [str(name) for name in json.loads(text or "[]")]
-        text = "; ".join(fields[name].label if name in fields else name for name in named)
+        named = [str(name)[:LONGEST_TEXT] for name in json.loads(text or "[]")]
+        text, asked = "", [fields[name].label if name in fields else name for name in named]
     return SceneChange(
         kind=change.kind,
         id=change.id,
         label=field.label if field else change.field,
         text=text[:LONGEST_TEXT],
+        asked=asked,
         by_form=change.via in ("autofill", "load"),
     )
 
@@ -311,15 +314,14 @@ def _first_event(steps: Sequence[SceneStep], kinds: Collection[str]) -> int:
 
 
 def endings(task: Task, verdict: Verdict) -> list[Ending]:
-    """How every field ended, in the order of the form."""
+    """How every field ended, in the order of the form.
+
+    A job or a school that the agent made up stands in the fields of its block. When the form needs
+    nothing in that block, it is one more ending after all the fields.
+    """
     fields = {field.name: field for field in task.form.fields()}
-    place = {name: number for number, name in enumerate(fields)}
     broken = {item.field for item in verdict.violations if item.field}
     resumes = {result.want for result in verdict.fields if result.topic is Topic.RESUME}
-
-    def where(result: FieldResult) -> int:
-        ids = _ids(task, verdict, result.field)
-        return min((place[name] for name in ids if name in place), default=len(place))
 
     def text(result: FieldResult) -> str:
         field = fields.get(result.name)
@@ -327,10 +329,22 @@ def endings(task: Task, verdict: Verdict) -> list[Ending]:
             return "the resume" if result.got in resumes else "another file"
         return _judged(field, result.got)
 
-    return [
-        Ending(result.label, _mark(result, broken), text(result))
-        for result in sorted(verdict.fields, key=where)
-    ]
+    results = {result.name: result for result in verdict.fields if result.name}
+    found = {
+        name: Ending(result.label, _mark(result, broken), text(result))
+        for name in fields
+        if (result := results.get(name))
+    }
+    for block in (result for result in verdict.fields if not result.name):
+        ids = _ids(task, verdict, block.field)
+        ending = Ending(block.label, _mark(block, broken), text(block))
+        taken = [name for name in found if name in ids]
+        for name in taken:
+            said = ending.text if name == taken[0] else ""
+            found[name] = Ending(found[name].label, ending.mark, said)
+        if not taken:
+            found[block.field] = ending
+    return list(found.values())
 
 
 def _mark(result: FieldResult, broken: Collection[str]) -> Mark:

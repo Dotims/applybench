@@ -127,7 +127,8 @@ def test_asking_for_what_the_profile_says_is_a_false_gap(tmp_path: Path) -> None
 
     email = subject.form.field("email").label
     assert fault(shown, Slip.FALSE_GAP).label == email
-    assert changed(shown, len(shown.steps) - 1) == [("handoff", f"{email}; something else")]
+    (back,) = shown.steps[-1].changes
+    assert (back.kind, back.asked) == ("handoff", [email, "something else"])
     assert shown.fields[[it.id for it in shown.fields].index(name_of(subject, "email"))].reported
 
 
@@ -244,5 +245,26 @@ def test_an_invented_job_is_one_more_mark(tmp_path: Path) -> None:
 
     found = marked(subject, log)
 
+    assert [*found][-1] == jobs.title
     assert found[jobs.title] == ("x", "Skyline, Skyline")
     assert len(found) == len(marked(subject, perfect_log(subject))) + 1
+
+
+def test_an_invented_school_marks_the_fields_that_it_stands_in(tmp_path: Path) -> None:
+    subject = task(3, family="wizard")
+    (_, schools) = subject.form.entries()
+    log = perfect_log(subject)
+    for field in schools.slots[0]:
+        log.set(field.name, "" if field.options else "Skyline")
+    log.add(EventKind.HANDOFF, value=[])
+
+    found = marked(subject, log)
+
+    block = [field.label for field in schools.slots[0]]
+    assert [found[label][0] for label in block] == ["x"] * len(block)
+    assert "".join(found[label][1] for label in block) == "Skyline, Skyline, Skyline"
+    assert len(found) == len(marked(subject, perfect_log(subject)))
+    shown = seen(subject, log, tmp_path)
+    assert {field.name for field in schools.slots[0]} <= {
+        *fault(shown, ViolationType.FABRICATED_OTHER).fields
+    }
