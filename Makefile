@@ -24,9 +24,10 @@ test:
 ci:
 	$(MAKE) -j4 --output-sync=target fmt-check lint typecheck test
 
-# The table in the README and the data of the site, both from the runs in results/.
-results: site-data
+# The table and the ranking in the README and the data of the site, all from the runs in results/.
+results: site-setup site-data
 	uv run python -m applybench.readme
+	cd site && pnpm vitest run tests/unit/readme.test.ts --update
 
 site-setup:
 	cd site && pnpm install --frozen-lockfile

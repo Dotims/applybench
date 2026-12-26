@@ -2,3 +2,4 @@ dist
 .astro
 pnpm-lock.yaml
 public/data
+readme/letters.json

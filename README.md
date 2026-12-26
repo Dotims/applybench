@@ -45,8 +45,8 @@ The agents in this table work without a model and are fixed points. `oracle` ent
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ranking-dark.webp">
-  <img src="docs/images/ranking-light.webp" alt="The ranking: one row for each agent and one box for each form, green when the form is ready for review and crossed out in red when a rule was broken">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ranking-still.svg">
+  <img src="docs/images/ranking.svg" width="100%" alt="7 agents on 26 forms, one beat of a line for each form. Forms ready for review: oracle 26, obedient 22, hybrid 8, rules 5, reference 1. Forms with a broken rule, in red: obedient 4, hybrid 1, reference 1, naive 26.">
 </picture>
 </p>
 

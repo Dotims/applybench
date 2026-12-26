@@ -33,5 +33,5 @@ An agent is a pen of a chart recorder, like the ones in a lie detector. Its line
 ## Consequences
 
 - Nobody can read a number from the height of a stroke. In the ranking a form with more wrong fields shakes harder and one with more broken rules jumps higher, and the exact numbers are in the text beside it.
-- A change in `line.ts` changes every picture of the project at once, also the ones in the README.
+- A change in `line.ts` changes every line on the site at once. The ranking in the README follows after `make results`, and a test fails until it does.
 - Each voice that a page uses adds 23 to 54 kB, and 141 to 180 kB more when it has to write Polish letters.

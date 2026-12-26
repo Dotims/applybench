@@ -23,6 +23,6 @@ Start with a test that shows the wrong result. A rule that people could argue ab
 
 ## Adding results
 
-Results in `results/` come from `applybench run` with the published suite and nothing changed by hand. Send the whole directory of the run. `make results` rewrites the table in the README and the data of the site from it.
+Results in `results/` come from `applybench run` with the published suite and nothing changed by hand. Send the whole directory of the run. `make results` rewrites the table and the ranking in the README and the data of the site from it.
 
 Agents never run against the form of a real employer, not even to look at it. Changes that would make this possible are turned down.

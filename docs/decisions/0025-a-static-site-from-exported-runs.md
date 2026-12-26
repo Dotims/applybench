@@ -10,7 +10,7 @@ People want to see two things: who did better, and what happened in one run. Bot
 
 The runs are in the repository, in `results/`. `applybench export` turns them into data, and Astro turns the data into HTML when the site is built.
 
-- No page holds a number that was typed in by hand, and neither does the README: `make results` writes its table, and a test compares the two. The build stops when the data has another shape than it expects.
+- No page holds a number that was typed in by hand, and neither does the README: `make results` writes its table and draws its ranking, and tests compare both with the runs. The build stops when the data has another shape than it expects.
 - One part needs JavaScript: the replayer, a React component. The other pages have three short scripts, for the theme, the tooltips and the filter of the list.
 - Charts are HTML and SVG drawn at build time, without a chart library. There are four kinds of marks. The ranking also exists as a table of words.
 - A step of a replay has an address (`#step=14`), so a text can link to the moment an agent made a mistake.

@@ -31,6 +31,7 @@ The first run ranks an agent on the whole suite. The second films single forms, 
 | `src/components/Replayer.tsx` | The replays. They and that form (`Trial.tsx`) are the parts that need React     |
 | `src/scripts`                 | Short scripts for the pens, the ranking, the headline and the theme             |
 | `src/styles/global.css`       | Colours, the voices of the agents, the yellow sheet and the pen                 |
+| `readme/`                     | The ranking in the README, drawn from the same data as the ranking of the site  |
 | `tests/unit`, `tests/pages`   | Tests of the code, and tests in a browser on both screen sizes                  |
 
 `SITE_URL` and `SITE_BASE` set the address when the site is built for a host.
