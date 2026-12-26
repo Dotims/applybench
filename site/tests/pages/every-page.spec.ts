@@ -57,6 +57,16 @@ for (const path of ["/", "/why-agents-fail/", `/replays/${replay.id}/`]) {
   });
 }
 
+test("the bar of the browser has the colour of the chosen theme", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const bar = page.locator('meta[name="theme-color"]');
+  await page.getByRole("button", { name: "Switch between light and dark" }).click();
+  await expect(bar.first()).toHaveAttribute("content", "rgb(14, 14, 14)");
+  await page.goto("/errors/");
+  await expect(bar.first()).toHaveAttribute("content", "rgb(14, 14, 14)");
+});
+
 test("every link inside the site leads somewhere", async ({ request }) => {
   test.skip(test.info().project.name !== "wide", "the links are the same on every screen");
   const seen = new Map<string, string>();

@@ -1,11 +1,21 @@
 /** What every page needs: the switch between light and dark, and one tooltip for all marks. */
 const root = document.documentElement;
 
+/** The bar of a phone's browser follows the system by itself, but not a reader. */
+function paintBar(): void {
+  const { backgroundColor } = getComputedStyle(document.body);
+  for (const bar of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    bar.content = backgroundColor;
+  }
+}
+if (root.dataset["theme"]) paintBar();
+
 document.getElementById("theme")?.addEventListener("click", () => {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const now = root.dataset["theme"] ?? (dark ? "dark" : "light");
   const next = now === "dark" ? "light" : "dark";
   root.dataset["theme"] = next;
+  paintBar();
   try {
     localStorage.setItem("theme", next);
   } catch {
