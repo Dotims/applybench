@@ -1,4 +1,5 @@
 /** The ranking under the pointer, a finger or the keyboard, and its pens when it comes into view. */
+import { stripName } from "../lib/format";
 import { type Piece, drawn } from "../lib/line";
 
 const LONG = 1500;
@@ -64,6 +65,9 @@ function start(ranking: HTMLElement): void {
     const address = cell.getAttribute("href");
     if (address) replay?.setAttribute("href", address);
     else replay?.removeAttribute("href");
+    // On the way to the replay the slip turns into its timeline.
+    const scene = address?.split("/").at(-2);
+    slip.style.viewTransitionName = scene ? stripName(scene) : "none";
     paint(marks);
   }
 
